@@ -406,7 +406,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="bg-slate-900 border border-amber-400/60 rounded-xl px-3.5 py-2 text-right">
+            <div className="hidden bg-slate-900 border border-amber-400/60 rounded-xl px-3.5 py-2 text-right">
               <div className="font-bengali text-[11px] font-bold text-amber-300">হিরো ব্যাংক (Hero Bank)</div>
               <div className="text-lg sm:text-xl font-extrabold tabular-nums text-white leading-tight">
                 {hud.bankScore.toLocaleString()} <span className="text-xs font-bold text-amber-400">pts</span>
@@ -715,7 +715,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="text-base font-bold tabular-nums text-white">{hud.bestScore.toLocaleString()}</span>
             </div>
 
-            <div className="flex items-center gap-2 bg-slate-950/88 border border-emerald-400/55 px-3.5 py-2 rounded-xl shadow-lg">
+            <div className="hidden items-center gap-2 bg-slate-950/88 border border-emerald-400/55 px-3.5 py-2 rounded-xl shadow-lg">
               <Store className="w-4 h-4 text-emerald-400" />
               <span className="font-bengali text-xs font-bold text-emerald-200">হিরো ব্যাংক</span>
               <span className="text-base font-bold tabular-nums text-amber-300">{hud.bankScore.toLocaleString()}</span>
@@ -914,8 +914,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </span>
             </div>
 
-            {/* Compact Hero Bank & Next Bike Progress */}
-            <div className="mt-1 pt-1 border-t border-slate-800/90">
+            {/* Compact Hero Bank & Next Bike Progress (hidden from UI) */}
+            <div className="hidden mt-1 pt-1 border-t border-slate-800/90">
               <div className="flex items-center justify-between gap-1.5 text-[9px] sm:text-[10px] leading-none">
                 <span className="font-bengali text-emerald-300 font-bold truncate">
                   {canAffordNext ? 'আপগ্রেড রেডি!' : `ব্যাংক · T${activeBike.tier}`}
