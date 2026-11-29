@@ -750,6 +750,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               onZoomIn={menuZoom.zoomIn}
               onReset={menuZoom.resetZoom}
             />
+            {/* Top 5 leaderboard (shown at start) */}
+            {hud.topScores.length > 0 && (
+              <div className="bg-slate-900/95 border border-amber-500/40 rounded-xl p-2.5 text-left">
+                <div className="text-[10px] uppercase text-amber-300 font-bold mb-1 flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="font-bengali text-xs">শীর্ষ ৫ স্কোর</span> (Top 5)
+                </div>
+                <ol className="space-y-0.5">
+                  {hud.topScores.map((s, i) => (
+                    <li key={i} className="flex items-center justify-between text-sm tabular-nums">
+                      <span className={`font-bold ${i === 0 ? 'text-amber-300' : 'text-slate-300'}`}>
+                        {i + 1}. {s.toLocaleString()}
+                      </span>
+                      {i === 0 && <span className="text-[10px] font-bengali text-amber-400">সেরা</span>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             {/* Fueling & City Grid Guide */}
             <div className="flex items-start gap-2.5 bg-emerald-950/85 border border-emerald-500/50 rounded-xl p-2.5">
               <Fuel className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
