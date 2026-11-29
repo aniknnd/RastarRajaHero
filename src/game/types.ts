@@ -294,7 +294,7 @@ export const CORRIDOR_CONFIG = {
   // Tejgaon -> Mohakhali -> Banani -> Kuril -> Uttara North Highway Spine
   SPINE_X: 140,
   SPINE_HALF_WIDTH: 10.4, // x = 129.6..150.4
-  SPINE_LANES: [133.25, 136.75, 143.25, 146.75] as readonly number[], // 133.25/136.75 North (-Z); 143.25/146.75 South (+Z)
+  SPINE_LANES: [132.6, 136.75, 143.25, 147.4] as readonly number[], // 132.6/136.75 North (-Z); 143.25/147.4 South (+Z)
   SPINE_MAX_Z: -1020,
   SPINE_MIN_Z: -6940,
   TEJGAON_SHOWROOM_Z: -1240,
@@ -308,6 +308,13 @@ export const CORRIDOR_CONFIG = {
   BANANI_FLYOVER_END_Z: -2680,
   BANANI_FLYOVER_PEAK_Y: 5.2,
   KURIL_SPLIT_Z: -2920,
+  AIRPORT_FLYOVER_START_Z: -4180,
+  AIRPORT_FLYOVER_END_Z: -4540,
+  AIRPORT_FLYOVER_PEAK_Y: 5.8,
+  AIRPORT_TERMINAL_Z: -4360,
+  JOSIMUDDIN_FLYOVER_START_Z: -5480,
+  JOSIMUDDIN_FLYOVER_END_Z: -5840,
+  JOSIMUDDIN_FLYOVER_PEAK_Y: 5.6,
   UTTARA_PUMP_Z: -6560,
   UTTARA_SHOWROOM_Z: -6740,
   UTTARA_UTURN_Z: -6880,
@@ -826,6 +833,7 @@ export const NITOL_NILOY_SIGNS: readonly {
   bg: string;
   fg: string;
   accent: string;
+  isMedical?: boolean;
 }[] = [
   {
     title: 'নিটল-নিলয় গ্রুপ',
@@ -868,6 +876,175 @@ export const NITOL_NILOY_SIGNS: readonly {
     bg: '#111827',
     fg: '#f8fafc',
     accent: '#ef4444',
+  },
+  // Hospitals & Clinics
+  {
+    title: 'ঢাকা স্পেশালাইজড হাসপাতাল',
+    sub: 'EMERGENCY 24/7 • আইসিইউ ও ট্রমা সেন্টার',
+    bg: '#f8fafc',
+    fg: '#b91c1c',
+    accent: '#dc2626',
+    isMedical: true,
+  },
+  {
+    title: 'ল্যাবএইড হাসপাতাল',
+    sub: 'LABAID SPECIALIZED • ২৪ ঘণ্টা জরুরি সেবা',
+    bg: '#0f172a',
+    fg: '#f8fafc',
+    accent: '#ef4444',
+    isMedical: true,
+  },
+  {
+    title: 'ইবনে সিনা হাসপাতাল ও ক্লিনিক',
+    sub: 'IBNE SINA HOSPITAL • কনসালটেশন ও সার্জারি',
+    bg: '#065f46',
+    fg: '#ffffff',
+    accent: '#34d399',
+    isMedical: true,
+  },
+  {
+    title: 'পপুলার মেডিকেল হাসপাতাল',
+    sub: 'POPULAR HOSPITAL • কেবিন ও ইমার্জেন্সি',
+    bg: '#1e3a8a',
+    fg: '#fef08a',
+    accent: '#38bdf8',
+    isMedical: true,
+  },
+  {
+    title: 'ইউনাইটেড সিটি হাসপাতাল',
+    sub: 'CARDIAC & ORTHOPEDIC TRAUMA CARE',
+    bg: '#f1f5f9',
+    fg: '#0f766e',
+    accent: '#0d9488',
+    isMedical: true,
+  },
+  {
+    title: 'মা ও শিশু জেনারেল হাসপাতাল',
+    sub: 'MATERNITY & CHILD CARE • ২৪ ঘণ্টা খোলা',
+    bg: '#881337',
+    fg: '#ffffff',
+    accent: '#fda4af',
+    isMedical: true,
+  },
+  // Diagnostic Centers & Pharmacies
+  {
+    title: 'পপুলার ডায়াগনস্টিক সেন্টার',
+    sub: 'MRI • CT SCAN • ডিজিটাল এক্স-রে ল্যাব',
+    bg: '#172554',
+    fg: '#ffffff',
+    accent: '#ef4444',
+    isMedical: true,
+  },
+  {
+    title: 'ল্যাবএইড ডায়াগনস্টিক ল্যাব',
+    sub: 'BLOOD TEST • ECG • আল্ট্রাসনোগ্রাম',
+    bg: '#ffffff',
+    fg: '#1e293b',
+    accent: '#dc2626',
+    isMedical: true,
+  },
+  {
+    title: 'মেডিনোভা ডায়াগনস্টিক সেন্টার',
+    sub: 'MEDINOVA MEDICAL • দ্রুত প্যাথলজি রিপোর্ট',
+    bg: '#134e4a',
+    fg: '#fef9c3',
+    accent: '#2dd4bf',
+    isMedical: true,
+  },
+  {
+    title: 'কমফোর্ট ডায়াগনস্টিক ও ল্যাব',
+    sub: 'DIGITAL X-RAY • PATHOLOGY • USG',
+    bg: '#312e81',
+    fg: '#f8fafc',
+    accent: '#f43f5e',
+    isMedical: true,
+  },
+  {
+    title: 'লাজ ফার্মা ২৪/৭ (LAZZ PHARMA)',
+    sub: 'জরুরি ওষুধ, অক্সিজেন ও সার্জিক্যাল স্টোর',
+    bg: '#047857',
+    fg: '#fef08a',
+    accent: '#ef4444',
+    isMedical: true,
+  },
+  {
+    title: 'তমাল ফার্মেসি ও হেলথ মার্ট',
+    sub: 'MEDICINE CORNER • ২৪ ঘণ্টা ফার্মেসি',
+    bg: '#f8fafc',
+    fg: '#065f46',
+    accent: '#10b981',
+    isMedical: true,
+  },
+  // Shops, Supermarkets, Electronics, Food, Banks & Hotels
+  {
+    title: 'স্বপ্ন সুপারশপ (SHWAPNO)',
+    sub: 'DAILY GROCERY • ফ্রেশ বাজার ও বেকারি',
+    bg: '#b91c1c',
+    fg: '#fef08a',
+    accent: '#22c55e',
+  },
+  {
+    title: 'আড়ং ও ফ্যাশন প্লাজা',
+    sub: 'দেশি পোশাক • লাইফস্টাইল শপিং মল',
+    bg: '#4c1d95',
+    fg: '#fde047',
+    accent: '#f472b6',
+  },
+  {
+    title: 'ওয়ালটন প্লাজা (WALTON)',
+    sub: 'FRIDGE • AC • SMART TV শো-রুম',
+    bg: '#0369a1',
+    fg: '#ffffff',
+    accent: '#38bdf8',
+  },
+  {
+    title: 'মোবাইল ও গ্যাজেট গ্যালারি',
+    sub: 'SMARTPHONE • LAPTOP • সার্ভিসিং সেন্টার',
+    bg: '#111827',
+    fg: '#38bdf8',
+    accent: '#facc15',
+  },
+  {
+    title: 'কাচ্চি ভাই ও সুলতানস ডাইন',
+    sub: 'বাসমতি কাচ্চি • বোরহানি ও কাবাব',
+    bg: '#7f1d1d',
+    fg: '#fde047',
+    accent: '#f59e0b',
+  },
+  {
+    title: 'স্টার কাবাব ও ফুড কর্নার',
+    sub: 'গ্রিল • নান • ২৪ ঘণ্টা চা-নাস্তা',
+    bg: '#14532d',
+    fg: '#fef08a',
+    accent: '#f97316',
+  },
+  {
+    title: 'ডাচ-বাংলা ব্যাংক ও এপেক্স',
+    sub: '24/7 ATM বুথ • বাটা ও এপেক্স শোরুম',
+    bg: '#1e293b',
+    fg: '#4ade80',
+    accent: '#22c55e',
+  },
+  {
+    title: 'হেলমেট ও বাইক পার্টস বাজার',
+    sub: 'HERO GENUINE PARTS • টায়ার ও ইঞ্জিন অয়েল',
+    bg: '#0f172a',
+    fg: '#f97316',
+    accent: '#dc2626',
+  },
+  {
+    title: 'উদ্ভাস কোচিং ও বই ঘর',
+    sub: 'ভর্তি কোচিং • প্রিন্টিং ও স্টেশনারি',
+    bg: '#9a3412',
+    fg: '#ffffff',
+    accent: '#fde047',
+  },
+  {
+    title: 'হোটেল গ্র্যান্ড ঢাকা ইন',
+    sub: 'AC ROOMS • কনভেনশন ও রুফটপ ক্যাফে',
+    bg: '#3b0764',
+    fg: '#fde047',
+    accent: '#a855f7',
   },
 ];
 

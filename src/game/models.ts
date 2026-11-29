@@ -2981,5 +2981,668 @@ export function buildFlyoverBannerArch(
   return arch;
 }
 
+export function buildRoadsideDirectionSign(
+  tex: THREE.CanvasTexture,
+  boardW = 5.8,
+  boardH = 1.65
+): THREE.Group {
+  const g = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.35 });
+  const backingMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.3 });
+  const boardMat = new THREE.MeshBasicMaterial({ map: tex });
+
+  for (const sx of [-boardW * 0.34, boardW * 0.34]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 4.1, 8), postMat);
+    post.position.set(sx, 2.05, 0);
+    post.castShadow = true;
+    g.add(post);
+  }
+
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.14, boardH + 0.14, 0.12), backingMat);
+  backing.position.set(0, 4.15, -0.02);
+  g.add(backing);
+
+  const board = new THREE.Mesh(new THREE.BoxGeometry(boardW, boardH, 0.14), boardMat);
+  board.position.set(0, 4.15, 0.02);
+  g.add(board);
+
+  return g;
+}
+
+function buildParkedJetliner(): THREE.Group {
+  const plane = new THREE.Group();
+  const fuselageMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.24,
+    metalness: 0.15,
+    clearcoat: 0.7,
+  });
+  const greenMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.36, metalness: 0.22 });
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.35, metalness: 0.38 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.22 });
+  const strutMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.75, roughness: 0.35 });
+
+  // Grounded fuselage resting cleanly on landing gear (fuselage center y = 2.65)
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 22, 16), fuselageMat);
+  body.rotation.x = Math.PI / 2;
+  body.position.y = 2.65;
+  body.castShadow = true;
+  plane.add(body);
+
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(1.55, 4.6, 16), fuselageMat);
+  nose.rotation.x = -Math.PI / 2;
+  nose.position.set(0, 2.55, -13.3);
+  plane.add(nose);
+
+  const tailCone = new THREE.Mesh(new THREE.ConeGeometry(1.55, 4.2, 16), fuselageMat);
+  tailCone.rotation.x = Math.PI / 2;
+  tailCone.position.set(0, 2.75, 13.1);
+  plane.add(tailCone);
+
+  const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.65, 1.6), darkMat);
+  cockpit.position.set(0, 3.25, -11.4);
+  plane.add(cockpit);
+
+  // Red-green tail fin
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.8, 3.4), redMat);
+  fin.position.set(0, 5.6, 10.6);
+  fin.rotation.x = -0.34;
+  plane.add(fin);
+
+  const finBand = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.4, 3.2), greenMat);
+  finBand.position.set(0, 4.2, 10.2);
+  finBand.rotation.x = -0.34;
+  plane.add(finBand);
+
+  for (const side of [-1, 1] as const) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.24, 3.1), wingMat);
+    wing.position.set(side * 6.0, 2.15, 0.8);
+    wing.rotation.y = side * -0.38;
+    wing.castShadow = true;
+    plane.add(wing);
+
+    const hStab = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.18, 1.7), wingMat);
+    hStab.position.set(side * 2.4, 2.95, 11.4);
+    hStab.rotation.y = side * -0.3;
+    plane.add(hStab);
+
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.64, 3.1, 12), greenMat);
+    engine.rotation.x = Math.PI / 2;
+    engine.position.set(side * 4.5, 1.45, -0.4);
+    plane.add(engine);
+
+    // Main landing gear strut + tires touching y = 0
+    const mainStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.85, 8), strutMat);
+    mainStrut.position.set(side * 1.65, 1.05, 1.2);
+    plane.add(mainStrut);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.34, 10), darkMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.position.set(side * 1.65, 0.46, 1.2);
+    plane.add(tire);
+  }
+
+  // Nose landing gear strut + tire
+  const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.7, 8), strutMat);
+  noseStrut.position.set(0, 0.95, -9.2);
+  plane.add(noseStrut);
+  const noseTire = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 10), darkMat);
+  noseTire.rotation.z = Math.PI / 2;
+  noseTire.position.set(0, 0.36, -9.2);
+  plane.add(noseTire);
+
+  return plane;
+}
+
+/**
+ * Builds Hazrat Shahjalal International Airport (HSIA) roadside scene on the West side
+ * of Airport Road, flush with the sidewalk curb (x <= SPINE_X - 13.5).
+ */
+export function buildAirportComplex(textures: ProceduralTextureSet): {
+  group: THREE.Group;
+  solidBuildings: { id: string; minX: number; maxX: number; minZ: number; maxZ: number }[];
+} {
+  const group = new THREE.Group();
+  const solidBuildings: { id: string; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
+
+  const concourseMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.48, metalness: 0.16 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.4 });
+  const canopyMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0284c7,
+    roughness: 0.24,
+    metalness: 0.32,
+    clearcoat: 0.7,
+  });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    roughness: 0.16,
+    metalness: 0.28,
+    clearcoat: 0.85,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.5,
+  });
+  const plazaMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.92 });
+  const runwayMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const taxiYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.35 });
+  const beaconMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+
+  // 1. Landscaped Airport Front Lawn & Drop-off Plaza (local x = -34 .. -14, stays cleanly west of sidewalk)
+  const frontLawn = new THREE.Mesh(new THREE.PlaneGeometry(22, 220), lawnMat);
+  frontLawn.rotation.x = -Math.PI / 2;
+  frontLawn.position.set(-24, 0.014, 0);
+  group.add(frontLawn);
+
+  const dropoffDrive = new THREE.Mesh(new THREE.PlaneGeometry(11, 145), plazaMat);
+  dropoffDrive.rotation.x = -Math.PI / 2;
+  dropoffDrive.position.set(-25, 0.02, 0);
+  dropoffDrive.receiveShadow = true;
+  group.add(dropoffDrive);
+
+  // 2. Main Terminal Concourse (3 sleek bays along local x = -43, total length 116m)
+  const terminal = new THREE.Mesh(new THREE.BoxGeometry(19, 11.0, 114), concourseMat);
+  terminal.position.set(-43, 5.5, 0);
+  terminal.castShadow = true;
+  terminal.receiveShadow = true;
+  group.add(terminal);
+
+  const roofFascia = new THREE.Mesh(new THREE.BoxGeometry(22, 1.0, 118), trimMat);
+  roofFascia.position.set(-43, 11.4, 0);
+  group.add(roofFascia);
+
+  // Cantilevered blue departure canopy + bay columns
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.55, 102), canopyMat);
+  canopy.position.set(-29.5, 7.6, 0);
+  canopy.rotation.z = -0.05;
+  canopy.castShadow = true;
+  group.add(canopy);
+
+  const glassCurtain = new THREE.Mesh(new THREE.BoxGeometry(0.3, 7.4, 104), glassMat);
+  glassCurtain.position.set(-33.4, 4.6, 0);
+  group.add(glassCurtain);
+
+  for (let pz = -44; pz <= 44; pz += 14.5) {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 7.6, 8), pillarMat);
+    col.position.set(-25.4, 3.8, pz);
+    col.castShadow = true;
+    group.add(col);
+  }
+
+  // Integrated terminal rooftop fascia sign (cleanly mounted on roof edge facing East/South-East)
+  const roofSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 3.2, 28),
+    new THREE.MeshBasicMaterial({ map: textures.airportSigns.terminalFacade })
+  );
+  roofSign.position.set(-32.2, 13.0, 0);
+  group.add(roofSign);
+
+  const southCantileverSign = new THREE.Mesh(
+    new THREE.BoxGeometry(18, 3.0, 0.36),
+    new THREE.MeshBasicMaterial({ map: textures.airportSigns.terminalFacade })
+  );
+  southCantileverSign.position.set(-29.5, 11.4, 58);
+  southCantileverSign.rotation.y = 0.22;
+  group.add(southCantileverSign);
+
+  solidBuildings.push({
+    id: 'HSIA_Terminal_Concourse',
+    minX: -54,
+    maxX: -24,
+    minZ: -58,
+    maxZ: 58,
+  });
+
+  // 3. Sleek Air Traffic Control (ATC) Tower (local x = -60, z = +72, height 28m)
+  const atcBase = new THREE.Mesh(new THREE.BoxGeometry(8, 5, 8), concourseMat);
+  atcBase.position.set(-60, 2.5, 72);
+  atcBase.castShadow = true;
+  group.add(atcBase);
+
+  const atcShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.5, 18.5, 12), concourseMat);
+  atcShaft.position.set(-60, 14.2, 72);
+  atcShaft.castShadow = true;
+  group.add(atcShaft);
+
+  const atcCabBase = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 2.0, 1.8, 12), trimMat);
+  atcCabBase.position.set(-60, 24.3, 72);
+  group.add(atcCabBase);
+
+  const atcCabGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.8, 2.5, 12), glassMat);
+  atcCabGlass.position.set(-60, 26.4, 72);
+  group.add(atcCabGlass);
+
+  const atcRoof = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 4.4, 1.1, 12), trimMat);
+  atcRoof.position.set(-60, 28.2, 72);
+  group.add(atcRoof);
+
+  const atcMast = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 4.5, 8), pillarMat);
+  atcMast.position.set(-60, 30.8, 72);
+  group.add(atcMast);
+
+  const atcBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 8), beaconMat);
+  atcBeacon.position.set(-60, 33.2, 72);
+  group.add(atcBeacon);
+
+  // 4. Apron & Runway (local x = -98 .. -56, z = -155 .. +155)
+  const tarmac = new THREE.Mesh(new THREE.PlaneGeometry(42, 310), runwayMat);
+  tarmac.rotation.x = -Math.PI / 2;
+  tarmac.position.set(-79, 0.016, 0);
+  tarmac.receiveShadow = true;
+  group.add(tarmac);
+
+  for (let rz = -140; rz <= 140; rz += 24) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 12), stripeMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(-87, 0.024, rz);
+    group.add(dash);
+
+    const edgeBulb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.4), taxiYellowMat);
+    edgeBulb.position.set(-67, 0.06, rz);
+    group.add(edgeBulb);
+  }
+  for (const tz of [-138, 138]) {
+    for (let kx = -95; kx <= -79; kx += 3.0) {
+      const pianoKey = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 10), stripeMat);
+      pianoKey.rotation.x = -Math.PI / 2;
+      pianoKey.position.set(kx, 0.025, tz);
+      group.add(pianoKey);
+    }
+  }
+
+  // 5. Two Grounded Biman-style Jetliners resting cleanly on landing gear at the apron gates
+  const jet1 = buildParkedJetliner();
+  jet1.position.set(-66, 0, -24);
+  jet1.rotation.y = Math.PI * 0.24;
+  group.add(jet1);
+
+  const jet2 = buildParkedJetliner();
+  jet2.position.set(-66, 0, 28);
+  jet2.rotation.y = Math.PI * 0.2;
+  group.add(jet2);
+
+  return { group, solidBuildings };
+}
+
+/**
+ * Upgraded Corporate Flagship Hero MotoCorp Showroom Plaza at Tejgaon (Game Start Hub).
+ * Anchored so local x=+1.1 sits on the northbound road edge, building pavilion behind sidewalk.
+ */
+export function buildTejgaonFlagshipShowroom(textures: ProceduralTextureSet): {
+  group: THREE.Group;
+  displayBikes: THREE.Object3D[];
+  attendants: ShowroomStaffInstance[];
+} {
+  const showroom = new THREE.Group();
+  const displayBikes: THREE.Object3D[] = [];
+  const attendants: ShowroomStaffInstance[] = [];
+
+  // 1. Wide Road-Side Rollout & Stopping Pad (5.8 x 30m)
+  const padMat = new THREE.MeshStandardMaterial({
+    map: textures.showroomPad,
+    roughness: 0.65,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 30.0), padMat);
+  pad.rotation.x = -Math.PI / 2;
+  pad.position.set(1.1, 0.036, 0);
+  pad.receiveShadow = true;
+  showroom.add(pad);
+
+  const crimsonMat = new THREE.MeshPhysicalMaterial({ color: 0xb91c1c, roughness: 0.26, clearcoat: 0.8 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.72 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.85 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.2 });
+  const graniteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.68, metalness: 0.08 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x93c5fd,
+    roughness: 0.08,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.4,
+  });
+
+  // 2. Flagship Concrete Forecourt & Elevated Two-Bay Glass Pavilion (local x = -3.5 .. -17.5, z = -17 .. +17)
+  const forecourt = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.26, 35.5), floorMat);
+  forecourt.position.set(-10.5, 0.13, 0);
+  forecourt.receiveShadow = true;
+  showroom.add(forecourt);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.55, 7.2, 34.4), graniteMat);
+  backWall.position.set(-17.4, 3.7, 0);
+  backWall.castShadow = true;
+  showroom.add(backWall);
+
+  for (const ez of [-17.1, 17.1]) {
+    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(13.6, 7.2, 0.4), darkSteelMat);
+    sideWall.position.set(-10.6, 3.7, ez);
+    showroom.add(sideWall);
+  }
+
+  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(0.14, 6.0, 33.4), glassMat);
+  frontGlass.position.set(-3.85, 3.25, 0);
+  showroom.add(frontGlass);
+
+  for (const pz of [-16.8, -8.4, 0, 8.4, 16.8]) {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7.3, 0.5), crimsonMat);
+    col.position.set(-3.7, 3.65, pz);
+    col.castShadow = true;
+    showroom.add(col);
+  }
+
+  // 3. Double-Height Cantilevered Hero Flagship Roof & Red-Gold Fascia
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.85, 36.2), darkSteelMat);
+  roof.position.set(-10.1, 7.65, 0);
+  roof.castShadow = true;
+  showroom.add(roof);
+
+  const fasciaRed = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.55, 36.4), crimsonMat);
+  fasciaRed.position.set(-10.1, 7.0, 0);
+  showroom.add(fasciaRed);
+
+  const fasciaGold = new THREE.Mesh(new THREE.BoxGeometry(16.5, 0.16, 36.5), goldMat);
+  fasciaGold.position.set(-10.1, 6.66, 0);
+  showroom.add(fasciaGold);
+
+  // 4. Prominent Rooftop Flagship Signboard Facing Highway (+X) & End Gantries
+  const flagshipBoardHousing = new THREE.Mesh(new THREE.BoxGeometry(0.5, 3.3, 29.0), darkSteelMat);
+  flagshipBoardHousing.position.set(-2.35, 9.75, 0);
+  showroom.add(flagshipBoardHousing);
+
+  const flagshipBoardTrim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.16, 29.2), goldMat);
+  flagshipBoardTrim.position.set(-2.35, 11.45, 0);
+  showroom.add(flagshipBoardTrim);
+
+  const flagshipSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(28.4, 3.05),
+    new THREE.MeshBasicMaterial({ map: textures.tejgaonFlagshipSign })
+  );
+  flagshipSign.position.set(-2.05, 9.75, 0);
+  flagshipSign.rotation.y = Math.PI / 2;
+  showroom.add(flagshipSign);
+
+  const bannerMat = new THREE.MeshBasicMaterial({ map: textures.showroomBanner });
+  for (const endDir of [-1, 1] as const) {
+    const endSign = new THREE.Mesh(new THREE.PlaneGeometry(14.0, 2.8), bannerMat);
+    endSign.position.set(-10.1, 9.5, endDir * 18.18);
+    if (endDir < 0) endSign.rotation.y = Math.PI;
+    showroom.add(endSign);
+  }
+
+  // Hero Dealership Totem Pylon at the front departure corner
+  const pylonBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.2, 0.5), darkSteelMat);
+  pylonBody.position.set(-2.7, 2.6, -18.2);
+  const pylonMat = new THREE.MeshBasicMaterial({ map: textures.showroomPylonSign });
+  const pylonFront = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.6), pylonMat);
+  pylonFront.position.set(-2.7, 2.7, -17.92);
+  const pylonBack = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 4.6), pylonMat);
+  pylonBack.position.set(-2.7, 2.7, -18.48);
+  pylonBack.rotation.y = Math.PI;
+  showroom.add(pylonBody, pylonFront, pylonBack);
+
+  // 5. Three Rotating Hero Display Bikes inside Pavilion + Two Parked Outdoor Bikes on Apron
+  const displayDefs: { id: BikeTierId; z: number }[] = [
+    { id: 'glamour_125', z: -9.5 },
+    { id: 'xtreme_160r', z: 0 },
+    { id: 'karizma_210', z: 9.5 },
+  ];
+  for (const def of displayDefs) {
+    const turntable = new THREE.Group();
+    turntable.position.set(-8.6, 0.28, def.z);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 2.0, 0.24, 24), crimsonMat);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.92, 1.92, 0.08, 24), goldMat);
+    ring.position.y = 0.12;
+    turntable.add(disc, ring);
+    const bikeRig = buildHeroMotorcycle(textures, def.id);
+    bikeRig.group.scale.setScalar(1.18);
+    bikeRig.group.position.set(0, 0.14, 0);
+    bikeRig.group.rotation.y = 0.45;
+    turntable.add(bikeRig.group);
+    showroom.add(turntable);
+    displayBikes.push(turntable);
+  }
+
+  for (const [idx, pz] of [-13.5, 13.5].entries()) {
+    const outdoorBike = buildHeroMotorcycle(textures, idx === 0 ? 'karizma_210' : 'xtreme_160r');
+    outdoorBike.group.scale.setScalar(0.86);
+    outdoorBike.group.position.set(-2.55, 0.04, pz);
+    outdoorBike.group.rotation.y = -Math.PI * 0.22;
+    showroom.add(outdoorBike.group);
+  }
+
+  // 6. Four Uniformed Hero Attendants along the Flagship Forecourt welcoming riders
+  const baseYaw = Math.PI / 2;
+  for (const [i, pz] of [-10.5, -3.5, 3.5, 10.5].entries()) {
+    const rig = buildShowroomAttendant((i % 3) as 0 | 1 | 2);
+    const localX = -2.45;
+    rig.group.position.set(localX, 0.04, pz);
+    rig.group.rotation.y = baseYaw;
+    showroom.add(rig.group);
+    attendants.push({
+      rig,
+      localX,
+      localZ: pz,
+      baseYaw,
+    });
+  }
+
+  return { group: showroom, displayBikes, attendants };
+}
+
+export type LandmarkStyle = 'industrial' | 'tower' | 'plaza' | 'stadium' | 'resort' | 'railway' | 'aviation';
+
+/**
+ * Clean, basic composite landmark building + bold roadside billboard along Mohakhali -> Uttara.
+ * `side === -1` places building on West side facing East; `side === 1` on East side facing West.
+ */
+export function buildRoadsideLandmarkScene(
+  billboardTex: THREE.CanvasTexture,
+  facadeTex: THREE.CanvasTexture,
+  side: -1 | 1,
+  style: LandmarkStyle
+): { group: THREE.Group; halfW: number; halfD: number; centerOffsetX: number } {
+  const g = new THREE.Group();
+  const trimSlate = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.45 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    roughness: 0.14,
+    metalness: 0.25,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.45,
+  });
+  const wallFacadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.72, metalness: 0.06 });
+  const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.76, metalness: 0.04 });
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.34 });
+
+  // Place building compound cleanly behind sidewalk (outer road curb is at ±10.4, sidewalk ends ±13.6)
+  // Default building center sits at side * 26.5 (inner edge ~ side * 17.5..19)
+  let halfW = 8.5;
+  let halfD = 15;
+  let centerOffsetX = side * 26.5;
+  let boardY = 7.4;
+
+  if (style === 'stadium') {
+    halfW = 10.5;
+    halfD = 32;
+    centerOffsetX = side * 28.5;
+    const bowlWall = new THREE.Mesh(
+      new THREE.BoxGeometry(21, 10.5, 64),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 })
+    );
+    bowlWall.position.set(centerOffsetX, 5.25, 0);
+    bowlWall.castShadow = true;
+    bowlWall.receiveShadow = true;
+    g.add(bowlWall);
+
+    const upperStand = new THREE.Mesh(new THREE.BoxGeometry(18, 4.2, 60), creamWallMat);
+    upperStand.position.set(centerOffsetX, 12.6, 0);
+    g.add(upperStand);
+
+    const roofHood = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.8, 52), trimSlate);
+    roofHood.position.set(centerOffsetX - side * 5.2, 15.2, 0);
+    g.add(roofHood);
+
+    // Corner stadium floodlight masts
+    const lampGlow = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    for (const fz of [-27, 27]) {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 25, 8), postMat);
+      mast.position.set(centerOffsetX - side * 7.5, 12.5, fz);
+      const bank = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 4.2), lampGlow);
+      bank.position.set(centerOffsetX - side * 7.5, 25.4, fz);
+      g.add(mast, bank);
+    }
+    boardY = 6.5;
+  } else if (style === 'tower') {
+    halfW = 9.0;
+    halfD = 14;
+    centerOffsetX = side * 27.0;
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(18.5, 4.2, 30), trimSlate);
+    podium.position.set(centerOffsetX, 2.1, 0);
+    g.add(podium);
+
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(16, 26, 25), wallFacadeMat);
+    shaft.position.set(centerOffsetX, 17.2, 0);
+    shaft.castShadow = true;
+    g.add(shaft);
+
+    const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.3, 23, 21), glassMat);
+    curtain.position.set(centerOffsetX - side * 8.1, 17.5, 0);
+    g.add(curtain);
+
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(16.8, 1.8, 25.8), trimSlate);
+    crown.position.set(centerOffsetX, 31.1, 0);
+    g.add(crown);
+    boardY = 7.4;
+  } else if (style === 'resort') {
+    halfW = 10.0;
+    halfD = 26;
+    centerOffsetX = side * 28.0;
+    const wing = new THREE.Mesh(
+      new THREE.BoxGeometry(19, 13.5, 52),
+      new THREE.MeshStandardMaterial({ color: 0xe7d5be, roughness: 0.72, metalness: 0.06 })
+    );
+    wing.position.set(centerOffsetX, 6.75, 0);
+    wing.castShadow = true;
+    g.add(wing);
+
+    const glassBand = new THREE.Mesh(new THREE.BoxGeometry(0.28, 8.5, 46), glassMat);
+    glassBand.position.set(centerOffsetX - side * 9.55, 7.6, 0);
+    g.add(glassBand);
+
+    const porteCochere = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.65, 16), trimSlate);
+    porteCochere.position.set(centerOffsetX - side * 11.2, 4.6, 0);
+    g.add(porteCochere);
+    boardY = 6.6;
+  } else if (style === 'railway') {
+    halfW = 9.0;
+    halfD = 27;
+    centerOffsetX = side * 27.0;
+    const hall = new THREE.Mesh(
+      new THREE.BoxGeometry(17, 9.5, 54),
+      new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.65, metalness: 0.08 })
+    );
+    hall.position.set(centerOffsetX, 4.75, 0);
+    hall.castShadow = true;
+    g.add(hall);
+
+    const portico = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.7, 34), creamWallMat);
+    portico.position.set(centerOffsetX - side * 9.8, 5.4, 0);
+    g.add(portico);
+
+    const clockTower = new THREE.Mesh(new THREE.BoxGeometry(5.5, 17, 6.5), creamWallMat);
+    clockTower.position.set(centerOffsetX - side * 4.5, 8.5, 0);
+    g.add(clockTower);
+    boardY = 7.0;
+  } else if (style === 'aviation') {
+    halfW = 9.5;
+    halfD = 22;
+    centerOffsetX = side * 27.5;
+    const hq = new THREE.Mesh(new THREE.BoxGeometry(18, 16, 44), creamWallMat);
+    hq.position.set(centerOffsetX, 8.0, 0);
+    hq.castShadow = true;
+    g.add(hq);
+
+    const greenBand = new THREE.Mesh(
+      new THREE.BoxGeometry(18.3, 1.4, 44.3),
+      new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.45 })
+    );
+    greenBand.position.set(centerOffsetX, 15.2, 0);
+    g.add(greenBand);
+
+    const redRibbon = new THREE.Mesh(
+      new THREE.BoxGeometry(18.4, 0.55, 44.4),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+    );
+    redRibbon.position.set(centerOffsetX, 14.1, 0);
+    g.add(redRibbon);
+    boardY = 7.4;
+  } else if (style === 'industrial') {
+    halfW = 9.0;
+    halfD = 18;
+    centerOffsetX = side * 27.0;
+    const plant = new THREE.Mesh(
+      new THREE.BoxGeometry(17, 10.5, 36),
+      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.78 })
+    );
+    plant.position.set(centerOffsetX, 5.25, 0);
+    plant.castShadow = true;
+    g.add(plant);
+
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(17.6, 1.1, 36.6), creamWallMat);
+    trim.position.set(centerOffsetX, 10.8, 0);
+    g.add(trim);
+    boardY = 6.8;
+  } else {
+    // 'plaza'
+    halfW = 8.5;
+    halfD = 16;
+    centerOffsetX = side * 26.5;
+    const block = new THREE.Mesh(new THREE.BoxGeometry(16, 15, 32), wallFacadeMat);
+    block.position.set(centerOffsetX, 7.5, 0);
+    block.castShadow = true;
+    g.add(block);
+
+    const glassFront = new THREE.Mesh(new THREE.BoxGeometry(0.26, 10.5, 26), glassMat);
+    glassFront.position.set(centerOffsetX - side * 8.12, 7.8, 0);
+    g.add(glassFront);
+
+    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(16.8, 0.85, 32.8), trimSlate);
+    roofCap.position.set(centerOffsetX, 15.4, 0);
+    g.add(roofCap);
+    boardY = 6.8;
+  }
+
+  // Prominent Roadside Landmark Billboard (angled smoothly toward northbound riders)
+  const boardGroup = new THREE.Group();
+  const poleX = side * 14.6;
+  const poleZ = halfD * 0.45;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, boardY, 8), postMat);
+  mast.position.y = boardY * 0.5;
+  mast.castShadow = true;
+  boardGroup.add(mast);
+
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.3, 0.34), trimSlate);
+  frame.position.y = boardY + 1.8;
+  boardGroup.add(frame);
+
+  const boardMat = new THREE.MeshBasicMaterial({ map: billboardTex });
+  const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 4.0), boardMat);
+  frontFace.position.set(0, boardY + 1.8, 0.19);
+  const backFace = new THREE.Mesh(new THREE.PlaneGeometry(11.0, 4.0), boardMat);
+  backFace.position.set(0, boardY + 1.8, -0.19);
+  backFace.rotation.y = Math.PI;
+  boardGroup.add(frontFace, backFace);
+
+  boardGroup.position.set(poleX, 0, poleZ);
+  boardGroup.rotation.y = side === -1 ? 0.36 : -0.36;
+  g.add(boardGroup);
+
+  return { group: g, halfW, halfD, centerOffsetX };
+}
+
+
 
 

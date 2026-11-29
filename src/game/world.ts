@@ -18,7 +18,7 @@ import {
   type TrafficLightRig,
 } from './models';
 import type { ProceduralTextureSet } from './textures';
-import { CORRIDOR_CONFIG, GAME_CONFIG, type TrafficLightPhase } from './types';
+import { CORRIDOR_CONFIG, GAME_CONFIG, NITOL_NILOY_SIGNS, type TrafficLightPhase } from './types';
 
 export type { RestRoomNode };
 
@@ -105,57 +105,89 @@ function wrapLoopDelta(targetZ: number, refZ: number): number {
   return d;
 }
 
+interface DowntownBuildingMats {
+  facadeMats: THREE.MeshStandardMaterial[];
+  signMats: THREE.MeshBasicMaterial[];
+  parapetMat: THREE.MeshStandardMaterial;
+  tankMat: THREE.MeshStandardMaterial;
+  frameMat: THREE.MeshStandardMaterial;
+  shopGlassMat: THREE.MeshStandardMaterial;
+  medCrossMat: THREE.MeshBasicMaterial;
+  awningRedMat: THREE.MeshStandardMaterial;
+  awningTealMat: THREE.MeshStandardMaterial;
+  awningGoldMat: THREE.MeshStandardMaterial;
+}
+
 function createRoadsideBuilding(
   width: number,
   height: number,
   depth: number,
-  facadeTex: THREE.CanvasTexture,
-  companySignTex: THREE.CanvasTexture,
+  facadeIdx: number,
+  signIdx: number,
   addRooftopBillboard: boolean,
-  faceDirX: number
+  faceDirX: number,
+  mats: DowntownBuildingMats,
+  doubleSidedX = false
 ): THREE.Group {
   const b = new THREE.Group();
+  const isMedical = Boolean(NITOL_NILOY_SIGNS[signIdx % NITOL_NILOY_SIGNS.length]?.isMedical);
+  const facadeMat = mats.facadeMats[facadeIdx % mats.facadeMats.length];
+  const signMat = mats.signMats[signIdx % mats.signMats.length];
+  const awningMat = isMedical
+    ? mats.awningTealMat
+    : (signIdx + facadeIdx) % 3 === 0
+      ? mats.awningGoldMat
+      : faceDirX < 0
+        ? mats.awningRedMat
+        : mats.awningTealMat;
 
-  const wallMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.72, metalness: 0.05 });
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 });
-  const awningMat = new THREE.MeshStandardMaterial({
-    color: faceDirX < 0 ? 0xdc2626 : 0x059669,
-    roughness: 0.55,
-  });
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wallMat);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), facadeMat);
   body.position.y = height / 2;
   body.castShadow = true;
   body.receiveShadow = true;
   b.add(body);
 
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.55, depth + 0.3), roofMat);
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.55, depth + 0.3), mats.parapetMat);
   parapet.position.y = height + 0.25;
   b.add(parapet);
 
-  const tank = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.65, 0.65, 1.4, 8),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 })
-  );
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 1.4, 8), mats.tankMat);
   tank.position.set(-faceDirX * 1.2, height + 1.15, 0);
   b.add(tank);
 
-  // Colorful awning & Nitol-Niloy / Dhaka storefront sign
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.18, depth * 0.8), awningMat);
-  awning.position.set(faceDirX * (width / 2 + 0.65), 3.05, 0);
-  awning.rotation.z = -faceDirX * 0.18;
-  b.add(awning);
+  const addShopFront = (dirX: number) => {
+    const shopBand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, depth * 0.84), mats.shopGlassMat);
+    shopBand.position.set(dirX * (width / 2 + 0.06), 1.45, 0);
+    b.add(shopBand);
 
-  const signBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 1.9, Math.min(depth * 0.8, 7.8)),
-    new THREE.MeshBasicMaterial({ map: companySignTex })
-  );
-  signBoard.position.set(faceDirX * (width / 2 + 0.16), 4.3, 0);
-  b.add(signBoard);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.18, depth * 0.82), awningMat);
+    awning.position.set(dirX * (width / 2 + 0.65), 3.05, 0);
+    awning.rotation.z = -dirX * 0.18;
+    b.add(awning);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 1.95, Math.min(depth * 0.84, 8.6)),
+      signMat
+    );
+    signBoard.position.set(dirX * (width / 2 + 0.16), 4.35, 0);
+    b.add(signBoard);
+
+    if (isMedical) {
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.45, 0.42), mats.medCrossMat);
+      crossV.position.set(dirX * (width / 2 + 0.16), height - 1.15, 0);
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 1.45), mats.medCrossMat);
+      crossH.position.set(dirX * (width / 2 + 0.16), height - 1.15, 0);
+      b.add(crossV, crossH);
+    }
+  };
+
+  addShopFront(faceDirX);
+  if (doubleSidedX) {
+    addShopFront(-faceDirX);
+  }
 
   if (addRooftopBillboard) {
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.7, roughness: 0.4 });
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.1, 0.24), frameMat);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.1, 0.24), mats.frameMat);
     legL.position.set(faceDirX * (width * 0.28), height + 1.05, -3.4);
     const legR = legL.clone();
     legR.position.z = 3.4;
@@ -163,7 +195,7 @@ function createRoadsideBuilding(
 
     const roofBoard = new THREE.Mesh(
       new THREE.BoxGeometry(0.3, 2.55, 8.9),
-      new THREE.MeshBasicMaterial({ map: companySignTex })
+      signMat
     );
     roofBoard.position.set(faceDirX * (width * 0.28), height + 2.65, 0);
     b.add(roofBoard);
@@ -309,6 +341,25 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
   const medianMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.7 });
   const medianDarkMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.72 });
   const perimeterWallMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.75 });
+  const buildingMats: DowntownBuildingMats = {
+    facadeMats: textures.buildingFacades.map(
+      (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.05 })
+    ),
+    signMats: textures.shopSigns.map((tex) => new THREE.MeshBasicMaterial({ map: tex })),
+    parapetMat: new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 }),
+    tankMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
+    frameMat: new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.7, roughness: 0.4 }),
+    shopGlassMat: new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    }),
+    medCrossMat: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+    awningRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }),
+    awningTealMat: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.55 }),
+    awningGoldMat: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 }),
+  };
   const metroTrain = buildMetroTrain(textures);
   metroTrain.position.set(-1.35, 7.55, -80);
   root.add(metroTrain);
@@ -709,11 +760,11 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       }
     }
 
-    // Solid City Buildings across 3 columns per side: Inner (±21), Mid (±48), Outer Rim (±72.5)
-    const innerSlots = [-24, 0, 24];
-    for (const slotZ of innerSlots) {
+    // Dense Solid City Buildings (Shops, Hospitals, Diagnostic Centers, Plazas) across 3 columns per side
+    const innerSlots = [-27.5, -9.5, 9.5, 27.5];
+    for (const [slotIdx, slotZ] of innerSlots.entries()) {
       const worldSlotZ = baseZ + slotZ;
-      if (intersectionZ !== undefined && Math.abs(worldSlotZ - intersectionZ) < 16) {
+      if (intersectionZ !== undefined && Math.abs(worldSlotZ - intersectionZ) < 15.5) {
         continue;
       }
 
@@ -724,15 +775,13 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
         if (nearArterialPump || nearArterialShowroom) continue;
 
         const w = 12;
-        const h = 10 + ((i * 7 + Math.abs(slotZ) + (side > 0 ? 3 : 0)) % 13);
-        const d = 17;
+        const h = 10 + ((i * 7 + slotIdx * 5 + (side > 0 ? 3 : 0)) % 14);
+        const d = 15;
         const cx = side * 21;
-        const facadeTex =
-          textures.buildingFacades[(i * 3 + (side > 0 ? 1 : 0) + Math.abs(slotZ)) % textures.buildingFacades.length];
-        const signTex =
-          textures.shopSigns[(i * 2 + (side > 0 ? 3 : 0) + Math.abs(slotZ)) % textures.shopSigns.length];
+        const facadeIdx = i * 3 + (side > 0 ? 1 : 0) + slotIdx;
+        const signIdx = i * 7 + slotIdx * 3 + (side > 0 ? 5 : 2);
 
-        const bld = createRoadsideBuilding(w, h, d, facadeTex, signTex, Math.abs(slotZ) === 0, -side);
+        const bld = createRoadsideBuilding(w, h, d, facadeIdx, signIdx, slotIdx === 1, -side, buildingMats);
         bld.position.set(cx, 0, slotZ);
         g.add(bld);
 
@@ -745,7 +794,7 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
         });
       }
 
-      // Column 2: Mid City blocks between avenues ±34 and ±62 (x = ±48, width 12 -> ±42..±54)
+      // Column 2: Mid City blocks between avenues ±34 and ±62 (x = ±48, width 12 -> ±42..±54), double-sided shopfronts!
       for (const side of [-1, 1]) {
         const nearWestPump = side === -1 && Math.abs(worldSlotZ - fuelStations[1].nozzleZ) < 18;
         const nearEastPump = side === 1 && Math.abs(worldSlotZ - fuelStations[2].nozzleZ) < 18;
@@ -753,15 +802,13 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
         if (nearWestPump || nearEastPump || nearEastShowroom) continue;
 
         const w = 12;
-        const h = 11 + ((i * 5 + Math.abs(slotZ) + (side > 0 ? 2 : 0)) % 11);
-        const d = 17;
+        const h = 11 + ((i * 5 + slotIdx * 4 + (side > 0 ? 2 : 0)) % 12);
+        const d = 15;
         const cx = side * 48;
-        const facadeTex =
-          textures.buildingFacades[(i * 2 + 4 + Math.abs(slotZ)) % textures.buildingFacades.length];
-        const signTex =
-          textures.shopSigns[(i + (side > 0 ? 1 : 4)) % textures.shopSigns.length];
+        const facadeIdx = i * 2 + 4 + slotIdx;
+        const signIdx = i * 5 + slotIdx * 4 + (side > 0 ? 11 : 6);
 
-        const bld = createRoadsideBuilding(w, h, d, facadeTex, signTex, Math.abs(slotZ) === 24, -side);
+        const bld = createRoadsideBuilding(w, h, d, facadeIdx, signIdx, slotIdx === 2, -side, buildingMats, true);
         bld.position.set(cx, 0, slotZ);
         g.add(bld);
 
@@ -777,15 +824,13 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       // Column 3: Outer Rim blocks beside avenues ±62 (x = ±72.5, width 8.5 -> ±68.25..±76.75)
       for (const side of [-1, 1]) {
         const w = 8.5;
-        const h = 9 + ((i * 3 + Math.abs(slotZ) + (side > 0 ? 4 : 1)) % 10);
-        const d = 17;
+        const h = 9 + ((i * 3 + slotIdx * 6 + (side > 0 ? 4 : 1)) % 11);
+        const d = 15;
         const cx = side * 72.5;
-        const facadeTex =
-          textures.buildingFacades[(i * 5 + (side > 0 ? 2 : 0) + Math.abs(slotZ)) % textures.buildingFacades.length];
-        const signTex =
-          textures.shopSigns[(i * 3 + (side > 0 ? 2 : 5)) % textures.shopSigns.length];
+        const facadeIdx = i * 5 + (side > 0 ? 2 : 0) + slotIdx;
+        const signIdx = i * 6 + slotIdx * 5 + (side > 0 ? 14 : 9);
 
-        const bld = createRoadsideBuilding(w, h, d, facadeTex, signTex, false, -side);
+        const bld = createRoadsideBuilding(w, h, d, facadeIdx, signIdx, false, -side, buildingMats);
         bld.position.set(cx, 0, slotZ);
         g.add(bld);
 
@@ -1064,13 +1109,14 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       return true;
     }
 
-    // 2. Tejgaon -> Uttara Spine Sidewalks (x = 140 ± [10.55 .. 13.4]; South & Uttara U-turn plazas open)
+    // 2. Tejgaon -> Uttara Spine Sidewalks (uniform straight lines at ±10.55..13.4)
     if (z <= -1070 && z >= CORRIDOR_CONFIG.UTTARA_UTURN_Z + 30 && Math.abs(x - CORRIDOR_CONFIG.SPINE_X) < 16) {
       const relX = x - CORRIDOR_CONFIG.SPINE_X;
       const absRelX = Math.abs(relX);
       if (absRelX < CORRIDOR_CONFIG.SPINE_HALF_WIDTH + 0.15 || absRelX > CORRIDOR_CONFIG.SPINE_HALF_WIDTH + 3.0) {
         return false;
       }
+      if (Math.abs(z - -5660) < 10) return false;
       if (relX < 0 && Math.abs(z - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 16) return false;
       if (relX > 0 && z <= -2620 && z >= -3020) return false;
       for (const sr of showrooms) {

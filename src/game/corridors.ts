@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  buildAirportComplex,
   buildBikersRestRoom,
   buildDuckMeatStall,
   buildExpresswayBillboard,
@@ -13,16 +14,20 @@ import {
   buildMetroStation,
   buildNeelaMarketStalls,
   buildNiloyHeroShowroom,
+  buildRoadsideDirectionSign,
+  buildRoadsideLandmarkScene,
+  buildTejgaonFlagshipShowroom,
   buildTejgaonTurnBillboard,
   buildTongStall,
   buildTrafficLight,
   buildTrafficVehicle,
   buildUTurnSignArch,
+  type LandmarkStyle,
   type ShowroomAttendantRig,
   type TrafficLightRig,
 } from './models';
 import type { ProceduralTextureSet } from './textures';
-import { CORRIDOR_CONFIG, GAME_CONFIG, type TrafficLightPhase } from './types';
+import { CORRIDOR_CONFIG, GAME_CONFIG, NITOL_NILOY_SIGNS, type TrafficLightPhase } from './types';
 
 export type CorridorId =
   | 'metro'
@@ -31,10 +36,14 @@ export type CorridorId =
   | 'mohakhali'
   | 'banani'
   | 'kuril'
+  | 'airport'
+  | 'josimuddin'
   | 'uttara'
   | 'expressway300ft'
   | 'flyover_mohakhali'
   | 'flyover_banani'
+  | 'flyover_airport'
+  | 'flyover_josimuddin'
   | 'flyover_kuril';
 
 export interface WorldChunk {
@@ -126,10 +135,65 @@ function smoothstep01(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+export type StraightFlyoverId =
+  | 'flyover_mohakhali'
+  | 'flyover_banani'
+  | 'flyover_airport'
+  | 'flyover_josimuddin';
+
+export interface SpineStraightFlyoverSpec {
+  id: StraightFlyoverId;
+  startZ: number;
+  endZ: number;
+  rampLen: number;
+  peakY: number;
+  coreStartZ: number;
+  coreEndZ: number;
+}
+
+export const SPINE_STRAIGHT_FLYOVERS: readonly SpineStraightFlyoverSpec[] = [
+  {
+    id: 'flyover_mohakhali',
+    startZ: CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_START_Z,
+    endZ: CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_END_Z,
+    rampLen: 75,
+    peakY: CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_PEAK_Y,
+    coreStartZ: CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_START_Z - 16,
+    coreEndZ: CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_END_Z + 16,
+  },
+  {
+    id: 'flyover_banani',
+    startZ: CORRIDOR_CONFIG.BANANI_FLYOVER_START_Z,
+    endZ: CORRIDOR_CONFIG.BANANI_FLYOVER_END_Z,
+    rampLen: 80,
+    peakY: CORRIDOR_CONFIG.BANANI_FLYOVER_PEAK_Y,
+    coreStartZ: CORRIDOR_CONFIG.BANANI_FLYOVER_START_Z - 16,
+    coreEndZ: CORRIDOR_CONFIG.BANANI_FLYOVER_END_Z + 16,
+  },
+  {
+    id: 'flyover_airport',
+    startZ: CORRIDOR_CONFIG.AIRPORT_FLYOVER_START_Z,
+    endZ: CORRIDOR_CONFIG.AIRPORT_FLYOVER_END_Z,
+    rampLen: 95,
+    peakY: CORRIDOR_CONFIG.AIRPORT_FLYOVER_PEAK_Y,
+    coreStartZ: CORRIDOR_CONFIG.AIRPORT_FLYOVER_START_Z - 16,
+    coreEndZ: CORRIDOR_CONFIG.AIRPORT_FLYOVER_END_Z + 16,
+  },
+  {
+    id: 'flyover_josimuddin',
+    startZ: CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_START_Z,
+    endZ: CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_END_Z,
+    rampLen: 95,
+    peakY: CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_PEAK_Y,
+    coreStartZ: CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_START_Z - 16,
+    coreEndZ: CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_END_Z + 16,
+  },
+] as const;
+
 /**
- * Evaluates a straight N-S flyover along Z (Mohakhali or Banani).
+ * Evaluates a straight N-S flyover along Z (Mohakhali, Banani, Airport, or Jashimuddin).
  */
-function evalStraightZFlyover(
+export function evalStraightZFlyover(
   x: number,
   z: number,
   centerX: number,
@@ -156,76 +220,79 @@ function evalStraightZFlyover(
 
 interface FlyoverEval {
   y: number;
-  id: 'flyover_mohakhali' | 'flyover_banani' | 'flyover_kuril';
+  id: StraightFlyoverId | 'flyover_kuril_eb' | 'flyover_kuril_wb';
   clampX?: number;
   clampZ?: number;
 }
 
 /**
  * Evaluates all matching Kuril flyover decks cleanly separated in both XZ and Y:
- *  - Upper Eastbound Skyway (10.6m): x=155 -> R=85.5 arc -> 300ft Eastbound Keep-Left lane z=-2930.5
- *  - Lower Westbound Return Flyover (5.2m): 300ft Westbound Keep-Left lane z=-2909.5 -> R=61.5 arc -> x=168.5
+ *  - Upper Eastbound Skyway (10.6m): branches directly off Mohakhali->Uttara inner lane x=136.75 (z=-2710)
+ *    -> R=103.75 arc over Spine & Ramp 2 -> 300ft Eastbound Keep-Left middle lane z=-2930.5
+ *  - Lower Westbound Return Flyover (5.2m): 300ft Westbound Keep-Left middle lane z=-2909.5
+ *    -> R=62.5 arc -> descends directly onto Uttara->Mohakhali East merge lane x=149.5 (z=-2775)
  */
 function evalKurilFlyoverCandidates(x: number, z: number): FlyoverEval[] {
   const results: FlyoverEval[] = [];
   const upperPeakY = 10.6;
   const lowerPeakY = 5.2;
-  const evalHalfW = 5.3; // Detection corridor wider than clamp (±3.5m) so bikes/cars never drop off deck
+  const rampHalfW = 3.4; // Keeps ground bypass lane (x=131..133) & SB inner lane (x=143.25) separate
+  const arcHalfW = 4.9;
 
-  // 1. Upper Eastbound Flyover (10.6m):
-  // Approach climb along x=155.0, z=-2735.0 -> -2845.0 (110m)
-  if (Math.abs(x - 155.0) <= evalHalfW && z <= -2735.0 && z >= -2845.4) {
-    const y = upperPeakY * smoothstep01((-2735.0 - z) / 110.0);
-    results.push({ y, id: 'flyover_kuril', clampX: THREE.MathUtils.clamp(x, 155.0 - 3.5, 155.0 + 3.5) });
+  // 1. Upper Eastbound Flyover (10.6m) — Directly off Mohakhali -> Uttara (x = 136.75):
+  // Approach climb along x=136.75, z=-2710.0 -> -2826.75 (116.75m)
+  if (Math.abs(x - 136.75) <= rampHalfW && z <= -2710.0 && z >= -2827.15) {
+    const y = upperPeakY * smoothstep01((-2710.0 - z) / 116.75);
+    results.push({ y, id: 'flyover_kuril_eb', clampX: THREE.MathUtils.clamp(x, 136.75 - 2.6, 136.75 + 2.6) });
   }
-  // Elevated Arc center (240.5, -2845.0), R=85.5, x <= 240.9, z <= -2844.6
-  if (x <= 240.9 && z <= -2844.6) {
+  // Elevated Arc center (240.5, -2826.75), R=103.75, x <= 240.9, z <= -2826.35
+  if (x <= 240.9 && z <= -2826.35) {
     const dx = x - 240.5;
-    const dz = z - -2845.0;
+    const dz = z - -2826.75;
     const r = Math.hypot(dx, dz);
-    if (Math.abs(r - 85.5) <= evalHalfW) {
-      const clampedR = THREE.MathUtils.clamp(r, 85.5 - 3.5, 85.5 + 3.5);
+    if (Math.abs(r - 103.75) <= arcHalfW) {
+      const clampedR = THREE.MathUtils.clamp(r, 103.75 - 2.6, 103.75 + 2.6);
       const scale = r > 0.01 ? clampedR / r : 1;
       results.push({
         y: upperPeakY,
-        id: 'flyover_kuril',
+        id: 'flyover_kuril_eb',
         clampX: 240.5 + dx * scale,
-        clampZ: -2845.0 + dz * scale,
+        clampZ: -2826.75 + dz * scale,
       });
     }
   }
   // Smooth Upper Eastbound descent onto 300ft Keep-Left middle lane z=-2930.5, x=240.1 -> 425.5 (185m)
-  if (Math.abs(z - -2930.5) <= evalHalfW && x >= 240.1 && x <= 425.5) {
+  if (Math.abs(z - -2930.5) <= arcHalfW && x >= 240.1 && x <= 425.5) {
     const y = upperPeakY * smoothstep01((425.5 - x) / 185.0);
-    results.push({ y, id: 'flyover_kuril', clampZ: THREE.MathUtils.clamp(z, -2930.5 - 3.5, -2930.5 + 3.5) });
+    results.push({ y, id: 'flyover_kuril_eb', clampZ: THREE.MathUtils.clamp(z, -2930.5 - 2.6, -2930.5 + 2.6) });
   }
 
-  // 2. Lower Westbound Return Flyover (5.2m):
-  // Climb from 300ft Westbound Keep-Left middle lane z=-2909.5, x=395.0 -> 229.6 (165m)
-  if (Math.abs(z - -2909.5) <= evalHalfW && x <= 395.0 && x >= 229.6) {
-    const y = lowerPeakY * smoothstep01((395.0 - x) / 165.0);
-    results.push({ y, id: 'flyover_kuril', clampZ: THREE.MathUtils.clamp(z, -2909.5 - 3.5, -2909.5 + 3.5) });
+  // 2. Lower Westbound Return Flyover (5.2m) — Directly onto Uttara -> Mohakhali (x = 149.5):
+  // Climb from 300ft Westbound Keep-Left middle lane z=-2909.5, x=395.0 -> 211.6 (183m)
+  if (Math.abs(z - -2909.5) <= arcHalfW && x <= 395.0 && x >= 211.6) {
+    const y = lowerPeakY * smoothstep01((395.0 - x) / 183.0);
+    results.push({ y, id: 'flyover_kuril_wb', clampZ: THREE.MathUtils.clamp(z, -2909.5 - 2.6, -2909.5 + 2.6) });
   }
-  // Elevated Arc center (230.0, -2848.0), R=61.5, x <= 230.4, z <= -2847.6
-  if (x <= 230.4 && z <= -2847.6) {
-    const dx = x - 230.0;
-    const dz = z - -2848.0;
+  // Elevated Arc center (212.0, -2847.0), R=62.5, x <= 212.4, z <= -2846.6
+  if (x <= 212.4 && z <= -2846.6) {
+    const dx = x - 212.0;
+    const dz = z - -2847.0;
     const r = Math.hypot(dx, dz);
-    if (Math.abs(r - 61.5) <= evalHalfW) {
-      const clampedR = THREE.MathUtils.clamp(r, 61.5 - 3.5, 61.5 + 3.5);
+    if (Math.abs(r - 62.5) <= arcHalfW) {
+      const clampedR = THREE.MathUtils.clamp(r, 62.5 - 2.6, 62.5 + 2.6);
       const scale = r > 0.01 ? clampedR / r : 1;
       results.push({
         y: lowerPeakY,
-        id: 'flyover_kuril',
-        clampX: 230.0 + dx * scale,
-        clampZ: -2848.0 + dz * scale,
+        id: 'flyover_kuril_wb',
+        clampX: 212.0 + dx * scale,
+        clampZ: -2847.0 + dz * scale,
       });
     }
   }
-  // Smooth Lower Westbound descent along x=168.5, z=-2848.4 -> -2725.0 (123m)
-  if (Math.abs(x - 168.5) <= evalHalfW && z >= -2848.4 && z <= -2725.0) {
-    const y = lowerPeakY * smoothstep01((-2725.0 - z) / 123.0);
-    results.push({ y, id: 'flyover_kuril', clampX: THREE.MathUtils.clamp(x, 168.5 - 3.5, 168.5 + 3.5) });
+  // Smooth Lower Westbound descent directly onto East SB lane along x=149.5, z=-2847.4 -> -2775.0 (72m)
+  if (Math.abs(x - 149.5) <= rampHalfW && z >= -2847.4 && z <= -2775.0) {
+    const y = lowerPeakY * smoothstep01((-2775.0 - z) / 72.0);
+    results.push({ y, id: 'flyover_kuril_wb', clampX: THREE.MathUtils.clamp(x, 149.5 - 2.6, 149.5 + 2.6) });
   }
 
   return results;
@@ -241,6 +308,8 @@ function getCorridorIdAt(x: number, z: number): CorridorId {
   if (z > -2200) return 'mohakhali';
   if (z > -2750) return 'banani';
   if (z > -3120) return 'kuril';
+  if (z <= -4020 && z >= -4620) return 'airport';
+  if (z <= -5360 && z >= -5920) return 'josimuddin';
   return 'uttara';
 }
 
@@ -252,29 +321,10 @@ function evalRawHeightAt(
 ): { y: number; onFlyover: boolean; flyoverId?: FlyoverEval['id'] } {
   const candidates: FlyoverEval[] = [];
 
-  const mohaY = evalStraightZFlyover(
-    x,
-    z,
-    CORRIDOR_CONFIG.SPINE_X,
-    5.1,
-    CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_START_Z,
-    75,
-    CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_END_Z,
-    CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_PEAK_Y
-  );
-  if (mohaY !== null) candidates.push({ y: mohaY, id: 'flyover_mohakhali' });
-
-  const bananiY = evalStraightZFlyover(
-    x,
-    z,
-    CORRIDOR_CONFIG.SPINE_X,
-    5.1,
-    CORRIDOR_CONFIG.BANANI_FLYOVER_START_Z,
-    80,
-    CORRIDOR_CONFIG.BANANI_FLYOVER_END_Z,
-    CORRIDOR_CONFIG.BANANI_FLYOVER_PEAK_Y
-  );
-  if (bananiY !== null) candidates.push({ y: bananiY, id: 'flyover_banani' });
+  for (const f of SPINE_STRAIGHT_FLYOVERS) {
+    const fy = evalStraightZFlyover(x, z, CORRIDOR_CONFIG.SPINE_X, 4.65, f.startZ, f.rampLen, f.endZ, f.peakY);
+    if (fy !== null) candidates.push({ y: fy, id: f.id });
+  }
 
   const kurilCandidates = evalKurilFlyoverCandidates(x, z);
   for (const kc of kurilCandidates) {
@@ -339,11 +389,18 @@ export function sampleDhakaSurface(
   const behind = evalRawHeightAt(x - fwdX * 0.85, z - fwdZ * 0.85, cur.y, cur.flyoverId ?? null);
   const pitchRad = Math.atan2(ahead.y - behind.y, 1.7);
 
+  const toCorridorId = (flyoverId?: FlyoverEval['id']): CorridorId => {
+    if (flyoverId === 'flyover_kuril_eb' || flyoverId === 'flyover_kuril_wb') {
+      return 'flyover_kuril';
+    }
+    return flyoverId ?? getCorridorIdAt(x, z);
+  };
+
   return {
     groundY: cur.y,
     pitchRad: THREE.MathUtils.clamp(pitchRad, -0.32, 0.32),
     onFlyover: cur.onFlyover,
-    corridor: cur.onFlyover && cur.flyoverId ? cur.flyoverId : getCorridorIdAt(x, z),
+    corridor: cur.onFlyover && cur.flyoverId ? toCorridorId(cur.flyoverId) : getCorridorIdAt(x, z),
     deckId: cur.onFlyover && cur.flyoverId ? cur.flyoverId : null,
   };
 }
@@ -376,8 +433,10 @@ const GROUND_DRIVABLE_RECTS: readonly DrivableRect[] = [
   { minX: 140, maxX: CORRIDOR_CONFIG.EXPRESSWAY_MAX_X - 4, minZ: -2916.4, maxZ: -2896.5 },
   // 300 Feet North Inbound Carriageway (Westbound) + Service Edge
   { minX: 140, maxX: CORRIDOR_CONFIG.EXPRESSWAY_MAX_X - 4, minZ: -2943.5, maxZ: -2923.6 },
-  // Kuril Flyover Approach & Return Slip Plaza (z: -2765 .. -2685, x: 129.2 .. 175.0)
-  { minX: 129.2, maxX: 175.0, minZ: -2765, maxZ: -2685 },
+  // Kuril West Bypass & Ramp 1 Direct Entry Apron (Mohakhali -> Uttara & To 300ft)
+  { minX: 125.6, maxX: 141.0, minZ: -2860, maxZ: -2682 },
+  // Kuril East Ramp 2 Direct Touchdown & Merge Apron (300ft -> Uttara -> Mohakhali)
+  { minX: 141.0, maxX: 154.5, minZ: -2860, maxZ: -2730 },
   // Kuril Ground Junction Plaza (connects Spine & 300ft)
   { minX: 129.2, maxX: 220, minZ: -2942, maxZ: -2898 },
   // Mid-Expressway Canal Crossing Bridge (x ~ 796)
@@ -389,21 +448,46 @@ const GROUND_DRIVABLE_RECTS: readonly DrivableRect[] = [
 ];
 
 // Extra fuel stations along the Mohakhali -> Uttara spine (both sides), avoiding
-// the Mohakhali/Banani flyover decks, the Kuril interchange and the bus terminal.
+// the Mohakhali/Banani/Airport/Jashimuddin flyover decks, Kuril interchange, and bus terminal.
 // Shared by the pump placement and the roadside-building skip so nothing overlaps.
 const SPINE_EXTRA_FUEL: readonly { z: number; side: -1 | 1 }[] = [
   { z: -2050, side: 1 },
-  { z: -2850, side: 1 },
+  { z: -3180, side: 1 },
   { z: -3050, side: -1 },
   { z: -3350, side: 1 },
   { z: -3650, side: -1 },
+  { z: -3820, side: -1 },
   { z: -3950, side: 1 },
-  { z: -4250, side: -1 },
   { z: -4650, side: 1 },
   { z: -5050, side: -1 },
-  { z: -5550, side: 1 },
+  { z: -5180, side: 1 },
   { z: -6050, side: -1 },
   { z: -6400, side: 1 },
+];
+
+// Geographically ordered (South -> North) Dhaka landmarks along Mohakhali -> Uttara road.
+// Shared between generic block-building exclusion and landmark placement so nothing overlaps.
+const SPINE_LANDMARK_SPECS: readonly {
+  id: string;
+  z: number;
+  side: -1 | 1;
+  style: LandmarkStyle;
+  texKey: keyof ProceduralTextureSet['corridorLandmarks'];
+  facadeIdx: number;
+  halfD: number;
+}[] = [
+  { id: 'nabisco', z: -1460, side: 1, style: 'industrial', texKey: 'nabisco', facadeIdx: 0, halfD: 18 },
+  { id: 'brac', z: -1610, side: -1, style: 'tower', texKey: 'brac', facadeIdx: 1, halfD: 14 },
+  { id: 'amtoli', z: -1715, side: -1, style: 'plaza', texKey: 'amtoli', facadeIdx: 2, halfD: 16 },
+  { id: 'kakoli', z: -2320, side: 1, style: 'plaza', texKey: 'kakoli', facadeIdx: 0, halfD: 16 },
+  { id: 'army_stadium', z: -2540, side: -1, style: 'stadium', texKey: 'armyStadium', facadeIdx: 1, halfD: 32 },
+  { id: 'radisson_blu', z: -3420, side: -1, style: 'resort', texKey: 'radissonBlu', facadeIdx: 2, halfD: 26 },
+  { id: 'le_meridien', z: -3740, side: 1, style: 'tower', texKey: 'leMeridien', facadeIdx: 0, halfD: 14 },
+  { id: 'airport_station', z: -4100, side: 1, style: 'railway', texKey: 'airportStation', facadeIdx: 1, halfD: 27 },
+  { id: 'balaka_bhavan', z: -4440, side: 1, style: 'aviation', texKey: 'balaka', facadeIdx: 2, halfD: 22 },
+  { id: 'rajlakshmi', z: -5940, side: -1, style: 'plaza', texKey: 'rajlakshmi', facadeIdx: 0, halfD: 16 },
+  { id: 'azampur', z: -6160, side: 1, style: 'plaza', texKey: 'azampur', facadeIdx: 1, halfD: 16 },
+  { id: 'house_building', z: -6360, side: -1, style: 'tower', texKey: 'houseBuilding', facadeIdx: 2, halfD: 14 },
 ];
 
 export function clampToDrivableCorridors(
@@ -413,13 +497,13 @@ export function clampToDrivableCorridors(
 ): { x: number; z: number; scraped: boolean } {
   // Elevated flyover guardrail clamping as soon as bike/car is on ramp (y > 0.35m)
   if (y > 0.35) {
-    if (x < 152 && z > -2100 && z < -1750) {
-      const cx = THREE.MathUtils.clamp(x, CORRIDOR_CONFIG.SPINE_X - 4.4, CORRIDOR_CONFIG.SPINE_X + 4.4);
-      return { x: cx, z, scraped: cx !== x };
-    }
-    if (x < 152 && z > -2720 && z < -2380) {
-      const cx = THREE.MathUtils.clamp(x, CORRIDOR_CONFIG.SPINE_X - 4.4, CORRIDOR_CONFIG.SPINE_X + 4.4);
-      return { x: cx, z, scraped: cx !== x };
+    if (x < 152) {
+      for (const f of SPINE_STRAIGHT_FLYOVERS) {
+        if (z >= f.endZ - 24 && z <= f.startZ + 24) {
+          const cx = THREE.MathUtils.clamp(x, CORRIDOR_CONFIG.SPINE_X - 4.15, CORRIDOR_CONFIG.SPINE_X + 4.15);
+          return { x: cx, z, scraped: cx !== x };
+        }
+      }
     }
     const kurilCandidates = evalKurilFlyoverCandidates(x, z);
     if (kurilCandidates.length > 0) {
@@ -479,6 +563,8 @@ function buildStraightFlyoverMesh(
   const segs = 28;
   const dz = totalLen / segs;
 
+  const centerLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
   for (let s = 0; s < segs; s++) {
     const z0 = startZ - s * dz;
     const z1 = startZ - (s + 1) * dz;
@@ -500,6 +586,13 @@ function buildStraightFlyoverMesh(
     topRoad.rotation.x = -Math.PI / 2 + pitch;
     topRoad.receiveShadow = true;
     g.add(topRoad);
+
+    if (s % 2 === 0) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, segLen * 0.62), centerLineMat);
+      dash.position.set(centerX, yMid + 0.042, zMid);
+      dash.rotation.x = -Math.PI / 2 + pitch;
+      g.add(dash);
+    }
 
     for (const side of [-1, 1]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, segLen + 0.12), railMat);
@@ -524,9 +617,19 @@ function buildStraightFlyoverMesh(
       g.add(arch);
     }
 
-    // Support piers under elevated middle section
-    if (yMid > 2.4 && s % 4 === 0) {
-      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, yMid - 0.2, 8), concreteMat);
+    // Solid concrete ramp abutments on low approaches + cylindrical piers under elevated middle deck
+    if (yMid > 0.25 && yMid <= 2.75) {
+      const wallH = Math.max(0.25, yMid - 0.2);
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(halfWidth * 2 - 0.2, wallH, segLen + 0.15),
+        concreteMat
+      );
+      wall.position.set(centerX, wallH * 0.5, zMid);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      g.add(wall);
+    } else if (yMid > 2.75 && s % 3 === 0) {
+      const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.68, yMid - 0.2, 10), concreteMat);
       pier.position.set(centerX, (yMid - 0.2) * 0.5, zMid);
       pier.castShadow = true;
       g.add(pier);
@@ -646,30 +749,74 @@ function buildCurvedRampStrip(
   return g;
 }
 
-function makeSimpleBuilding(w: number, h: number, d: number, facadeTex: THREE.CanvasTexture, signTex: THREE.CanvasTexture, faceDirX: number): THREE.Group {
+interface CorridorBuildingMats {
+  facadeMats: THREE.MeshStandardMaterial[];
+  signMats: THREE.MeshBasicMaterial[];
+  parapetMat: THREE.MeshStandardMaterial;
+  shopGlassMat: THREE.MeshStandardMaterial;
+  medCrossMat: THREE.MeshBasicMaterial;
+  awningRedMat: THREE.MeshStandardMaterial;
+  awningTealMat: THREE.MeshStandardMaterial;
+  awningGoldMat: THREE.MeshStandardMaterial;
+}
+
+function makeSimpleBuilding(
+  w: number,
+  h: number,
+  d: number,
+  facadeIdx: number,
+  signIdx: number,
+  faceDirX: number,
+  mats: CorridorBuildingMats,
+  castShadow = true
+): THREE.Group {
   const b = new THREE.Group();
+  const isMedical = Boolean(NITOL_NILOY_SIGNS[signIdx % NITOL_NILOY_SIGNS.length]?.isMedical);
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.72, metalness: 0.05 })
+    mats.facadeMats[facadeIdx % mats.facadeMats.length]
   );
   body.position.y = h / 2;
-  body.castShadow = true;
+  body.castShadow = castShadow;
   body.receiveShadow = true;
   b.add(body);
 
-  const parapet = new THREE.Mesh(
-    new THREE.BoxGeometry(w + 0.25, 0.5, d + 0.25),
-    new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 })
-  );
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.5, d + 0.25), mats.parapetMat);
   parapet.position.y = h + 0.25;
   b.add(parapet);
 
-  const signBoard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 1.9, Math.min(d * 0.75, 7.5)),
-    new THREE.MeshBasicMaterial({ map: signTex })
-  );
-  signBoard.position.set(faceDirX * (w / 2 + 0.14), 4.2, 0);
-  b.add(signBoard);
+  if (faceDirX !== 0) {
+    const shopBand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.3, d * 0.84), mats.shopGlassMat);
+    shopBand.position.set(faceDirX * (w / 2 + 0.06), 1.45, 0);
+    b.add(shopBand);
+
+    const awningMat = isMedical
+      ? mats.awningTealMat
+      : (signIdx + facadeIdx) % 3 === 0
+        ? mats.awningGoldMat
+        : faceDirX > 0
+          ? mats.awningRedMat
+          : mats.awningTealMat;
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.16, d * 0.82), awningMat);
+    awning.position.set(faceDirX * (w / 2 + 0.6), 2.95, 0);
+    awning.rotation.z = -faceDirX * 0.18;
+    b.add(awning);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 1.95, Math.min(d * 0.82, 8.6)),
+      mats.signMats[signIdx % mats.signMats.length]
+    );
+    signBoard.position.set(faceDirX * (w / 2 + 0.16), 4.25, 0);
+    b.add(signBoard);
+
+    if (isMedical) {
+      const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.45, 0.42), mats.medCrossMat);
+      crossV.position.set(faceDirX * (w / 2 + 0.16), h - 1.15, 0);
+      const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 1.45), mats.medCrossMat);
+      crossH.position.set(faceDirX * (w / 2 + 0.16), h - 1.15, 0);
+      b.add(crossV, crossH);
+    }
+  }
   return b;
 }
 
@@ -1051,6 +1198,23 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
   const medianMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
   const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.35 });
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const buildingMats: CorridorBuildingMats = {
+    facadeMats: textures.buildingFacades.map(
+      (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.05 })
+    ),
+    signMats: textures.shopSigns.map((tex) => new THREE.MeshBasicMaterial({ map: tex })),
+    parapetMat: new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 }),
+    shopGlassMat: new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    }),
+    medCrossMat: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+    awningRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }),
+    awningTealMat: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.55 }),
+    awningGoldMat: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 }),
+  };
 
   const makeFlatPlane = (w: number, h: number, mat: THREE.Material, yaw = 0): THREE.Mesh => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
@@ -1207,31 +1371,47 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       }
     }
 
-    // Buildings flanking Metro extension (skip east side around turnoff z=-1120 & Metro End U-Turn z<-1200)
-    for (const slotZ of [-24, 24]) {
+    // Dense Row 1 shops/hospitals/diagnostic centers & Row 2 skyline flanking Metro extension
+    for (const [slotIdx, slotZ] of [-28.5, -9.5, 9.5, 28.5].entries()) {
       const worldSlotZ = baseZ + slotZ;
       if (worldSlotZ < -1198) continue;
       for (const side of [-1, 1]) {
         if (side === 1 && Math.abs(worldSlotZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 30) continue;
-        const cx = side * 21;
-        const h = 11 + ((b * 5 + Math.abs(slotZ)) % 10);
-        const bld = makeSimpleBuilding(
-          12,
-          h,
-          17,
-          textures.buildingFacades[(b + (side > 0 ? 2 : 0)) % textures.buildingFacades.length],
-          textures.shopSigns[(b * 3 + side) % textures.shopSigns.length],
-          -side
-        );
+        if (metroPump && Math.abs(worldSlotZ - metroPump.z) < 20) continue;
+        const cx = side * 20.5;
+        const h = 11 + ((b * 5 + slotIdx * 4 + (side > 0 ? 3 : 0)) % 12);
+        const facadeIdx = b + slotIdx + (side > 0 ? 2 : 0);
+        const signIdx = b * 7 + slotIdx * 3 + (side > 0 ? 5 : 1);
+        const bld = makeSimpleBuilding(11.5, h, 16, facadeIdx, signIdx, -side, buildingMats);
         bld.position.set(cx, 0, slotZ);
         g.add(bld);
         solidBuildings.push({
           id: `Bld_metro_ext_${b}_${side}_${slotZ}`,
-          minX: cx - 6,
-          maxX: cx + 6,
-          minZ: worldSlotZ - 8.5,
-          maxZ: worldSlotZ + 8.5,
+          minX: cx - 5.75,
+          maxX: cx + 5.75,
+          minZ: worldSlotZ - 8,
+          maxZ: worldSlotZ + 8,
         });
+      }
+    }
+    for (const [slotIdx, slotZ] of [-26, 0, 26].entries()) {
+      const worldSlotZ = baseZ + slotZ;
+      if (worldSlotZ < -1198) continue;
+      for (const side of [-1, 1]) {
+        if (side === 1 && Math.abs(worldSlotZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 36) continue;
+        const h = 18 + ((b * 7 + slotIdx * 5 + (side > 0 ? 2 : 4)) % 16);
+        const bld2 = makeSimpleBuilding(
+          14,
+          h,
+          20,
+          b * 3 + slotIdx + 1,
+          b * 5 + slotIdx * 4 + (side > 0 ? 9 : 4),
+          -side,
+          buildingMats,
+          false
+        );
+        bld2.position.set(side * 36.5, 0, slotZ);
+        g.add(bld2);
       }
     }
 
@@ -1314,24 +1494,46 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.5), bulbMat);
         bulb.position.set(lx, 5.7, side * 10.2);
         g.add(pole, bulb);
-
+      }
+    }
+    for (const [slotIdx, lx] of [-48, -32, -16, 0, 16, 32, 48].entries()) {
+      for (const side of [-1, 1]) {
         const bld = makeSimpleBuilding(
-          16,
-          12 + (Math.abs(lx) % 7),
           12,
-          textures.buildingFacades[Math.abs(lx + side) % textures.buildingFacades.length],
-          textures.shopSigns[Math.abs(lx) % textures.shopSigns.length],
-          0
+          12 + ((slotIdx * 3 + (side > 0 ? 2 : 0)) % 9),
+          13.5,
+          slotIdx + (side > 0 ? 1 : 0),
+          slotIdx * 3 + (side > 0 ? 8 : 2),
+          1,
+          buildingMats
         );
-        bld.position.set(lx, 0, side * 21);
+        bld.position.set(lx, 0, side * 19.8);
+        bld.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
         g.add(bld);
         solidBuildings.push({
           id: `Bld_conn_${lx}_${side}`,
-          minX: 70 + lx - 8,
-          maxX: 70 + lx + 8,
-          minZ: CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z + side * 21 - 6,
-          maxZ: CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z + side * 21 + 6,
+          minX: 70 + lx - 6.75,
+          maxX: 70 + lx + 6.75,
+          minZ: CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z + side * 19.8 - 6,
+          maxZ: CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z + side * 19.8 + 6,
         });
+      }
+    }
+    for (const [slotIdx, lx] of [-38, -13, 13, 38].entries()) {
+      for (const side of [-1, 1]) {
+        const bld2 = makeSimpleBuilding(
+          14,
+          19 + ((slotIdx * 5 + (side > 0 ? 3 : 1)) % 13),
+          18,
+          slotIdx + 2,
+          slotIdx * 4 + (side > 0 ? 13 : 6),
+          1,
+          buildingMats,
+          false
+        );
+        bld2.position.set(lx, 0, side * 35.5);
+        bld2.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+        g.add(bld2);
       }
     }
 
@@ -1345,23 +1547,92 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
   }
 
   // =========================================================================
-  // 3. TEJGAON -> MOHAKHALI -> BANANI -> KURIL -> UTTARA SPINE (x = 140, z = -1020..-3740)
+  // 3. TEJGAON -> MOHAKHALI -> BANANI -> KURIL -> AIRPORT -> JASHIMUDDIN -> UTTARA SPINE
   // =========================================================================
   const spineBlockLen = 80;
+  const edgeStripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const bypassCurbMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.78 });
+  const subtractIntervals = (a: number, b: number, cutouts: readonly [number, number][]): [number, number][] => {
+    // Expects a <= b
+    let spans: [number, number][] = [[a, b]];
+    for (const [ca, cb] of cutouts) {
+      const next: [number, number][] = [];
+      for (const [sa, sb] of spans) {
+        if (cb <= sa || ca >= sb) {
+          next.push([sa, sb]);
+        } else {
+          if (sa < ca) next.push([sa, ca]);
+          if (cb < sb) next.push([cb, sb]);
+        }
+      }
+      spans = next;
+    }
+    return spans;
+  };
+  const flyoverCoreCutouts: [number, number][] = SPINE_STRAIGHT_FLYOVERS.map((f) => [f.coreEndZ, f.coreStartZ]);
+
   for (let zStart = -1020; zStart > CORRIDOR_CONFIG.SPINE_MIN_Z; zStart -= spineBlockLen) {
+    const zEnd = zStart - spineBlockLen;
     const baseZ = zStart - spineBlockLen / 2;
     const g = new THREE.Group();
     g.position.set(CORRIDOR_CONFIG.SPINE_X, 0, baseZ);
 
-    // Ground road stays centered. The flyover deck (centered) carries the INNER lane
-    // of each direction (cars ride up and over); the OUTER lanes stay on the ground on
-    // their own correct side. This keeps every lane on the road and avoids wrong-way
-    // driving that a cross-over merge would cause.
-    const road = makeFlatPlane(CORRIDOR_CONFIG.SPINE_HALF_WIDTH * 2, spineBlockLen, roadMat);
-    g.add(road);
+    // Split each 80m spine block cleanly within the uniform 20.8m highway width:
+    // - Outside flyover cores: standard centered 20.8m spine carriageway
+    // - Inside flyover cores: ZERO asphalt road under viaduct! Instead, West (local -7.45)
+    //   and East (local +7.45) 5.9m ground service lanes flank a 9.0m concrete pier/abutment median.
+    const normalSpans = subtractIntervals(zEnd, zStart, flyoverCoreCutouts);
+    for (const [sa, sb] of normalSpans) {
+      const spanLen = sb - sa;
+      if (spanLen < 0.25) continue;
+      const localZ = (sa + sb) * 0.5 - baseZ;
+      const road = makeFlatPlane(CORRIDOR_CONFIG.SPINE_HALF_WIDTH * 2, spanLen, roadMat);
+      road.position.set(0, 0, localZ);
+      g.add(road);
+    }
 
-    // Sidewalks flanking spine (open at Tejgaon connector z=-1120, Kuril slip/300ft z=-2660..-2980, & U-Turn loops)
-    const openWest = Math.abs(baseZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 42;
+    const coreSpans: [number, number][] = [];
+    for (const [ca, cb] of flyoverCoreCutouts) {
+      const sa = Math.max(zEnd, ca);
+      const sb = Math.min(zStart, cb);
+      if (sb - sa >= 0.25) coreSpans.push([sa, sb]);
+    }
+    for (const [sa, sb] of coreSpans) {
+      const spanLen = sb - sa;
+      const localZ = (sa + sb) * 0.5 - baseZ;
+
+      // West Ground Service Lane (Northbound: world 129.6..135.5 -> local -7.45)
+      const westService = makeFlatPlane(5.9, spanLen, plainAsphaltMat);
+      westService.position.set(-7.45, 0.012, localZ);
+      g.add(westService);
+      // East Ground Service Lane (Southbound: world 144.5..150.4 -> local +7.45)
+      const eastService = makeFlatPlane(5.9, spanLen, plainAsphaltMat);
+      eastService.position.set(7.45, 0.012, localZ);
+      g.add(eastService);
+
+      // Crisp white curb/edge markings lining the ground service lanes flush with outer curbs
+      for (const lx of [-10.2, -4.7, 4.7, 10.2]) {
+        const edge = makeFlatPlane(0.22, spanLen, edgeStripeMat);
+        edge.position.set(lx, 0.02, localZ);
+        g.add(edge);
+      }
+
+      // Under-Viaduct Concrete Pier & Abutment Median Island (local -4.5..+4.5 = world 135.5..144.5)
+      const pierMedian = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.26, spanLen), concreteMat);
+      pierMedian.position.set(0, 0.13, localZ);
+      pierMedian.receiveShadow = true;
+      g.add(pierMedian);
+      for (const side of [-1, 1] as const) {
+        const curbWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, spanLen), bypassCurbMat);
+        curbWall.position.set(side * 4.42, 0.18, localZ);
+        g.add(curbWall);
+      }
+    }
+
+    // Sidewalks flanking spine in a clean straight line (cut open only at junctions, U-turns, Kuril, showrooms, pumps)
+    const openWest =
+      Math.abs(baseZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 42 ||
+      (baseZ <= -2660 && baseZ >= -2980);
     const openEast = baseZ <= -2660 && baseZ >= -2980;
     const isUTurnBlock = baseZ > -1070 || baseZ < CORRIDOR_CONFIG.UTTARA_UTURN_Z + 30;
     const skipShowroomWest =
@@ -1372,21 +1643,25 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       Math.abs(baseZ - CORRIDOR_CONFIG.BANANI_PUMP_Z) < 35 ||
       Math.abs(baseZ - CORRIDOR_CONFIG.UTTARA_PUMP_Z) < 35;
 
+    const sidewalkSpans = subtractIntervals(zEnd, zStart, [[-5669, -5651]]);
     for (const side of [-1, 1]) {
       if (isUTurnBlock || (side === -1 && (openWest || skipShowroomWest || skipPumpWest)) || (side === 1 && openEast)) {
         continue;
       }
-      const sw = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.11, spineBlockLen), sidewalkMat);
-      sw.position.set(side * (CORRIDOR_CONFIG.SPINE_HALF_WIDTH + 1.6), 0.045, 0);
-      g.add(sw);
+      for (const [sa, sb] of sidewalkSpans) {
+        const spanLen = sb - sa;
+        if (spanLen < 0.5) continue;
+        const sw = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.11, spanLen), sidewalkMat);
+        sw.position.set(side * (CORRIDOR_CONFIG.SPINE_HALF_WIDTH + 1.6), 0.045, (sa + sb) * 0.5 - baseZ);
+        g.add(sw);
+      }
     }
 
-    // Center dashed yellow divider outside flyover ramps & U-turns
+    // Center dashed yellow divider outside flyover spans & U-turns
     const nearFlyoverOrTurn =
       baseZ > -1070 ||
-      (baseZ < -1760 && baseZ > -2040) ||
-      (baseZ < -2400 && baseZ > -2700) ||
-      (baseZ < -2740 && baseZ > -2960) ||
+      SPINE_STRAIGHT_FLYOVERS.some((f) => baseZ <= f.startZ + 25 && baseZ >= f.endZ - 25) ||
+      (baseZ < -2860 && baseZ > -2960) ||
       baseZ < CORRIDOR_CONFIG.UTTARA_UTURN_Z + 60 ||
       Math.abs(baseZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 45;
     if (!nearFlyoverOrTurn) {
@@ -1397,20 +1672,25 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       }
     }
 
-    // Roadside buildings & streetlamps (skip around U-turn plazas & Kuril Flyover Interchange!)
-    for (const slotZ of [-22, 22]) {
+    // Dense urban roadside Row 1 (shops, hospitals, diagnostic centers, pharmacies) + Row 2 skyline along Spine
+    for (const [slotIdx, slotZ] of [-30, -10, 10, 30].entries()) {
       const worldZ = baseZ + slotZ;
       if (worldZ > -1068 || worldZ < CORRIDOR_CONFIG.UTTARA_UTURN_Z + 40) continue;
+      if (Math.abs(worldZ - -5660) < 24) continue;
       for (const side of [-1, 1]) {
         if (side === -1 && Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 32) continue;
-        if (side === 1 && worldZ <= -2670 && worldZ >= -2980) continue;
+        if (worldZ <= -2670 && worldZ >= -2980) continue;
+        // Reserve the west side around Hazrat Shahjalal Int. Airport for the Airport scene
+        if (side === -1 && worldZ <= -4120 && worldZ >= -4600) continue;
         // Reserve the east side around the Mohakhali Bus Terminal for the terminal scene
         if (side === 1 && Math.abs(worldZ - CORRIDOR_CONFIG.MOHAKHALI_BUS_TERMINAL_Z) < 52) continue;
         // Reserve both sides around the extra Mohakhali->Uttara fuel stations.
         if (SPINE_EXTRA_FUEL.some((f) => Math.abs(worldZ - f.z) < 24)) continue;
+        // Reserve real-world Dhaka landmark parcels along Mohakhali -> Uttara.
+        if (SPINE_LANDMARK_SPECS.some((lm) => lm.side === side && Math.abs(worldZ - lm.z) < lm.halfD + 11)) continue;
         if (
           side === -1 &&
-          (Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z) < 24 ||
+          (Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z) < 32 ||
             Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_PUMP_Z) < 22 ||
             Math.abs(worldZ - CORRIDOR_CONFIG.BANANI_PUMP_Z) < 22 ||
             Math.abs(worldZ - CORRIDOR_CONFIG.UTTARA_PUMP_Z) < 22 ||
@@ -1418,30 +1698,64 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         ) {
           continue;
         }
+        const offsetX = side * 20.2;
+        const facadeIdx = Math.abs(Math.round(worldZ / 13) + side * 3 + slotIdx);
+        const signIdx = Math.abs(Math.round(worldZ / 11) + slotIdx * 5 + (side > 0 ? 7 : 2));
         const bld = makeSimpleBuilding(
-          11.5,
-          11 + (Math.abs(Math.round(worldZ / 13) + side) % 13),
-          16,
-          textures.buildingFacades[Math.abs(Math.round(worldZ / 17) + side) % textures.buildingFacades.length],
-          textures.shopSigns[Math.abs(Math.round(worldZ / 19)) % textures.shopSigns.length],
-          -side
+          11.2,
+          11 + (Math.abs(Math.round(worldZ / 13) + side + slotIdx) % 14),
+          17.5,
+          facadeIdx,
+          signIdx,
+          -side,
+          buildingMats
         );
-        bld.position.set(side * 20.5, 0, slotZ);
+        bld.position.set(offsetX, 0, slotZ);
         g.add(bld);
         solidBuildings.push({
           id: `Bld_spine_${worldZ}_${side}`,
-          minX: CORRIDOR_CONFIG.SPINE_X + side * 20.5 - 5.75,
-          maxX: CORRIDOR_CONFIG.SPINE_X + side * 20.5 + 5.75,
-          minZ: worldZ - 8,
-          maxZ: worldZ + 8,
+          minX: CORRIDOR_CONFIG.SPINE_X + offsetX - 5.6,
+          maxX: CORRIDOR_CONFIG.SPINE_X + offsetX + 5.6,
+          minZ: worldZ - 8.75,
+          maxZ: worldZ + 8.75,
         });
       }
     }
 
-    // Streetlamps & Tong Stalls
-    for (const lz of [-20, 20]) {
+    // Row 2 deeper city skyline (multi-story hospitals, commercial plazas & apartments behind Row 1)
+    for (const [slotIdx, slotZ] of [-26, 0, 26].entries()) {
+      const worldZ = baseZ + slotZ;
+      if (worldZ > -1068 || worldZ < CORRIDOR_CONFIG.UTTARA_UTURN_Z + 40) continue;
+      if (Math.abs(worldZ - -5660) < 34) continue;
+      if (worldZ <= -2660 && worldZ >= -3000) continue;
       for (const side of [-1, 1]) {
-        if (side === 1 && baseZ + lz <= -2670 && baseZ + lz >= -2980) continue;
+        if (side === -1 && Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 36) continue;
+        if (side === -1 && worldZ <= -4110 && worldZ >= -4610) continue;
+        if (side === 1 && Math.abs(worldZ - CORRIDOR_CONFIG.MOHAKHALI_BUS_TERMINAL_Z) < 55) continue;
+        if (SPINE_LANDMARK_SPECS.some((lm) => lm.side === side && Math.abs(worldZ - lm.z) < lm.halfD + 14)) continue;
+        const offsetX = side * 36.5;
+        const facadeIdx = Math.abs(Math.round(worldZ / 17) + side + slotIdx * 2);
+        const signIdx = Math.abs(Math.round(worldZ / 15) + slotIdx * 7 + (side > 0 ? 11 : 4));
+        const bld2 = makeSimpleBuilding(
+          14.5,
+          17 + (Math.abs(Math.round(worldZ / 11) + slotIdx * 3 + side) % 18),
+          22,
+          facadeIdx,
+          signIdx,
+          -side,
+          buildingMats,
+          false
+        );
+        bld2.position.set(offsetX, 0, slotZ);
+        g.add(bld2);
+      }
+    }
+
+    for (const lz of [-20, 20]) {
+      const worldLz = baseZ + lz;
+      if (Math.abs(worldLz - -5660) < 12) continue;
+      for (const side of [-1, 1]) {
+        if (worldLz <= -2670 && worldLz >= -2980) continue;
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 6), lampPoleMat);
         pole.position.set(side * 11.4, 2.9, lz);
         const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.24), bulbMat);
@@ -1455,33 +1769,36 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
 
   // Spine Landmarks Chunk (Showrooms, Pumps, Foot-Overbridges, Gantries, U-Turns, Flyovers)
   {
-    // Helper to add a spine landmark at exact Z
-    const addSpineShowroom = (id: string, labelBn: string, worldZ: number) => {
+    // Helper to add a spine showroom at exact Z
+    const addSpineShowroom = (id: string, labelBn: string, worldZ: number, isFlagship = false) => {
       const g = new THREE.Group();
       const srX = CORRIDOR_CONFIG.SPINE_X - 10.8;
-      const built = buildNiloyHeroShowroom(textures, true);
+      const built = isFlagship
+        ? buildTejgaonFlagshipShowroom(textures)
+        : buildNiloyHeroShowroom(textures, true);
       built.group.position.set(srX, 0, worldZ);
       g.add(built.group);
       displayBikes.push(...built.displayBikes);
       for (const st of built.attendants) {
         staff.push({ rig: st.rig, worldX: srX + st.localX, baseZ: worldZ + st.localZ, baseYaw: st.baseYaw, idx: staff.length });
       }
+      const padHalfLen = isFlagship ? 16 : GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH;
       showrooms.push({
         id,
         labelBn,
         padMinX: srX - 3.6,
         padMaxX: srX + 3.4,
-        padMinZ: worldZ - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
-        padMaxZ: worldZ + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+        padMinZ: worldZ - padHalfLen,
+        padMaxZ: worldZ + padHalfLen,
       });
       solidBuildings.push({
         id: `Bld_${id}`,
-        minX: srX - 13.3,
+        minX: isFlagship ? srX - 17.8 : srX - 13.3,
         maxX: srX - 3.4,
-        minZ: worldZ - 9.5,
-        maxZ: worldZ + 9.5,
+        minZ: worldZ - (isFlagship ? 17.5 : 9.5),
+        maxZ: worldZ + (isFlagship ? 17.5 : 9.5),
       });
-      registerChunk(`sr_${id}`, CORRIDOR_CONFIG.SPINE_X, worldZ, 70, g);
+      registerChunk(`sr_${id}`, CORRIDOR_CONFIG.SPINE_X, worldZ, isFlagship ? 90 : 70, g);
     };
 
     const addSpineFuel = (id: string, label: string, worldZ: number) => {
@@ -1504,11 +1821,34 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       registerChunk(`fuel_${id}`, CORRIDOR_CONFIG.SPINE_X, worldZ, 60, g);
     };
 
-    addSpineShowroom('tejgaon_showroom', 'তেজগাঁও নিলয় হিরো শোরুম', CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z);
+    addSpineShowroom('tejgaon_showroom', 'তেজগাঁও নিলয় হিরো ফ্ল্যাগশিপ শোরুম', CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z, true);
     addSpineFuel('tejgaon_pump', 'তেজগাঁও হিরো তেল পাম্প', CORRIDOR_CONFIG.TEJGAON_PUMP_Z);
     addSpineFuel('banani_pump', 'বনানী হিরো তেল পাম্প', CORRIDOR_CONFIG.BANANI_PUMP_Z);
     addSpineFuel('uttara_pump', 'উত্তরা হিরো তেল পাম্প', CORRIDOR_CONFIG.UTTARA_PUMP_Z);
     addSpineShowroom('uttara_showroom', 'উত্তরা নিলয় হিরো শোরুম', CORRIDOR_CONFIG.UTTARA_SHOWROOM_Z);
+
+    // Real-world Mohakhali -> Uttara roadside landmarks (basic composite buildings + angled billboards)
+    for (const lm of SPINE_LANDMARK_SPECS) {
+      const g = new THREE.Group();
+      const facadeTex = textures.buildingFacades[lm.facadeIdx % textures.buildingFacades.length];
+      const built = buildRoadsideLandmarkScene(textures.corridorLandmarks[lm.texKey], facadeTex, lm.side, lm.style);
+      built.group.position.set(CORRIDOR_CONFIG.SPINE_X, 0, lm.z);
+      g.add(built.group);
+      solidBuildings.push({
+        id: `Bld_lm_${lm.id}`,
+        minX: CORRIDOR_CONFIG.SPINE_X + built.centerOffsetX - built.halfW,
+        maxX: CORRIDOR_CONFIG.SPINE_X + built.centerOffsetX + built.halfW,
+        minZ: lm.z - built.halfD,
+        maxZ: lm.z + built.halfD,
+      });
+      registerChunk(
+        `lm_${lm.id}`,
+        CORRIDOR_CONFIG.SPINE_X + lm.side * 24,
+        lm.z,
+        Math.max(85, lm.halfD + 55),
+        g
+      );
+    }
 
     // Extra fuel stations along the Mohakhali -> Uttara spine on BOTH sides.
     {
@@ -1570,9 +1910,21 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       mohaGantry.position.set(CORRIDOR_CONFIG.SPINE_X, 0, -1720);
       g.add(mohaGantry);
 
+      const bananiGantry = buildHighwayDirectionGantry(textures.corridorGantries.banani);
+      bananiGantry.position.set(CORRIDOR_CONFIG.SPINE_X, 0, -2375);
+      g.add(bananiGantry);
+
       const kurilGantry = buildHighwayDirectionGantry(textures.kurilSplitGantry);
-      kurilGantry.position.set(CORRIDOR_CONFIG.SPINE_X, 0, -2710);
+      kurilGantry.position.set(CORRIDOR_CONFIG.SPINE_X, 0, -2686);
       g.add(kurilGantry);
+
+      const airportGantry = buildHighwayDirectionGantry(textures.corridorGantries.airport);
+      airportGantry.position.set(CORRIDOR_CONFIG.SPINE_X, 0, -4040);
+      g.add(airportGantry);
+
+      const josimuddinGantry = buildHighwayDirectionGantry(textures.corridorGantries.josimuddin);
+      josimuddinGantry.position.set(CORRIDOR_CONFIG.SPINE_X, 0, -5380);
+      g.add(josimuddinGantry);
 
       const uttaraU = buildUTurnSignArch(textures.uturnSigns.uttara, 26);
       uttaraU.position.set(CORRIDOR_CONFIG.SPINE_X, 0, CORRIDOR_CONFIG.UTTARA_UTURN_Z + 18);
@@ -1671,23 +2023,13 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         75,
         CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_END_Z,
         CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_PEAK_Y,
-        4.9,
+        4.6,
         plainAsphaltMat,
         concreteMat,
         railMat,
         'sky',
         textures.flyoverFunnyBanners[0]
       );
-      // Widened ground apron where the flyover begins: the road opens up and the
-      // straight ground route spreads to the sides (no perpendicular road under the
-      // elevated deck — that read as "road under the flyover").
-      const startApron = makeFlatPlane(36, 30, plainAsphaltMat);
-      startApron.position.set(CORRIDOR_CONFIG.SPINE_X, 0.014, CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_START_Z + 6);
-      g.add(startApron);
-      // End apron: the shifted ground road merges back to the centered road here.
-      const endApron = makeFlatPlane(36, 30, plainAsphaltMat);
-      endApron.position.set(CORRIDOR_CONFIG.SPINE_X, 0.014, CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_END_Z - 6);
-      g.add(endApron);
       registerChunk('mohakhali_flyover', CORRIDOR_CONFIG.SPINE_X, -1900, 180, g);
     }
 
@@ -1699,140 +2041,292 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         80,
         CORRIDOR_CONFIG.BANANI_FLYOVER_END_Z,
         CORRIDOR_CONFIG.BANANI_FLYOVER_PEAK_Y,
-        4.9,
+        4.6,
         plainAsphaltMat,
         concreteMat,
         railMat,
         'gold',
         textures.flyoverFunnyBanners[2]
       );
-      const startApron = makeFlatPlane(36, 30, plainAsphaltMat);
-      startApron.position.set(CORRIDOR_CONFIG.SPINE_X, 0.014, CORRIDOR_CONFIG.BANANI_FLYOVER_START_Z + 6);
-      g.add(startApron);
-      // End apron: the shifted ground road merges back to the centered road here.
-      const endApron = makeFlatPlane(36, 30, plainAsphaltMat);
-      endApron.position.set(CORRIDOR_CONFIG.SPINE_X, 0.014, CORRIDOR_CONFIG.BANANI_FLYOVER_END_Z - 6);
-      g.add(endApron);
       registerChunk('banani_flyover', CORRIDOR_CONFIG.SPINE_X, -2550, 190, g);
     }
 
-    // Kuril Interchange Double-Decker Drivable Flyovers (Upper 10.6m Eastbound over Lower 5.2m Westbound)
+    // Hazrat Shahjalal International Airport (HSIA) Scene + Flyover + Curb-Aligned Signs
+    {
+      const g = new THREE.Group();
+      const flyover = buildStraightFlyoverMesh(
+        CORRIDOR_CONFIG.SPINE_X,
+        CORRIDOR_CONFIG.AIRPORT_FLYOVER_START_Z,
+        95,
+        CORRIDOR_CONFIG.AIRPORT_FLYOVER_END_Z,
+        CORRIDOR_CONFIG.AIRPORT_FLYOVER_PEAK_Y,
+        4.6,
+        plainAsphaltMat,
+        concreteMat,
+        railMat,
+        'sky',
+        textures.airportSigns.flyoverBanner
+      );
+      g.add(flyover);
+
+      const signTerm12 = buildRoadsideDirectionSign(textures.airportSigns.terminalEntry, 5.8, 1.65);
+      signTerm12.position.set(CORRIDOR_CONFIG.SPINE_X - 13.6, 0, -4145);
+      signTerm12.rotation.y = 0.24;
+      g.add(signTerm12);
+
+      const signRail = buildRoadsideDirectionSign(textures.airportSigns.railHajjCamp, 5.8, 1.65);
+      signRail.position.set(CORRIDOR_CONFIG.SPINE_X + 13.6, 0, -4145);
+      signRail.rotation.y = -0.24;
+      g.add(signRail);
+
+      const signTerm3 = buildRoadsideDirectionSign(textures.airportSigns.terminal3, 5.8, 1.65);
+      signTerm3.position.set(CORRIDOR_CONFIG.SPINE_X - 13.6, 0, -4360);
+      signTerm3.rotation.y = 0.2;
+      g.add(signTerm3);
+
+      const signSouthbound = buildRoadsideDirectionSign(textures.airportSigns.terminalEntry, 5.8, 1.65);
+      signSouthbound.position.set(CORRIDOR_CONFIG.SPINE_X + 13.6, 0, -4565);
+      signSouthbound.rotation.y = Math.PI - 0.24;
+      g.add(signSouthbound);
+
+      registerChunk('airport_flyover', CORRIDOR_CONFIG.SPINE_X, CORRIDOR_CONFIG.AIRPORT_TERMINAL_Z, 260, g);
+
+      const airport = buildAirportComplex(textures);
+      airport.group.position.set(CORRIDOR_CONFIG.SPINE_X, 0, CORRIDOR_CONFIG.AIRPORT_TERMINAL_Z);
+      for (const b of airport.solidBuildings) {
+        solidBuildings.push({
+          id: b.id,
+          minX: CORRIDOR_CONFIG.SPINE_X + b.minX,
+          maxX: CORRIDOR_CONFIG.SPINE_X + b.maxX,
+          minZ: CORRIDOR_CONFIG.AIRPORT_TERMINAL_Z + b.minZ,
+          maxZ: CORRIDOR_CONFIG.AIRPORT_TERMINAL_Z + b.maxZ,
+        });
+      }
+      registerChunk('airport_hsia_complex', CORRIDOR_CONFIG.SPINE_X - 45, CORRIDOR_CONFIG.AIRPORT_TERMINAL_Z, 300, airport.group);
+    }
+
+    // Jashimuddin Flyover + Connected Sector 3/4 Cross-Avenues + Directional Signs (z = -5480 .. -5840)
+    {
+      const g = new THREE.Group();
+      const flyover = buildStraightFlyoverMesh(
+        CORRIDOR_CONFIG.SPINE_X,
+        CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_START_Z,
+        95,
+        CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_END_Z,
+        CORRIDOR_CONFIG.JOSIMUDDIN_FLYOVER_PEAK_Y,
+        4.6,
+        plainAsphaltMat,
+        concreteMat,
+        railMat,
+        'gold',
+        textures.josimuddinSigns.flyoverBanner
+      );
+      g.add(flyover);
+
+      const crossZ = -5660;
+      const westAvenue = makeFlatPlane(18, 109.6, plainAsphaltMat, Math.PI / 2);
+      westAvenue.position.set(74.8, 0.015, crossZ);
+      g.add(westAvenue);
+
+      const eastAvenue = makeFlatPlane(18, 109.6, plainAsphaltMat, Math.PI / 2);
+      eastAvenue.position.set(205.2, 0.015, crossZ);
+      g.add(eastAvenue);
+
+      // Cross-avenue sidewalks, dashed medians, lamps & Sector 3/4 corner buildings
+      for (const [cx, span] of [
+        [74.8, 109.6],
+        [205.2, 109.6],
+      ] as const) {
+        for (const dz of [-10.4, 10.4]) {
+          const sw = new THREE.Mesh(new THREE.BoxGeometry(span, 0.11, 2.8), sidewalkMat);
+          sw.position.set(cx, 0.045, crossZ + dz);
+          g.add(sw);
+        }
+        for (let dx = -42; dx <= 42; dx += 18) {
+          const dash = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.16, 0.42), medianMat);
+          dash.position.set(cx + dx, 0.08, crossZ);
+          g.add(dash);
+        }
+        for (let lx = -38; lx <= 38; lx += 38) {
+          for (const side of [-1, 1] as const) {
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 6), lampPoleMat);
+            pole.position.set(cx + lx, 2.9, crossZ + side * 9.8);
+            const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.5), bulbMat);
+            bulb.position.set(cx + lx, 5.7, crossZ + side * 8.7);
+            g.add(pole, bulb);
+          }
+        }
+        for (const [slotIdx, lx] of [-40, -20, 0, 20, 40].entries()) {
+          for (const side of [-1, 1] as const) {
+            const bld = makeSimpleBuilding(
+              12,
+              14 + (Math.abs(Math.round(lx + cx) + slotIdx) % 11),
+              16,
+              Math.abs(Math.round(cx + lx + side)),
+              slotIdx * 4 + (side > 0 ? 7 : 12) + (cx > 140 ? 3 : 0),
+              1,
+              buildingMats
+            );
+            bld.position.set(cx + lx, 0, crossZ + side * 19.5);
+            bld.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+            g.add(bld);
+            solidBuildings.push({
+              id: `Bld_jashim_${Math.round(cx + lx)}_${side}`,
+              minX: cx + lx - 8,
+              maxX: cx + lx + 8,
+              minZ: crossZ + side * 19.5 - 6,
+              maxZ: crossZ + side * 19.5 + 6,
+            });
+          }
+        }
+      }
+
+      // Crosswalk zebra stripes where cross-avenues meet the West & East ground service lanes
+      for (const cwX of [128.0, 152.0]) {
+        for (let sz = -7; sz <= 7; sz += 2.8) {
+          const stripe = makeFlatPlane(2.4, 1.1, edgeStripeMat);
+          stripe.position.set(cwX, 0.022, crossZ + sz);
+          g.add(stripe);
+        }
+      }
+      for (const cwZ of [crossZ - 10.5, crossZ + 10.5]) {
+        for (const laneCx of [132.55, 147.45]) {
+          for (let sx = -2.0; sx <= 2.0; sx += 1.35) {
+            const stripe = makeFlatPlane(0.6, 2.2, edgeStripeMat);
+            stripe.position.set(laneCx + sx, 0.022, cwZ);
+            g.add(stripe);
+          }
+        }
+      }
+
+      const signLeft = buildRoadsideDirectionSign(textures.josimuddinSigns.sectorLeft, 5.8, 1.65);
+      signLeft.position.set(CORRIDOR_CONFIG.SPINE_X - 13.6, 0, -5450);
+      signLeft.rotation.y = 0.24;
+      g.add(signLeft);
+
+      const signRight = buildRoadsideDirectionSign(textures.josimuddinSigns.sectorRight, 5.8, 1.65);
+      signRight.position.set(CORRIDOR_CONFIG.SPINE_X + 13.6, 0, -5450);
+      signRight.rotation.y = -0.24;
+      g.add(signRight);
+
+      const signNorthApproachSB = buildRoadsideDirectionSign(textures.josimuddinSigns.sectorRight, 5.8, 1.65);
+      signNorthApproachSB.position.set(CORRIDOR_CONFIG.SPINE_X + 13.6, 0, -5865);
+      signNorthApproachSB.rotation.y = Math.PI - 0.24;
+      g.add(signNorthApproachSB);
+
+      registerChunk('josimuddin_flyover', CORRIDOR_CONFIG.SPINE_X, crossZ, 260, g);
+    }
+
+    // Kuril Interchange Double-Decker Drivable Flyovers:
+    //  - Upper 10.6m Eastbound Ramp: connected directly to Mohakhali -> Uttara (West x=136.75, z=-2710)
+    //  - Lower 5.2m Westbound Return Ramp: connected directly to Uttara -> Mohakhali (East x=149.5 -> 146.75, z=-2775)
     {
       const g = new THREE.Group();
       const flyoverSlipArrowMat = new THREE.MeshBasicMaterial({ map: textures.flyoverSlipArrow });
-
-      // Wide ground Slip-Approach & Merge Plaza (x=129.6..175, z=-2685..-2765) so Spine <-> Flyover is seamless
-      const slipPlaza = makeFlatPlane(45.4, 80, plainAsphaltMat);
-      slipPlaza.position.set(152.3, 0.015, -2725);
-      g.add(slipPlaza);
-
-      // Painted pavement entry guidance arrow ("৩০০ ফিট ফ্লাইওভার ↗") leading onto Upper Eastbound ramp (x=155, z=-2735)
-      const slipArrow = makeFlatPlane(8.6, 8.6, flyoverSlipArrowMat);
-      slipArrow.position.set(151.5, 0.022, -2718);
-      g.add(slipArrow);
-
-      // --- Slip-plaza beautification (visual only, outside the drivable rect) ---
       const edgeLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-      const guideArrowMat = new THREE.MeshBasicMaterial({ map: textures.flyoverSlipArrow });
 
-      // Crisp white edge lines framing both sides of the slip approach (flat, no collision).
-      for (const ex of [131.0, 173.6]) {
-        const edge = makeFlatPlane(0.5, 78, edgeLineMat);
-        edge.position.set(ex, 0.02, -2725);
-        g.add(edge);
-      }
-      // Dashed center guide line up the slip approach toward the ramp.
-      for (let gz = -2688; gz >= -2760; gz -= 12) {
-        const dash = makeFlatPlane(0.4, 6, edgeLineMat);
-        dash.position.set(152.3, 0.02, gz);
-        g.add(dash);
-      }
-      // Extra painted guidance arrows steering the rider right onto the ramp.
-      for (const az of [-2700, -2740, -2778]) {
-        const arrow = makeFlatPlane(7.2, 7.2, guideArrowMat);
-        arrow.position.set(157.5, 0.022, az);
+      // West Mohakhali -> Uttara bypass & Ramp 1 approach apron (x=125.6..141.0, z=-2682..-2860)
+      const westBypassApron = makeFlatPlane(15.4, 178, plainAsphaltMat);
+      westBypassApron.position.set(133.3, 0.015, -2771);
+      g.add(westBypassApron);
+
+      // East Ramp 2 touchdown & merge apron onto Uttara -> Mohakhali (x=141.0..154.5, z=-2730..-2860)
+      const eastMergeApron = makeFlatPlane(13.5, 130, plainAsphaltMat);
+      eastMergeApron.position.set(147.75, 0.015, -2795);
+      g.add(eastMergeApron);
+
+      // Outer white edge lines framing the widened West bypass & East merge corridors
+      const westEdge = makeFlatPlane(0.45, 174, edgeLineMat);
+      westEdge.position.set(126.2, 0.02, -2771);
+      g.add(westEdge);
+      const eastEdge = makeFlatPlane(0.45, 126, edgeLineMat);
+      eastEdge.position.set(154.0, 0.02, -2795);
+      g.add(eastEdge);
+
+      // Painted pavement guidance arrows on Mohakhali -> Uttara inner lane (x=136.75) leading directly onto Ramp 1
+      for (const az of [-2692, -2704]) {
+        const arrow = makeFlatPlane(5.2, 6.2, flyoverSlipArrowMat);
+        arrow.position.set(136.75, 0.022, az);
         g.add(arrow);
       }
 
-      // Landscaped palms + glowing lamps along the outer (non-drivable) corners so the
-      // junction feels like a proper Dhaka flyover approach, not a bare asphalt patch.
+      // Outer landscaped palms + streetlamps strictly outside the bypass & merge aprons
       for (const [px, pz, s] of [
-        [126.5, -2688, 1.0],
-        [126.5, -2762, 1.05],
-        [178.5, -2688, 1.0],
-        [178.5, -2762, 1.05],
+        [122.0, -2690, 1.0],
+        [122.0, -2775, 1.05],
+        [122.0, -2855, 1.0],
+        [158.0, -2735, 1.0],
+        [158.0, -2810, 1.05],
       ] as [number, number, number][]) {
         const palm = makePalm(s);
         palm.position.set(px, 0.05, pz);
         g.add(palm);
       }
-      for (const [lx, lz] of [
-        [128.5, -2706],
-        [128.5, -2744],
-        [176.0, -2706],
-        [176.0, -2744],
-      ] as [number, number][]) {
+      for (const [lx, lz, armSign] of [
+        [123.8, -2725, 1],
+        [123.8, -2805, 1],
+        [156.2, -2760, -1],
+        [156.2, -2835, -1],
+      ] as [number, number, number][]) {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6.4, 7), lampPoleMat);
         pole.position.set(lx, 3.2, lz);
         pole.castShadow = true;
         g.add(pole);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 3.6), lampPoleMat);
-        arm.position.set(lx, 6.3, lz + (lz < -2725 ? 1.6 : -1.6));
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.16), lampPoleMat);
+        arm.position.set(lx + armSign * 1.4, 6.3, lz);
         g.add(arm);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.7), bulbMat);
-        bulb.position.set(lx, 6.2, lz + (lz < -2725 ? 3.2 : -3.2));
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.34), bulbMat);
+        bulb.position.set(lx + armSign * 2.8, 6.2, lz);
         g.add(bulb);
       }
 
-      // Overhead direction gantry at the slip-plaza entrance (faces the oncoming rider
-      // from the spine) announcing the 300ft flyover climb.
-      const slipGantry = buildHighwayDirectionGantry(textures.corridorGantries.expressway300ft);
-      slipGantry.position.set(152.3, 0, -2690);
-      g.add(slipGantry);
-
-      // High-resolution Upper Eastbound Skyway (10.6m peak, x=155.0, z=-2735 -> Arc R=85.5 -> z=-2930.5, x=425.5)
+      // High-resolution Upper Eastbound Skyway (10.6m peak):
+      // Branches directly from Mohakhali -> Uttara inner lane (x=136.75, z=-2710)
+      // -> Arc centered at (240.5, -2826.75), R=103.75 -> 300ft Eastbound z=-2930.5, x=425.5
       const ebPoints: { x: number; y: number; z: number }[] = [];
-      for (let i = 0; i <= 20; i++) {
-        const z = -2735.0 - (i / 20) * 110.0;
-        ebPoints.push({ x: 155.0, y: 10.6 * smoothstep01((-2735.0 - z) / 110.0), z });
+      for (let i = 0; i <= 22; i++) {
+        const z = -2710.0 - (i / 22) * 116.75;
+        ebPoints.push({ x: 136.75, y: 10.6 * smoothstep01((-2710.0 - z) / 116.75), z });
       }
-      for (let i = 1; i <= 30; i++) {
-        const a = Math.PI - (i / 30) * (Math.PI / 2);
-        ebPoints.push({ x: 240.5 + 85.5 * Math.cos(a), y: 10.6, z: -2845.0 - 85.5 * Math.sin(a) });
+      for (let i = 1; i <= 32; i++) {
+        const a = Math.PI - (i / 32) * (Math.PI / 2);
+        ebPoints.push({ x: 240.5 + 103.75 * Math.cos(a), y: 10.6, z: -2826.75 - 103.75 * Math.sin(a) });
       }
       for (let i = 1; i <= 28; i++) {
         const x = 240.5 + (i / 28) * 185.0;
         ebPoints.push({ x, y: 10.6 * smoothstep01((425.5 - x) / 185.0), z: -2930.5 });
       }
       g.add(
-        buildCurvedRampStrip(ebPoints, 8.2, plainAsphaltMat, concreteMat, railMat, medianMat, {
+        buildCurvedRampStrip(ebPoints, 6.2, plainAsphaltMat, concreteMat, railMat, medianMat, {
           lampTheme: 'gold',
           banners: [
-            { segIdx: 15, tex: textures.flyoverFunnyBanners[1], accentColor: 0x38bdf8 },
-            { segIdx: 42, tex: textures.flyoverFunnyBanners[3], accentColor: 0xfacc15 },
+            { segIdx: 16, tex: textures.flyoverFunnyBanners[1], accentColor: 0x38bdf8 },
+            { segIdx: 44, tex: textures.flyoverFunnyBanners[3], accentColor: 0xfacc15 },
           ],
         })
       );
 
-      // High-resolution Lower Westbound Return Flyover (5.2m peak, z=-2909.5, x=395 -> Arc R=61.5 -> x=168.5, z=-2725)
+      // High-resolution Lower Westbound Return Flyover (5.2m peak):
+      // Leaves 300ft Westbound (z=-2909.5, x=395) -> Arc centered at (212.0, -2847.0), R=62.5
+      // -> Descends directly onto Uttara -> Mohakhali East merge lane (x=149.5, z=-2775)
       const wbPoints: { x: number; y: number; z: number }[] = [];
-      for (let i = 0; i <= 22; i++) {
-        const x = 395.0 - (i / 22) * 165.0;
-        wbPoints.push({ x, y: 5.2 * smoothstep01((395.0 - x) / 165.0), z: -2909.5 });
+      for (let i = 0; i <= 24; i++) {
+        const x = 395.0 - (i / 24) * 183.0;
+        wbPoints.push({ x, y: 5.2 * smoothstep01((395.0 - x) / 183.0), z: -2909.5 });
       }
       for (let i = 1; i <= 28; i++) {
         const a = -Math.PI / 2 - (i / 28) * (Math.PI / 2);
-        wbPoints.push({ x: 230.0 + 61.5 * Math.cos(a), y: 5.2, z: -2848.0 + 61.5 * Math.sin(a) });
+        wbPoints.push({ x: 212.0 + 62.5 * Math.cos(a), y: 5.2, z: -2847.0 + 62.5 * Math.sin(a) });
       }
-      for (let i = 1; i <= 20; i++) {
-        const z = -2848.0 + (i / 20) * 123.0;
-        wbPoints.push({ x: 168.5, y: 5.2 * smoothstep01((-2725.0 - z) / 123.0), z });
+      for (let i = 1; i <= 18; i++) {
+        const z = -2847.0 + (i / 18) * 72.0;
+        wbPoints.push({ x: 149.5, y: 5.2 * smoothstep01((-2775.0 - z) / 72.0), z });
       }
       g.add(
-        buildCurvedRampStrip(wbPoints, 8.2, plainAsphaltMat, concreteMat, railMat, medianMat, {
+        buildCurvedRampStrip(wbPoints, 6.2, plainAsphaltMat, concreteMat, railMat, medianMat, {
           lampTheme: 'sky',
           banners: [
-            { segIdx: 16, tex: textures.flyoverFunnyBanners[5], accentColor: 0x38bdf8 },
+            { segIdx: 18, tex: textures.flyoverFunnyBanners[5], accentColor: 0x38bdf8 },
             { segIdx: 42, tex: textures.flyoverFunnyBanners[4], accentColor: 0xf59e0b },
           ],
         })
@@ -2229,6 +2723,76 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     registerChunk('exp300_far_banners_billboards', 3660, CORRIDOR_CONFIG.EXPRESSWAY_Z, 1450, g);
   }
 
+  // Dense commercial, hospital, diagnostic center, pharmacy & skyline strips along BOTH sides of 300ft (x = 760 .. 5020)
+  {
+    const expPumpList: { x: number; side: -1 | 1 }[] = [
+      { x: 480, side: 1 },
+      { x: 920, side: 1 },
+      { x: 1750, side: -1 },
+      { x: 2240, side: 1 },
+      { x: 2420, side: -1 },
+      { x: 2620, side: 1 },
+      { x: 2820, side: -1 },
+      { x: 3020, side: 1 },
+      { x: 3220, side: -1 },
+      { x: 3420, side: 1 },
+      { x: 3620, side: -1 },
+      { x: 3820, side: 1 },
+      { x: 4020, side: -1 },
+      { x: 4220, side: 1 },
+      { x: 4420, side: -1 },
+      { x: 4620, side: 1 },
+      { x: 4820, side: -1 },
+      { x: 5020, side: 1 },
+    ];
+    const expLandmarkXs: { x: number; side: -1 | 1 }[] = [
+      { x: 640, side: 1 },
+      { x: 1040, side: -1 },
+      { x: 1560, side: -1 },
+      { x: 1875, side: 1 },
+    ];
+
+    for (let cxStart = 760; cxStart <= 4960; cxStart += 400) {
+      const cxEnd = Math.min(5030, cxStart + 399);
+      const chunkCenterX = (cxStart + cxEnd) * 0.5;
+      const g = new THREE.Group();
+
+      for (let bx = cxStart; bx <= cxEnd; bx += 26) {
+        if (Math.abs(bx - 798) < 34) continue; // Balu Bridge canal
+        if (Math.abs(bx - CORRIDOR_CONFIG.NEELA_MARKET_X) < 102) continue; // Neela Market Hub
+        for (const side of [-1, 1] as const) {
+          if (expPumpList.some((p) => p.side === side && Math.abs(bx - p.x) < 28)) continue;
+          if (expLandmarkXs.some((s) => s.side === side && Math.abs(bx - s.x) < 24)) continue;
+
+          const facadeIdx = Math.abs(Math.round(bx / 17) + (side > 0 ? 3 : 0));
+          const signIdx = Math.abs(Math.round(bx / 26) * 3 + (side > 0 ? 9 : 4));
+          const h = 11 + (Math.abs(Math.round(bx / 13) + side * 2) % 13);
+          const bld = makeSimpleBuilding(14, h, 20, facadeIdx, signIdx, 1, buildingMats);
+          bld.position.set(bx, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + side * 37.5);
+          bld.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+          g.add(bld);
+        }
+      }
+
+      for (let bx = cxStart + 12; bx <= cxEnd; bx += 52) {
+        if (Math.abs(bx - 798) < 38) continue;
+        if (Math.abs(bx - CORRIDOR_CONFIG.NEELA_MARKET_X) < 105) continue;
+        for (const side of [-1, 1] as const) {
+          if (expLandmarkXs.some((s) => s.side === side && Math.abs(bx - s.x) < 24)) continue;
+          const facadeIdx = Math.abs(Math.round(bx / 19) + (side > 0 ? 1 : 4));
+          const signIdx = Math.abs(Math.round(bx / 29) * 5 + (side > 0 ? 14 : 7));
+          const h = 18 + (Math.abs(Math.round(bx / 11) + side * 3) % 18);
+          const bld2 = makeSimpleBuilding(16, h, 22, facadeIdx, signIdx, 1, buildingMats, false);
+          bld2.position.set(bx, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + side * 56.5);
+          bld2.rotation.y = side === -1 ? -Math.PI / 2 : Math.PI / 2;
+          g.add(bld2);
+        }
+      }
+
+      registerChunk(`exp300_city_strip_${cxStart}`, chunkCenterX, CORRIDOR_CONFIG.EXPRESSWAY_Z, 260, g);
+    }
+  }
+
   // Purbachal far-end U-Turn Arch (its own chunk so it stays visible at the long
   // expressway's far end regardless of the outer-landmarks chunk culling).
   {
@@ -2357,25 +2921,21 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     registerChunk(`spine_sig_${iz}`, CORRIDOR_CONFIG.SPINE_X, iz, 50, g);
   }
 
-  // Signalized intersection BEFORE the 300ft flyover ramp (Kuril slip approach,
-  // z = -2700). Northbound spine traffic — including KURIL_RAMP_TO_300FT cars that
-  // climb the ramp — must stop at the red light and proceed on green. The existing
-  // stop-line + 16s phase cycle handles every intersection automatically, so this
-  // one behaves exactly like the Tejgaon/Banani signals. Elevated ramp cars (y>1.2)
-    // are already past it and are unaffected.
+  // Signalized intersection BEFORE the 300ft flyover ramp (z = -2695).
+  // Poles sit cleanly outside the West bypass & East merge aprons.
   {
     const g = new THREE.Group();
     const rampSigSouth = buildTrafficLight();
-    rampSigSouth.group.position.set(CORRIDOR_CONFIG.SPINE_X - 10.5, 0, -2700 + 8);
+    rampSigSouth.group.position.set(CORRIDOR_CONFIG.SPINE_X - 15.0, 0, -2695 + 6);
     g.add(rampSigSouth.group);
     const rampSigNorth = buildTrafficLight();
-    rampSigNorth.group.position.set(CORRIDOR_CONFIG.SPINE_X + 10.5, 0, -2700 - 8);
+    rampSigNorth.group.position.set(CORRIDOR_CONFIG.SPINE_X + 15.0, 0, -2695 - 6);
     rampSigNorth.group.rotation.y = Math.PI;
     g.add(rampSigNorth.group);
 
     intersections.push({
       baseX: CORRIDOR_CONFIG.SPINE_X,
-      baseZ: -2700,
+      baseZ: -2695,
       nsLightRigs: [rampSigSouth, rampSigNorth],
       ewLightRigs: [],
       nsPhase: 'GREEN',
@@ -2384,7 +2944,7 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       violatedThisPass: false,
       bonusAwardedThisPass: false,
     });
-    registerChunk('spine_sig_300ft_ramp', CORRIDOR_CONFIG.SPINE_X, -2700, 50, g);
+    registerChunk('spine_sig_300ft_ramp', CORRIDOR_CONFIG.SPINE_X, -2695, 50, g);
   }
 
   return {

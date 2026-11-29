@@ -94,8 +94,37 @@ export interface ProceduralTextureSet {
     tejgaon: THREE.CanvasTexture;
     mohakhali: THREE.CanvasTexture;
     banani: THREE.CanvasTexture;
+    airport: THREE.CanvasTexture;
+    josimuddin: THREE.CanvasTexture;
     expressway300ft: THREE.CanvasTexture;
     uttara: THREE.CanvasTexture;
+  };
+  airportSigns: {
+    terminalFacade: THREE.CanvasTexture;
+    terminalEntry: THREE.CanvasTexture;
+    terminal3: THREE.CanvasTexture;
+    railHajjCamp: THREE.CanvasTexture;
+    flyoverBanner: THREE.CanvasTexture;
+  };
+  josimuddinSigns: {
+    sectorLeft: THREE.CanvasTexture;
+    sectorRight: THREE.CanvasTexture;
+    flyoverBanner: THREE.CanvasTexture;
+  };
+  tejgaonFlagshipSign: THREE.CanvasTexture;
+  corridorLandmarks: {
+    nabisco: THREE.CanvasTexture;
+    brac: THREE.CanvasTexture;
+    amtoli: THREE.CanvasTexture;
+    kakoli: THREE.CanvasTexture;
+    armyStadium: THREE.CanvasTexture;
+    radissonBlu: THREE.CanvasTexture;
+    leMeridien: THREE.CanvasTexture;
+    airportStation: THREE.CanvasTexture;
+    balaka: THREE.CanvasTexture;
+    rajlakshmi: THREE.CanvasTexture;
+    azampur: THREE.CanvasTexture;
+    houseBuilding: THREE.CanvasTexture;
   };
   contactShadow: THREE.CanvasTexture;
   dispose: () => void;
@@ -966,9 +995,10 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return track(finalizeColorTexture(c, aniso));
   });
 
-  // 18. Nitol-Niloy / Shop Signs
+  // 18. Dhaka Commercial, Hospital, Diagnostic & Shop Signs
   const shopSigns = NITOL_NILOY_SIGNS.map((s) => {
     const [c, ctx] = makeCanvas(640, 192);
+    const isLightBg = s.bg === '#ffffff' || s.bg === '#f8fafc' || s.bg === '#f1f5f9';
     ctx.fillStyle = s.bg;
     ctx.fillRect(0, 0, 640, 192);
     ctx.fillStyle = s.accent;
@@ -977,14 +1007,31 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ctx.strokeStyle = s.fg;
     ctx.lineWidth = 5;
     ctx.strokeRect(10, 20, 620, 152);
+
+    if (s.isMedical) {
+      for (const cx of [54, 586]) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx, 96, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(cx - 16, 89, 32, 14);
+        ctx.fillRect(cx - 7, 80, 14, 32);
+      }
+    }
+
+    const maxTextW = s.isMedical ? 446 : 580;
     ctx.fillStyle = s.fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 50px "Noto Sans Bengali", sans-serif';
-    ctx.fillText(s.title, 320, 76);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px "Noto Sans Bengali", "Chakra Petch", sans-serif';
-    ctx.fillText(s.sub, 320, 138);
+    ctx.font = 'bold 42px "Noto Sans Bengali", sans-serif';
+    ctx.fillText(s.title, 320, 74, maxTextW);
+    ctx.fillStyle = isLightBg ? '#0f172a' : '#ffffff';
+    ctx.font = 'bold 24px "Noto Sans Bengali", "Chakra Petch", sans-serif';
+    ctx.fillText(s.sub, 320, 136, maxTextW);
     return track(finalizeColorTexture(c, aniso));
   });
 
@@ -1859,9 +1906,180 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     corridorGantries: {
       tejgaon: makeGantryTex('⬆ মহাখালী  •  বনানী  •  উত্তরা', 'তেজগাঁও শিল্পাঞ্চল • হিরো শোরুম জোন', 'TEJGAON HERO CORRIDOR', '#065f46'),
       mohakhali: makeGantryTex('⬆ মহাখালী ফ্লাইওভার সামনে', 'সার্ভিস লেন বামে  |  ফ্লাইওভার মাঝখানে', 'MOHAKHALI FLYOVER • KEEP SPEED', '#1e3a8a'),
-      banani: makeGantryTex('⬆ বনানী  •  দ্বিতীয় ফ্লাইওভার', 'সামনে কুড়িল ৩০০ ফিট ও উত্তরা সংযোগ', 'BANANI OVERPASS • AIRPORT ROAD', '#065f46'),
+      banani: makeGantryTex('⬆ বনানী ফ্লাইওভার • দ্বিতীয় ফ্লাইওভার', 'সার্ভিস লেন দু-পাশে  |  ফ্লাইওভার মাঝখানে', 'BANANI FLYOVER • NO ROAD UNDER VIADUCT', '#065f46'),
+      airport: makeGantryTex('✈ হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর', 'বামে টার্মিনাল ১, ২ ও ৩  |  সামনে বিমানবন্দর ফ্লাইওভার ⬆', 'HAZRAT SHAHJALAL INT. AIRPORT (DAC) • FLYOVER AHEAD', '#0c4a6e'),
+      josimuddin: makeGantryTex('⬆ জসীমউদ্দীন ফ্লাইওভার • উত্তরা', 'বামে সেক্টর ৩ ও ৭  |  ডানে সেক্টর ১ ও ৪', 'JASHIMUDDIN FLYOVER • UTTARA SECTOR 3 & 4', '#312e81'),
       expressway300ft: makeGantryTex('পূর্বাচল ৩০০ ফিট এক্সপ্রেসওয়ে', 'সামনে নীলা মার্কেট  •  বাইকারস রেস্ট রুম', '6-LANE CANAL EXPRESSWAY • PURBACHAL', '#065f46'),
       uttara: makeGantryTex('উত্তরা • বিমানবন্দর সড়ক', 'সামনে উত্তরা হিরো শোরুম ও ইউ-টার্ন', 'UTTARA NORTH • HERO SHOWROOM', '#1e3a8a'),
+    },
+    airportSigns: {
+      terminalFacade: makeGantryTex(
+        'হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর',
+        '✈ আন্তর্জাতিক ও অভ্যন্তরীণ টার্মিনাল • DEPARTURES / ARRIVALS',
+        'HAZRAT SHAHJALAL INTERNATIONAL AIRPORT · DHAKA (DAC)',
+        '#0f172a'
+      ),
+      terminalEntry: makeUTurnTex(
+        '⬅ বিমানবন্দর টার্মিনাল ১ ও ২ ✈',
+        'আন্তর্জাতিক বহির্গমন ও আগমন • ভিআইপি গেট বামে',
+        '#0c4a6e'
+      ),
+      terminal3: makeUTurnTex(
+        '⬅ টার্মিনাল ৩ • কার্গো ভিলেজ ✈',
+        'বামে বিমানবন্দর • সোজা ফ্লাইওভারে জসীমউদ্দীন ও উত্তরা ⬆',
+        '#0369a1'
+      ),
+      railHajjCamp: makeUTurnTex(
+        'বিমানবন্দর রেল স্টেশন ও হাজী ক্যাম্প ➡',
+        'আশকোনা ও দক্ষিনখান ডানে • ফ্লাইওভার দিয়ে সোজা উত্তরা ⬆',
+        '#065f46'
+      ),
+      flyoverBanner: makeFunnyFlyoverBanner(
+        'বিমানবন্দর ফ্লাইওভার ✈ · HSIA',
+        'বামে রানওয়ে ও টার্মিনাল • গতি নিয়ন্ত্রণে রাখুন!',
+        'AIRPORT FLYOVER • HAZRAT SHAHJALAL INT. AIRPORT BELOW',
+        '#0c4a6e',
+        '#0f172a',
+        '#38bdf8',
+        '#bae6fd'
+      ),
+    },
+    josimuddinSigns: {
+      sectorLeft: makeUTurnTex(
+        'জসীমউদ্দীন মোড় • সেক্টর ৩, ৭ ও ১১ ⬅',
+        'জসীমউদ্দীন এভিনিউ বামে • ফ্লাইওভারে সোজা উত্তরা শোরুম ⬆',
+        '#312e81'
+      ),
+      sectorRight: makeUTurnTex(
+        'জসীমউদ্দীন রোড • সেক্টর ১, ৪ ও ৬ ➡',
+        'দক্ষিনখান সংযোগ ডানে • উত্তরা হিরো শোরুম সামনে ⬆',
+        '#1e3a8a'
+      ),
+      flyoverBanner: makeFunnyFlyoverBanner(
+        'জসীমউদ্দীন ফ্লাইওভার • উত্তরা',
+        'সামনে উত্তরা হিরো শোরুম ও ইউ-টার্ন 🏍',
+        'JASHIMUDDIN FLYOVER • UTTARA GATEWAY ELEVATED CORRIDOR',
+        '#312e81',
+        '#0f172a',
+        '#facc15',
+        '#fde68a'
+      ),
+    },
+    tejgaonFlagshipSign: makeGantryTex(
+      'নিলয় হিরো ফ্ল্যাগশিপ শোরুম • তেজগাঁও',
+      '৮৮ শহীদ তাজউদ্দীন সরণি • এখান থেকেই আপনার যাত্রা শুরু 🏍',
+      'NILOY MOTORS LTD · HERO MOTOCORP CORPORATE FLAGSHIP TEJGAON',
+      '#991b1b'
+    ),
+    corridorLandmarks: {
+      nabisco: makeExpresswayBillboard(
+        'তেজগাঁও শিল্প এলাকা • শহীদ তাজউদ্দীন সরণি সংযোগ',
+        'নাবিস্কো বিস্কুট মোড় • তেজগাঁও',
+        'মহাখালী ও গুলশান সংযোগ সড়ক ডানে',
+        'NABISCO JUNCTION · TEJGAON INDUSTRIAL HUB',
+        '#991b1b',
+        '#18181b',
+        '#fde047'
+      ),
+      brac: makeExpresswayBillboard(
+        'মহাখালী বাণিজ্যিক এলাকা • কর্পোরেট জোন',
+        'ব্র্যাক সেন্টার • ব্র্যাক বিশ্ববিদ্যালয়',
+        'গুলশান ১ ও বনানী সংযোগ — মহাখালী',
+        'BRAC CENTRE · MOHAKHALI COMMERCIAL TOWER',
+        '#0369a1',
+        '#0f172a',
+        '#7dd3fc'
+      ),
+      amtoli: makeExpresswayBillboard(
+        'মহাখালী ক্রসিং • রেলগেট ও এয়ারপোর্ট রোড',
+        'আমতলী মোড় • মহাখালী ফ্লাইওভার',
+        'ফ্লাইওভারে সোজা বনানী ও বিমানবন্দর সড়ক ⬆',
+        'AMTOLI MORE · MOHAKHALI FLYOVER GATEWAY',
+        '#1e3a8a',
+        '#09090b',
+        '#facc15'
+      ),
+      kakoli: makeExpresswayBillboard(
+        'বনানী - গুলশান ২ ক্রসিং • বিমানবন্দর সড়ক',
+        'কাকলী মোড় • বনানী বাজার',
+        'বনানী ফ্লাইওভার ও আর্মি স্টেডিয়াম সামনে ⬆',
+        'KAKOLI CROSSING · BANANI COMMERCIAL HUB',
+        '#065f46',
+        '#022c22',
+        '#fde047'
+      ),
+      armyStadium: makeExpresswayBillboard(
+        'ক্যান্টনমেন্ট সীমানা • বনানী এয়ারপোর্ট রোড',
+        'বাংলাদেশ আর্মি স্টেডিয়াম • সৈনিক ক্লাব',
+        'বামে সেনা ক্রীড়া কমপ্লেক্স ও স্টাফ রোড',
+        'BANGLADESH ARMY STADIUM · BANANI CANTONMENT',
+        '#14532d',
+        '#052e16',
+        '#facc15'
+      ),
+      radissonBlu: makeExpresswayBillboard(
+        'কুর্মিটোলা • ঢাকা সেনানিবাস ও গলফ ক্লাব',
+        'র‍্যাডিসন ব্লু ওয়াটার গার্ডেন',
+        'আর্মি গলফ ক্লাব ও বিমানবন্দর সড়ক পশ্চিম পাশে',
+        'RADISSON BLU DHAKA WATER GARDEN · KURMITOLA',
+        '#0c4a6e',
+        '#0f172a',
+        '#fbbf24'
+      ),
+      leMeridien: makeExpresswayBillboard(
+        'খিলক্ষেত এয়ারপোর্ট রোড • নিকুঞ্জ ২ বিপরীত',
+        'ল্য মেরিডিয়ান ঢাকা (Le Méridien)',
+        'হযরত শাহজালাল বিমানবন্দর পূর্ব অভিমুখী হোটেল',
+        'LE MERIDIEN DHAKA · KHILKHET AIRPORT HIGHWAY',
+        '#18181b',
+        '#27272a',
+        '#e2e8f0'
+      ),
+      airportStation: makeExpresswayBillboard(
+        'বাংলাদেশ রেলওয়ে • ঢাকা-টঙ্গী লাইন',
+        'বিমানবন্দর রেলওয়ে স্টেশন',
+        'বিমানবন্দর টার্মিনালের বিপরীতে পূর্ব পাশে',
+        'AIRPORT RAILWAY STATION · BANGLADESH RAILWAY',
+        '#064e3b',
+        '#022c22',
+        '#fde68a'
+      ),
+      balaka: makeExpresswayBillboard(
+        'বিমান বাংলাদেশ এয়ারলাইনস • সদর দপ্তর',
+        'বলাকা ভবন • বলাকা চত্বর',
+        'সিভিল এভিয়েশন ও বিমানবন্দর গোলচত্বর সংলগ্ন',
+        'BALAKA BHABAN · BIMAN BANGLADESH AIRLINES HQ',
+        '#065f46',
+        '#09090b',
+        '#ef4444'
+      ),
+      rajlakshmi: makeExpresswayBillboard(
+        'উত্তরা মডেল টাউন • সেক্টর ৩ ও ৭',
+        'রাজলক্ষ্মী কমপ্লেক্স • উত্তরা',
+        'শপিং মল, ব্যাংক ও কমার্শিয়াল প্লাজা বামে',
+        'RAJLAKSHMI COMPLEX · UTTARA SECTOR 3',
+        '#7c2d12',
+        '#1c1917',
+        '#fde047'
+      ),
+      azampur: makeExpresswayBillboard(
+        'উত্তরা সেক্টর ৪ ও ৬ • প্রধান বাণিজ্যিক কেন্দ্র',
+        'আজমপুর বাস স্ট্যান্ড ও কাঁচাবাজার',
+        'দক্ষিনখান ও উত্তরা আজমপুর ক্রসিং ডানে',
+        'AZAMPUR COMMERCIAL HUB · UTTARA SECTOR 6',
+        '#312e81',
+        '#0f172a',
+        '#facc15'
+      ),
+      houseBuilding: makeExpresswayBillboard(
+        'উত্তরা উত্তর প্রবেশদ্বার • বি-এন-এস সেন্টার',
+        'হাউস বিল্ডিং • উত্তরা সেক্টর ৭ ও ৯',
+        'সামনে উত্তরা হিরো শোরুম ও আব্দুল্লাহপুর ইউ-টার্ন ⬆',
+        'HOUSE BUILDING & BNS CENTER · NORTH UTTARA',
+        '#1e293b',
+        '#09090b',
+        '#38bdf8'
+      ),
     },
     contactShadow,
     dispose: () => {

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GameAudio } from './audio';
-import { clampToDrivableCorridors, sampleDhakaSurface, type CorridorId } from './corridors';
+import {
+  clampToDrivableCorridors,
+  evalStraightZFlyover,
+  sampleDhakaSurface,
+  SPINE_STRAIGHT_FLYOVERS,
+  type CorridorId,
+} from './corridors';
 import { MotionController, type MotionStatus } from './motion';
 import {
   buildCollectiblePickup,
@@ -395,10 +401,10 @@ export class HeroRastarEngine {
 
   // Player Physics State (Yaw-only upright motorcycle with elevation tracking for flyovers)
   private gameState: GameState = GameState.MENU;
-  private playerX = 133.25;
+  private playerX = 129.8;
   private playerY = 0;
-  private playerZ = -1300;
-  private playerYaw = 0; // 0 = -Z (North)
+  private playerZ = CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z + 4; // -1236, right outside Tejgaon Hero Showroom
+  private playerYaw = -0.14; // Angled gently toward northbound lane (132.6)
   private forwardSpeed = 6; // m/s along bike forward vector
   private lateralSlip = 0;
   private smoothedSteer = 0;
@@ -410,6 +416,7 @@ export class HeroRastarEngine {
   private wasBoosting = false;
   private freeNitroTimer = 0;
   private currentCorridor: CorridorId = 'tejgaon';
+  private playerDeckId: string | null = null;
 
   // Fuel & Hose
   private fuelAmount = 100;
@@ -581,6 +588,7 @@ export class HeroRastarEngine {
 
     this.heroRig = buildHeroMotorcycle(this.textures, this.equippedBikeId);
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
+    this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.scene.add(this.heroRig.group);
 
     // Active Hero Bike Headlight (illuminates Dhaka roads & 300ft in Sunset & Night)
@@ -641,7 +649,10 @@ export class HeroRastarEngine {
     window.addEventListener('touchstart', this.handleFirstGesture, { passive: true });
 
     this.audio.setMusicMode('menu');
-    this.world.updateAroundPlayer(this.playerZ, 0);
+    this.camera.position.set(this.playerX + 5.2, 2.55, this.playerZ + 6.8);
+    _lookTarget.set(this.playerX - 3.6, 2.25, this.playerZ - 10);
+    this.camera.lookAt(_lookTarget);
+    this.world.updateAroundPlayer(this.playerZ, 0, this.playerX, true);
     this.emitHud();
 
     this.lastTimeMs = performance.now();
@@ -924,16 +935,34 @@ export class HeroRastarEngine {
     }
   }
 
-  private spawnTrafficSlot(entity: TrafficEntity, kind: VehicleKind, zPos: number, xPos: number, yaw: number): void {
+  private spawnTrafficSlot(
+    entity: TrafficEntity,
+    kind: VehicleKind,
+    zPos: number,
+    xPos: number,
+    yaw: number,
+    deckHint?: { deckId: string; prevY: number }
+  ): void {
     const spec = VEHICLE_SPECS[kind];
     const dirX = -Math.sin(yaw);
     const dirZ = -Math.cos(yaw);
-    const prevYHint = entity.kurilPhase.startsWith('eb_')
-      ? 10.6
-      : entity.kurilPhase.startsWith('wb_')
-        ? 5.2
-        : 0;
-    const surf = sampleDhakaSurface(xPos, zPos, prevYHint, dirX, dirZ);
+    const deckLockHint =
+      deckHint?.deckId ??
+      (entity.kurilPhase.startsWith('eb_')
+        ? 'flyover_kuril_eb'
+        : entity.kurilPhase.startsWith('wb_')
+          ? 'flyover_kuril_wb'
+          : null);
+    const prevYHint =
+      deckHint?.prevY ??
+      (entity.kurilPhase === 'eb_arc'
+        ? 10.6
+        : entity.kurilPhase === 'wb_arc'
+          ? 5.2
+          : deckLockHint
+            ? 4.0
+            : 0);
+    const surf = sampleDhakaSurface(xPos, zPos, prevYHint, dirX, dirZ, deckLockHint);
 
     entity.kind = kind;
     entity.x = xPos;
@@ -1030,32 +1059,32 @@ export class HeroRastarEngine {
       z = goEast ? -1124.5 : -1115.5;
       yaw = goEast ? -Math.PI / 2 : Math.PI / 2;
     } else if (i >= 31 && i <= 35) {
-      // Dedicated straight-through Uttara vehicles (clear of Kuril Flyover ramp!)
+      // Dedicated straight-through Uttara vehicles (straight outer NB lane 132.6; inner SB lane 143.25)
       const slot = i - 31;
       routeTag = 'SPINE_TO_UTTARA';
       const goNorth = slot < 4;
-      laneIdx = goNorth ? slot % 2 : 2 + (slot % 2);
-      laneX = CORRIDOR_CONFIG.SPINE_LANES[laneIdx];
+      laneIdx = goNorth ? 0 : 2;
       z = goNorth ? -2580 - slot * 210 : -3180;
+      laneX = CORRIDOR_CONFIG.SPINE_LANES[laneIdx];
       yaw = goNorth ? 0 : Math.PI;
     } else if (i >= 36) {
-      // Dedicated Kuril Flyover -> 300ft vehicles (Upper 10.6m Eastbound & Lower 5.2m Westbound!)
+      // Dedicated Kuril Flyover -> 300ft vehicles (Upper 10.6m Eastbound off Mohakhali->Uttara & Lower 5.2m Westbound onto Uttara->Mohakhali)
       const slot = i - 36;
       routeTag = 'KURIL_RAMP_TO_300FT';
       laneIdx = 1;
       if (slot === 0) {
         laneX = 136.75;
-        z = -2630;
+        z = -2692;
         yaw = 0;
       } else if (slot === 1) {
-        laneX = 155.0;
-        z = -2785;
+        laneX = 136.75;
+        z = -2765;
         yaw = 0;
         kurilPhase = 'eb_ramp_up';
       } else if (slot === 2) {
         arcAngle = Math.PI * 0.78;
-        laneX = 240.5 + 85.5 * Math.cos(arcAngle);
-        z = -2845.0 - 85.5 * Math.sin(arcAngle);
+        laneX = 240.5 + 103.75 * Math.cos(arcAngle);
+        z = -2826.75 - 103.75 * Math.sin(arcAngle);
         yaw = Math.atan2(-Math.sin(arcAngle), -Math.cos(arcAngle));
         kurilPhase = 'eb_arc';
       } else if (slot === 3) {
@@ -1069,8 +1098,8 @@ export class HeroRastarEngine {
         yaw = -Math.PI / 2;
       } else {
         arcAngle = -Math.PI * 0.72;
-        laneX = 230.0 + 61.5 * Math.cos(arcAngle);
-        z = -2848.0 + 61.5 * Math.sin(arcAngle);
+        laneX = 212.0 + 62.5 * Math.cos(arcAngle);
+        z = -2847.0 + 62.5 * Math.sin(arcAngle);
         yaw = Math.atan2(-Math.sin(arcAngle), Math.cos(arcAngle));
         kurilPhase = 'wb_arc';
       }
@@ -1294,14 +1323,26 @@ export class HeroRastarEngine {
       return { x, y: 0, z };
     }
     if (this.playerX >= 100 && this.playerX <= 165) {
-      const x = CORRIDOR_CONFIG.SPINE_LANES[slotIdx % CORRIDOR_CONFIG.SPINE_LANES.length];
+      let x = CORRIDOR_CONFIG.SPINE_LANES[slotIdx % CORRIDOR_CONFIG.SPINE_LANES.length];
       const z = THREE.MathUtils.clamp(
         this.playerZ - 25 - ((slotIdx * 34) % 240),
         CORRIDOR_CONFIG.SPINE_MIN_Z + 30,
         CORRIDOR_CONFIG.SPINE_MAX_Z - 20
       );
-      const surf = sampleDhakaSurface(x, z, 0);
-      return { x, y: surf.groundY, z };
+      let y = 0;
+      for (const f of SPINE_STRAIGHT_FLYOVERS) {
+        if (z <= f.startZ && z >= f.endZ) {
+          const deckY = evalStraightZFlyover(x, z, CORRIDOR_CONFIG.SPINE_X, 4.65, f.startZ, f.rampLen, f.endZ, f.peakY);
+          if (deckY !== null) {
+            y = deckY;
+          }
+          break;
+        }
+      }
+      if (z <= -2705 && z >= -2855 && Math.abs(x - 136.75) < 1.5) {
+        x = 132.6;
+      }
+      return { x, y, z };
     }
     const roadXs = [
       ...GAME_CONFIG.ARTERY_LANES,
@@ -1467,10 +1508,10 @@ export class HeroRastarEngine {
       this.resetRunProgression();
     }
     this.gameState = GameState.PLAYING;
-    this.playerX = 133.25;
+    this.playerX = 129.8;
     this.playerY = 0;
-    this.playerZ = -1300;
-    this.playerYaw = 0;
+    this.playerZ = CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z + 4;
+    this.playerYaw = -0.14;
     this.forwardSpeed = 6;
     this.lateralSlip = 0;
     this.smoothedSteer = 0;
@@ -1483,6 +1524,7 @@ export class HeroRastarEngine {
     this.wasBoosting = false;
     this.freeNitroTimer = 0;
     this.currentCorridor = 'tejgaon';
+    this.playerDeckId = null;
     this.motion.recalibrate();
 
     this.fuelAmount = this.getActiveBikeSpec().fuelCapacity;
@@ -1490,9 +1532,9 @@ export class HeroRastarEngine {
     this.refuelBonusGiven = false;
     this.refuelSafeGraceTimer = 0;
     this.refuelShieldUsedThisStop = false;
-    this.showroomExitCooldown = 0;
-    this.showroomVisitedLock = false;
-    this.showroomSaluteLock = false;
+    this.showroomExitCooldown = 3.5;
+    this.showroomVisitedLock = true;
+    this.showroomSaluteLock = true;
     this.restRoomVisitedLock = false;
     this.purbachalTurnBonusGiven = false;
     this.uttaraTurnBonusGiven = false;
@@ -1557,8 +1599,8 @@ export class HeroRastarEngine {
         t.arcAngle = slot.arcAngle;
         t.laneIdx = slot.laneIdx;
         let z = slot.z;
-        if (slot.routeTag === 'METRO_LOCAL' && Math.abs(slot.laneX) < 12 && Math.abs(z - this.playerZ) < 18) {
-          z -= 44;
+        if (Math.abs(slot.laneX - CORRIDOR_CONFIG.SPINE_X) < 14 && Math.abs(z - this.playerZ) < 32) {
+          z -= 48;
         }
         this.spawnTrafficSlot(t, t.kind, z, slot.laneX, slot.yaw);
       } else {
@@ -1597,12 +1639,12 @@ export class HeroRastarEngine {
     }
 
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
-    this.heroRig.group.rotation.set(0, 0, 0);
+    this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.heroRig.leanGroup.rotation.set(0, 0, 0);
-    this.camera.position.set(this.playerX, 2.35, this.playerZ + 5.0);
-    _lookTarget.set(this.playerX, 1.0, this.playerZ - 10);
+    this.camera.position.set(this.playerX + 1.2, 2.35, this.playerZ + 5.2);
+    _lookTarget.set(this.playerX - 1.5, 1.2, this.playerZ - 10);
     this.camera.lookAt(_lookTarget);
-    this.world.updateAroundPlayer(this.playerZ, this.elapsedSec, this.playerX);
+    this.world.updateAroundPlayer(this.playerZ, this.elapsedSec, this.playerX, true);
     this.emitHud();
   }
 
@@ -2027,14 +2069,14 @@ export class HeroRastarEngine {
     if (this.gameState === GameState.MENU) {
       this.audio.updateEngine(0, false, false);
       this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
-      this.heroRig.group.rotation.set(0, 0, 0);
+      this.heroRig.group.rotation.set(0, this.playerYaw, 0);
       this.heroRig.leanGroup.rotation.set(0, 0, 0);
 
-      const panX = this.playerX + Math.sin(this.elapsedSec * 0.45) * 4.0;
-      const panZ = this.playerZ + 4.8 + Math.cos(this.elapsedSec * 0.35) * 1.4;
-      _camTarget.set(panX, 2.25, panZ);
+      const panX = this.playerX + 5.2 + Math.sin(this.elapsedSec * 0.4) * 2.2;
+      const panZ = this.playerZ + 6.8 + Math.cos(this.elapsedSec * 0.35) * 1.4;
+      _camTarget.set(panX, 2.55, panZ);
       this.camera.position.lerp(_camTarget, 1 - Math.exp(-4 * dt));
-      _lookTarget.set(this.playerX, 0.9, this.playerZ - 6);
+      _lookTarget.set(this.playerX - 3.6, 2.25, this.playerZ - 10);
       this.camera.lookAt(_lookTarget);
       this.sunLight.position.set(
         this.playerX + this.sunOffset.x,
@@ -2330,11 +2372,11 @@ export class HeroRastarEngine {
     this.resolveSolidCollisions();
 
     // 4. Sample Continuous 3D Road & Flyover Surface Elevation + Slope Pitch
-    const playerDeckLock = this.currentCorridor.startsWith('flyover_') ? this.currentCorridor : null;
-    const surface = sampleDhakaSurface(this.playerX, this.playerZ, this.playerY, fwdX, fwdZ, playerDeckLock);
+    const surface = sampleDhakaSurface(this.playerX, this.playerZ, this.playerY, fwdX, fwdZ, this.playerDeckId);
     this.playerY = THREE.MathUtils.damp(this.playerY, surface.groundY, 18, dt);
     this.bikeSlopePitch = THREE.MathUtils.damp(this.bikeSlopePitch, surface.pitchRad, 14, dt);
     this.currentCorridor = surface.corridor;
+    this.playerDeckId = surface.deckId;
 
     // U-Turn Destination Bonuses (Purbachal 300ft End & Uttara End)
     if (
@@ -2640,6 +2682,20 @@ export class HeroRastarEngine {
       }
     }
 
+    // 2b. Ground-level Under-Viaduct Pier Median Island for Straight Spine Flyovers (NO driving under flyovers!)
+    if (this.playerY < 0.45 && !this.playerDeckId && Math.abs(this.playerX - CORRIDOR_CONFIG.SPINE_X) < 4.55) {
+      for (const f of SPINE_STRAIGHT_FLYOVERS) {
+        if (this.playerZ <= f.coreStartZ && this.playerZ >= f.coreEndZ) {
+          this.playerX =
+            this.playerX <= CORRIDOR_CONFIG.SPINE_X
+              ? CORRIDOR_CONFIG.SPINE_X - 4.65
+              : CORRIDOR_CONFIG.SPINE_X + 4.65;
+          scraped = true;
+          break;
+        }
+      }
+    }
+
     // 3. Solid City Building AABBs (only at ground level; flyovers pass cleanly overhead!)
     if (this.playerY < 2.0) {
       for (const b of this.world.solidBuildings) {
@@ -2861,12 +2917,13 @@ export class HeroRastarEngine {
   private advanceKurilRampMotion(t: TrafficEntity, step: number): void {
     switch (t.kurilPhase) {
       case 'eb_merge': {
-        const dx = 155.0 - t.x;
-        const dz = -2735.0 - t.z;
+        // Align onto Mohakhali -> Uttara inner lane (x = 136.75) before ramp start (z = -2710.0)
+        const dx = 136.75 - t.x;
+        const dz = -2710.0 - t.z;
         const dist = Math.hypot(dx, dz);
-        if (dist <= Math.max(0.85, step)) {
-          t.x = 155.0;
-          t.z = -2735.0;
+        if (dist <= Math.max(0.85, step) || t.z <= -2710.0) {
+          t.x = 136.75;
+          t.z = Math.min(t.z, -2710.0);
           t.dirX = 0;
           t.dirZ = -1;
           t.yaw = 0;
@@ -2884,17 +2941,17 @@ export class HeroRastarEngine {
         t.dirX = 0;
         t.dirZ = -1;
         t.yaw = 0;
-        t.x = 155.0;
+        t.x = 136.75;
         t.z -= step;
-        if (t.z <= -2845.0) {
-          t.z = -2845.0;
+        if (t.z <= -2826.75) {
+          t.z = -2826.75;
           t.arcAngle = Math.PI;
           t.kurilPhase = 'eb_arc';
         }
         return;
       }
       case 'eb_arc': {
-        t.arcAngle -= step / 85.5;
+        t.arcAngle -= step / 103.75;
         if (t.arcAngle <= Math.PI / 2) {
           t.x = 240.5;
           t.z = -2930.5;
@@ -2903,8 +2960,8 @@ export class HeroRastarEngine {
           t.yaw = -Math.PI / 2;
           t.kurilPhase = 'eb_ramp_down';
         } else {
-          t.x = 240.5 + 85.5 * Math.cos(t.arcAngle);
-          t.z = -2845.0 - 85.5 * Math.sin(t.arcAngle);
+          t.x = 240.5 + 103.75 * Math.cos(t.arcAngle);
+          t.z = -2826.75 - 103.75 * Math.sin(t.arcAngle);
           t.dirX = Math.sin(t.arcAngle);
           t.dirZ = Math.cos(t.arcAngle);
           t.yaw = Math.atan2(-t.dirX, -t.dirZ);
@@ -2929,25 +2986,25 @@ export class HeroRastarEngine {
         t.yaw = Math.PI / 2;
         t.z = -2909.5;
         t.x -= step;
-        if (t.x <= 230.0) {
-          t.x = 230.0;
+        if (t.x <= 212.0) {
+          t.x = 212.0;
           t.arcAngle = -Math.PI / 2;
           t.kurilPhase = 'wb_arc';
         }
         return;
       }
       case 'wb_arc': {
-        t.arcAngle -= step / 61.5;
+        t.arcAngle -= step / 62.5;
         if (t.arcAngle <= -Math.PI) {
-          t.x = 168.5;
-          t.z = -2848.0;
+          t.x = 149.5;
+          t.z = -2847.0;
           t.dirX = 0;
           t.dirZ = 1;
           t.yaw = Math.PI;
           t.kurilPhase = 'wb_ramp_down';
         } else {
-          t.x = 230.0 + 61.5 * Math.cos(t.arcAngle);
-          t.z = -2848.0 + 61.5 * Math.sin(t.arcAngle);
+          t.x = 212.0 + 62.5 * Math.cos(t.arcAngle);
+          t.z = -2847.0 + 62.5 * Math.sin(t.arcAngle);
           t.dirX = Math.sin(t.arcAngle);
           t.dirZ = -Math.cos(t.arcAngle);
           t.yaw = Math.atan2(-t.dirX, -t.dirZ);
@@ -2958,22 +3015,23 @@ export class HeroRastarEngine {
         t.dirX = 0;
         t.dirZ = 1;
         t.yaw = Math.PI;
-        t.x = 168.5;
+        t.x = 149.5;
         t.z += step;
-        if (t.z >= -2725.0) {
-          t.z = -2725.0;
+        if (t.z >= -2775.0) {
+          t.z = -2775.0;
           t.kurilPhase = 'wb_merge';
         }
         return;
       }
       case 'wb_merge': {
-        const targetX = t.id % 2 === 0 ? 143.25 : 146.75;
+        // Taper smoothly onto Uttara -> Mohakhali Keep-Left outer lane (x = 147.4)
+        const targetX = 147.4;
         const dx = targetX - t.x;
-        const dz = -2685.0 - t.z;
+        const dz = -2740.0 - t.z;
         const dist = Math.hypot(dx, dz);
         if (dist <= Math.max(0.85, step)) {
           t.x = targetX;
-          t.z = -2685.0;
+          t.z = -2740.0;
           t.dirX = 0;
           t.dirZ = 1;
           t.yaw = Math.PI;
@@ -3034,7 +3092,7 @@ export class HeroRastarEngine {
     // 4. Tejgaon Link Road Eastbound -> Merge onto Tejgaon Spine (80% North to Showroom/Mohakhali, 20% South to U-Turn)
     if (t.dirX > 0.5 && Math.abs(t.z - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 10 && t.x >= 133) {
       if (t.id % 5 !== 0) {
-        t.x = t.id % 2 === 0 ? 133.25 : 136.75;
+        t.x = t.id % 2 === 0 ? 132.6 : 136.75;
         t.z = -1126;
         t.yaw = 0;
         t.dirX = 0;
@@ -3063,7 +3121,7 @@ export class HeroRastarEngine {
 
     // 6. Tejgaon South U-Turn Plaza -> Swing back North toward Tejgaon Showroom / Mohakhali
     if (Math.abs(t.x - CORRIDOR_CONFIG.SPINE_X) < 18 && t.dirZ > 0.5 && t.z >= -1034) {
-      t.x = t.id % 2 === 0 ? 133.25 : 136.75;
+      t.x = t.id % 2 === 0 ? 132.6 : 136.75;
       t.z = -1036;
       t.yaw = 0;
       t.dirX = 0;
@@ -3087,10 +3145,10 @@ export class HeroRastarEngine {
       return;
     }
 
-    // 8. Spine Northbound at Kuril Slip Entry (z = -2692..-2718):
-    //    - KURIL_RAMP_TO_300FT vehicles smoothly merge onto Upper East-side Flyover Ramp (x=155, z=-2735) -> 300ft!
-    //    - SPINE_TO_UTTARA vehicles stay strictly on straight North ground lanes (133.25/136.75) to Uttara!
-    if (Math.abs(t.x - CORRIDOR_CONFIG.SPINE_X) < 18 && t.dirZ < -0.5 && t.z <= -2692 && t.z >= -2718) {
+    // 8. Spine Northbound at Kuril Ramp 1 Fork (z = -2690..-2712):
+    //    - KURIL_RAMP_TO_300FT vehicles enter Upper Ramp 1 directly from Mohakhali -> Uttara (x=136.75, z=-2710) -> 300ft!
+    //    - SPINE_TO_UTTARA vehicles stay strictly on straight West bypass lane (131.0..133.25) to Uttara!
+    if (Math.abs(t.x - CORRIDOR_CONFIG.SPINE_X) < 18 && t.dirZ < -0.5 && t.z <= -2690 && t.z >= -2712) {
       if (t.routeTag === 'KURIL_RAMP_TO_300FT') {
         t.kurilPhase = 'eb_merge';
         return;
@@ -3101,7 +3159,7 @@ export class HeroRastarEngine {
 
     // 9. Uttara End U-Turn -> Swing South back toward Mohakhali
     if (Math.abs(t.x - CORRIDOR_CONFIG.SPINE_X) < 18 && t.dirZ < -0.5 && t.z <= CORRIDOR_CONFIG.UTTARA_UTURN_Z - 12) {
-      t.x = t.id % 2 === 0 ? 143.25 : 146.75;
+      t.x = t.id % 2 === 0 ? 143.25 : 147.4;
       t.z = CORRIDOR_CONFIG.UTTARA_UTURN_Z - 8;
       t.yaw = Math.PI;
       t.dirX = 0;
@@ -3133,7 +3191,7 @@ export class HeroRastarEngine {
 
     // Ground-level Kuril 300ft Westbound (outer lanes) -> Merge South onto Banani/Mohakhali Spine
     if (t.dirX < -0.5 && t.x <= 150) {
-      t.x = t.id % 2 === 0 ? 143.25 : 146.75;
+      t.x = t.id % 2 === 0 ? 143.25 : 147.4;
       t.z = -2904;
       t.yaw = Math.PI;
       t.dirX = 0;
@@ -3184,6 +3242,25 @@ export class HeroRastarEngine {
       } else {
         t.x += t.dirX * step;
         t.z += t.dirZ * step;
+        // Ground vehicles travel straight in their own lanes beside straight flyovers;
+        // only Kuril Interchange ramps gently separate outer bypass lanes around Ramp 1 & Ramp 2.
+        if (!t.isCityVehicle && Math.abs(t.x - CORRIDOR_CONFIG.SPINE_X) < 18 && t.y < 0.35 && !t.deckId) {
+          if (t.dirZ < -0.5 && t.routeTag !== 'KURIL_RAMP_TO_300FT') {
+            if (t.z <= -2688 && t.z >= -2840) {
+              t.x = THREE.MathUtils.damp(t.x, 131.6, 6, dt);
+            } else if (t.z < -2840 && t.z >= -2885) {
+              t.x = THREE.MathUtils.damp(t.x, 132.6, 5, dt);
+            } else if (t.laneIdx === 0 && Math.abs(t.x - 132.6) > 0.25) {
+              t.x = THREE.MathUtils.damp(t.x, 132.6, 5, dt);
+            }
+          } else if (t.dirZ > 0.5) {
+            if (t.z <= -2745 && t.z >= -2865) {
+              t.x = THREE.MathUtils.damp(t.x, 143.25, 6, dt);
+            } else if (t.laneIdx === 3 && Math.abs(t.x - 147.4) > 0.25) {
+              t.x = THREE.MathUtils.damp(t.x, 147.4, 5, dt);
+            }
+          }
+        }
       }
 
       const wheelSpin = (t.currentSpeed / 0.35) * dt;
@@ -3216,9 +3293,8 @@ export class HeroRastarEngine {
       // Flyover behaviour (correct lanes, no wrong-way): the divided flyover deck
       // carries the INNER lane of each direction (northbound x=136.75 on the west
       // half, southbound x=143.25 on the east half) — they ride up and over. The
-      // OUTER lanes (northbound x=133.25, southbound x=146.75) stay on the ground
-      // on their own correct side. No forced cross-over merge, so nobody drives the
-      // wrong way. The height-lock mounts inner cars at the ramp foot automatically.
+      // OUTER lanes (northbound x=132.6, southbound x=147.4) travel straight on
+      // the ground service lanes alongside the flyover with zero swerving.
       const surf = sampleDhakaSurface(t.x, t.z, t.y, t.dirX, t.dirZ, t.deckId);
       t.y = surf.groundY;
       t.deckId = surf.deckId;
@@ -3425,15 +3501,35 @@ export class HeroRastarEngine {
               : 'KURIL_RAMP_TO_300FT';
 
         if (t.routeTag === 'KURIL_RAMP_TO_300FT' && this.playerZ < -2480 && this.playerZ > -2960) {
-          // Spawn along Banani approach -> Kuril Ramp -> Upper 300ft Skyway
-          if (Math.random() < 0.55) {
-            const newZ = -2560 - Math.random() * 130;
+          // Spawn along Banani Deck (top, never under viaduct!), past Banani touchdown -> Kuril Ramp 1, or on Upper Arc
+          if (this.playerZ > -2660 && Math.random() < 0.45) {
+            const bananiF = SPINE_STRAIGHT_FLYOVERS[1];
+            const newZ = THREE.MathUtils.clamp(
+              this.playerZ - (80 + Math.random() * 85),
+              bananiF.endZ + 12,
+              bananiF.startZ - 12
+            );
+            const deckY =
+              evalStraightZFlyover(
+                136.75,
+                newZ,
+                CORRIDOR_CONFIG.SPINE_X,
+                4.65,
+                bananiF.startZ,
+                bananiF.rampLen,
+                bananiF.endZ,
+                bananiF.peakY
+              ) ?? bananiF.peakY;
+            t.laneIdx = 1;
+            this.spawnTrafficSlot(t, chosenKind, newZ, 136.75, 0, { deckId: bananiF.id, prevY: deckY });
+          } else if (Math.random() < 0.52) {
+            const newZ = -2684 - Math.random() * 20;
             t.laneIdx = 1;
             this.spawnTrafficSlot(t, chosenKind, newZ, 136.75, 0);
           } else {
             const angle = Math.PI * (0.62 + Math.random() * 0.34);
-            const newX = 240.5 + 85.5 * Math.cos(angle);
-            const newZ = -2845.0 - 85.5 * Math.sin(angle);
+            const newX = 240.5 + 103.75 * Math.cos(angle);
+            const newZ = -2826.75 - 103.75 * Math.sin(angle);
             const yaw = Math.atan2(-Math.sin(angle), -Math.cos(angle));
             t.kurilPhase = 'eb_arc';
             t.arcAngle = angle;
@@ -3452,32 +3548,56 @@ export class HeroRastarEngine {
           CORRIDOR_CONFIG.SPINE_MIN_Z + 55,
           CORRIDOR_CONFIG.SPINE_MAX_Z - 25
         );
-        // Never spawn non-ramp vehicles inside the Kuril slip merge zone on East lanes
-        if (t.routeTag === 'KURIL_RAMP_TO_300FT' && newZ < -2740 && yaw === 0) {
-          newZ = -2660;
-        }
-        // Keep ground traffic OUT from under the Mohakhali & Banani flyover decks.
-        // The flyover deck spans the inner lanes (x≈135..145); a ground car spawned
-        // there would drive under/through the low ramp. Route those spawns to the
-        // OUTER lanes (x=133.25 / 146.75) which run BESIDE the flyover, not under it.
-        const inMohaFlyover = newZ <= CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_START_Z + 20 &&
-          newZ >= CORRIDOR_CONFIG.MOHAKHALI_FLYOVER_END_Z - 20;
-        const inBananiFlyover = newZ <= CORRIDOR_CONFIG.BANANI_FLYOVER_START_Z + 20 &&
-          newZ >= CORRIDOR_CONFIG.BANANI_FLYOVER_END_Z - 20;
-        if (inMohaFlyover || inBananiFlyover) {
-          // Preserve travel direction but move to the outer lane on that side.
-          laneIdx = laneX > CORRIDOR_CONFIG.SPINE_X ? 3 : 0;
-          laneX = CORRIDOR_CONFIG.SPINE_LANES[laneIdx];
-          yaw = laneX > CORRIDOR_CONFIG.SPINE_X ? Math.PI : 0;
-        }
         for (const other of this.traffic) {
-          if (other.id !== t.id && !other.isCityVehicle && Math.abs(other.x - laneX) < 1.5 && Math.abs(other.z - newZ) < 14) {
+          if (other.id !== t.id && !other.isCityVehicle && Math.abs(other.x - laneX) < 2.2 && Math.abs(other.z - newZ) < 14) {
             newZ += aheadSign * 18;
           }
         }
         newZ = THREE.MathUtils.clamp(newZ, CORRIDOR_CONFIG.SPINE_MIN_Z + 55, CORRIDOR_CONFIG.SPINE_MAX_Z - 25);
+
+        // Keep ground spawns cleanly clear of Ramp 1 (x=136.75, z=-2700..-2840) & Ramp 2 (x=149.5, z=-2855..-2745)
+        if (yaw === 0 && newZ <= -2690 && newZ >= -2855) {
+          laneIdx = 0;
+          laneX = t.routeTag === 'KURIL_RAMP_TO_300FT' ? 136.75 : 131.6;
+          if (t.routeTag === 'KURIL_RAMP_TO_300FT' && newZ < -2710) {
+            newZ = -2688;
+          }
+        }
+        if (yaw === Math.PI && newZ <= -2745 && newZ >= -2865) {
+          laneIdx = 2;
+          laneX = 143.25;
+        }
+
+        // Across ALL 4 straight Spine flyovers (Mohakhali, Banani, Airport, Jashimuddin):
+        // Never spawn vehicles underneath a viaduct! Inner lanes spawn cleanly ON TOP of the deck,
+        // and outer lanes stay on their exact straight ground service lanes (132.6 / 147.4).
+        let deckHint: { deckId: string; prevY: number } | undefined;
+        for (const f of SPINE_STRAIGHT_FLYOVERS) {
+          if (newZ <= f.startZ && newZ >= f.endZ) {
+            const isInner = laneIdx === 1 || laneIdx === 2;
+            const deckY = evalStraightZFlyover(
+              CORRIDOR_CONFIG.SPINE_X,
+              newZ,
+              CORRIDOR_CONFIG.SPINE_X,
+              4.65,
+              f.startZ,
+              f.rampLen,
+              f.endZ,
+              f.peakY
+            );
+            if (isInner && deckY !== null && deckY > 0.15) {
+              laneX = CORRIDOR_CONFIG.SPINE_LANES[laneIdx];
+              deckHint = { deckId: f.id, prevY: deckY };
+            } else {
+              laneIdx = yaw === Math.PI ? 3 : 0;
+              laneX = CORRIDOR_CONFIG.SPINE_LANES[laneIdx];
+            }
+            break;
+          }
+        }
+
         t.laneIdx = laneIdx;
-        this.spawnTrafficSlot(t, chosenKind, newZ, laneX, yaw);
+        this.spawnTrafficSlot(t, chosenKind, newZ, laneX, yaw, deckHint);
         return;
       }
 
@@ -3652,17 +3772,16 @@ export class HeroRastarEngine {
     const bikeHalfW = 0.32;
     const bikeHalfL = 0.65;
     const bikeSpec = this.getActiveBikeSpec();
-    // Player's current flyover deck (null when on the ground). A flyover id in
-    // currentCorridor means the player is riding that elevated deck.
-    const playerDeck = this.currentCorridor.startsWith('flyover_') ? this.currentCorridor : null;
+    // Player's exact flyover deck lock (null when on the ground; e.g. 'flyover_kuril_eb' / 'flyover_kuril_wb').
+    const playerDeck = this.playerDeckId;
 
     for (const t of this.traffic) {
       if (t.wrecked || t.hitCooldown > 0 || !t.rig.group.visible) continue;
       if (Math.abs(this.playerY - t.y) > 1.85) continue;
-      // Same-deck guard (defense in depth): never collide with traffic that is on
-      // a different flyover deck than the player, even if their heights briefly
-      // align near a ramp. Ground vs ground (both null) and same-deck still collide.
-      if (playerDeck !== t.deckId) continue;
+      // Same-deck guard (defense in depth): never collide with traffic on a different
+      // elevated deck or ground vs elevated ramp, while still allowing collisions right
+      // at the ground-to-ramp mouth (<= 0.6m).
+      if (playerDeck !== t.deckId && (this.playerY > 0.6 || t.y > 0.6)) continue;
 
       const spec = VEHICLE_SPECS[t.kind];
       const scale = 0.58;
@@ -4051,6 +4170,10 @@ export class HeroRastarEngine {
         return 'বনানী ফ্লাইওভার';
       case 'flyover_kuril':
         return 'কুড়িল ফ্লাইওভার ইন্টারচেঞ্জ';
+      case 'flyover_airport':
+        return 'বিমানবন্দর ফ্লাইওভার (HSIA)';
+      case 'flyover_josimuddin':
+        return 'জসীমউদ্দীন ফ্লাইওভার • উত্তরা';
       case 'connector':
         return 'তেজগাঁও লিংক রোড';
       case 'expressway300ft':
@@ -4059,6 +4182,9 @@ export class HeroRastarEngine {
         if (Math.abs(this.playerX - CORRIDOR_CONFIG.NEELA_MARKET_X) < 130) return '৩০০ ফিট • নীলা মার্কেট';
         return '৩০০ ফিট • পূর্বাচল এক্সপ্রেসওয়ে';
       case 'tejgaon':
+        if (Math.abs(this.playerZ - CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z) < 40) {
+          return 'তেজগাঁও • নিলয় হিরো ফ্ল্যাগশিপ শোরুম';
+        }
         return 'তেজগাঁও • হিরো শোরুম রোড';
       case 'mohakhali':
         return 'মহাখালী বাস টার্মিনাল রোড';
@@ -4066,6 +4192,10 @@ export class HeroRastarEngine {
         return 'বনানী এয়ারপোর্ট রোড';
       case 'kuril':
         return 'কুড়িল বিশ্বরোড মোড়';
+      case 'airport':
+        return 'হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর';
+      case 'josimuddin':
+        return 'জসীমউদ্দীন মোড় • উত্তরা সেক্টর ৩ ও ৪';
       case 'uttara':
         return 'উত্তরা • হিরো শোরুম ও ইউ-টার্ন';
       default: {
@@ -4105,11 +4235,16 @@ export class HeroRastarEngine {
       return 'সোজা তেজগাঁও হিরো শোরুম ও মহাখালী রোড';
     }
     if (this.playerX >= 100 && this.playerX <= 165) {
-      if (this.playerZ > -1760) return 'সামনে তেজগাঁও হিরো শোরুম -> মহাখালী ফ্লাইওভার';
-      if (this.playerZ > -2400) return 'মহাখালী -> বনানী ফ্লাইওভার';
-      if (this.playerZ > -2740) return 'সামনে কুড়িল: ডানে ৩০০ ফিট ➡ | সোজা উত্তরা';
-      if (this.playerZ > -3020) return 'ডানে ৩০০ ফিট এক্সপ্রেসওয়ে ➡ | সোজা উত্তরা';
-      if (this.playerZ > -3600) return 'সামনে উত্তরা হিরো শোরুম ও ইউ-টার্ন';
+      if (this.playerZ > -1420) return 'তেজগাঁও হিরো শোরুম থেকে মহাখালী ⬆ (নাবিস্কো হয়ে)';
+      if (this.playerZ > -1760) return 'মহাখালী মোড় (ব্র্যাক / আমতলী) -> মহাখালী ফ্লাইওভার ⬆';
+      if (this.playerZ > -2400) return 'মহাখালী -> কাকলী ও বনানী ফ্লাইওভার ⬆';
+      if (this.playerZ > -2740) return 'বাম লেনে উত্তরা ⬆ | ডানের র‍্যাম্পে ৩০০ ফিট ➡';
+      if (this.playerZ > -3020) return 'ডানে ৩০০ ফিট এক্সপ্রেসওয়ে ➡ | সোজা বিমানবন্দর ও উত্তরা';
+      if (this.playerZ > -4140) return 'সামনে হযরত শাহজালাল আন্তর্জাতিক বিমানবন্দর ও ফ্লাইওভার ✈';
+      if (this.playerZ > -4600) return 'বামে বিমানবন্দর টার্মিনাল ✈ | সামনে জসীমউদ্দীন ফ্লাইওভার';
+      if (this.playerZ > -5440) return 'সামনে জসীমউদ্দীন ফ্লাইওভার ও উত্তরা সেক্টর ৩/৪ ⬆';
+      if (this.playerZ > -5900) return 'জসীমউদ্দীন ফ্লাইওভার • সামনে উত্তরা হিরো শোরুম ও ইউ-টার্ন';
+      if (this.playerZ > CORRIDOR_CONFIG.UTTARA_UTURN_Z + 120) return 'সামনে উত্তরা হিরো শোরুম ও ইউ-টার্ন';
       return 'ইউ-টার্ন নিয়ে মহাখালী ফিরুন ⬇';
     }
     if (this.playerZ < -1140) return 'সামনে মেট্রো শেষ প্রান্তে ইউ-টার্ন ↩ (তেজগাঁও ফেরত)';
