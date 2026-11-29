@@ -21,6 +21,7 @@ const INITIAL_HUD: HudSnapshot = {
   bankScore: 0,
   bestScore: 0,
   isNewBest: false,
+  topScores: [],
   equippedBikeId: 'glamour_125',
   unlockedBikes: ['glamour_125'],
   speedKmh: 0,

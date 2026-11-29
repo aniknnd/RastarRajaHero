@@ -1458,8 +1458,27 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
+            {hud.topScores.length > 0 && (
+              <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-2.5 text-left">
+                <div className="text-[10px] uppercase text-amber-300 font-bold mb-1 flex items-center gap-1.5">
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="font-bengali text-xs">শীর্ষ ৫ স্কোর</span> (Top 5)
+                </div>
+                <ol className="space-y-0.5">
+                  {hud.topScores.map((s, i) => (
+                    <li key={i} className="flex items-center justify-between text-sm tabular-nums">
+                      <span className={`font-bold ${i === 0 ? 'text-amber-300' : 'text-slate-300'}`}>
+                        {i + 1}. {s.toLocaleString()}
+                      </span>
+                      {i === 0 && <span className="text-[10px] font-bengali text-amber-400">সেরা</span>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
             <p className="font-bengali text-xs font-semibold text-amber-200/90">
-              নতুন খেলায় স্কোর ও বাইক নতুন করে শুরু হবে।
+              নতুন খেলায় স্কোর ও বাইক নতুন করে শুরু হবে।
             </p>
 
             <button

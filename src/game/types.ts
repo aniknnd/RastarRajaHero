@@ -195,6 +195,7 @@ export interface HudSnapshot {
   bankScore: number;
   bestScore: number;
   isNewBest: boolean;
+  topScores: number[];
   equippedBikeId: BikeTierId;
   unlockedBikes: BikeTierId[];
   speedKmh: number;
@@ -276,6 +277,7 @@ export const GAME_CONFIG = {
   HIGH_SPEED_MSG_THRESHOLD_KMH: 80,
   TITAN_TRAFFIC_CAP: 6, // Max smashRank-3 Titans (double-decker/tanker/fire/army/monster) on the road at once
   BEST_SCORE_STORAGE_KEY: 'hero_rastar_raja_best_score_v2',
+  TOP_SCORES_STORAGE_KEY: 'hero_rastar_raja_top_scores_v1',
   HERO_BANK_STORAGE_KEY: 'hero_rastar_raja_bank_v1',
   UNLOCKED_BIKES_STORAGE_KEY: 'hero_rastar_raja_unlocked_bikes_v1',
   EQUIPPED_BIKE_STORAGE_KEY: 'hero_rastar_raja_equipped_bike_v1',

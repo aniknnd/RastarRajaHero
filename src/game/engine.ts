@@ -445,6 +445,7 @@ export class HeroRastarEngine {
   private score = 0;
   private bestScore = 0;
   private isNewBest = false;
+  private topScores: number[] = [];
   private combo = 1;
   private comboTimer = 0;
   private distanceMeters = 0;
@@ -500,6 +501,8 @@ export class HeroRastarEngine {
     this.onHudUpdate = onHudUpdate;
     this.isSoftwareGl = detectSoftwareWebGL();
     this.bestScore = this.loadBestScore();
+    this.topScores = this.loadTopScores();
+    if (this.topScores.length === 0 && this.bestScore > 0) this.topScores = [this.bestScore];
     this.heroBankScore = this.loadHeroBank();
     this.unlockedBikes = this.loadUnlockedBikes();
     this.equippedBikeId = this.loadEquippedBike(this.unlockedBikes);
@@ -676,6 +679,30 @@ export class HeroRastarEngine {
   private saveBestScore(value: number): void {
     try {
       localStorage.setItem(GAME_CONFIG.BEST_SCORE_STORAGE_KEY, String(Math.floor(value)));
+    } catch {
+      // Ignore
+    }
+  }
+
+  private loadTopScores(): number[] {
+    try {
+      const raw = localStorage.getItem(GAME_CONFIG.TOP_SCORES_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .map((v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0))
+        .filter((v) => v > 0)
+        .sort((a, b) => b - a)
+        .slice(0, 5);
+    } catch {
+      return [];
+    }
+  }
+
+  private saveTopScores(): void {
+    try {
+      localStorage.setItem(GAME_CONFIG.TOP_SCORES_STORAGE_KEY, JSON.stringify(this.topScores));
     } catch {
       // Ignore
     }
@@ -2022,11 +2049,14 @@ export class HeroRastarEngine {
 
   private finalizeBestScore(): void {
     const finalInt = Math.floor(this.score);
-    if (finalInt > this.bestScore) {
-      this.bestScore = finalInt;
-      this.isNewBest = true;
-      this.saveBestScore(finalInt);
-    }
+    if (finalInt <= 0) return;
+    const prevTop = this.topScores.length > 0 ? this.topScores[0] : this.bestScore;
+    // Insert this run into the top-5 leaderboard (sorted desc, keep best 5).
+    this.topScores = [...this.topScores, finalInt].sort((a, b) => b - a).slice(0, 5);
+    this.bestScore = this.topScores[0];
+    this.isNewBest = finalInt > prevTop;
+    this.saveBestScore(this.bestScore);
+    this.saveTopScores();
   }
 
   private update(dt: number): void {
@@ -4300,6 +4330,7 @@ export class HeroRastarEngine {
       bankScore: Math.floor(this.heroBankScore),
       bestScore: Math.max(this.bestScore, scoreInt),
       isNewBest: this.isNewBest,
+      topScores: [...this.topScores],
       equippedBikeId: this.equippedBikeId,
       unlockedBikes: [...this.unlockedBikes],
       speedKmh,
