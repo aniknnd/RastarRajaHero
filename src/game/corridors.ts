@@ -1306,18 +1306,18 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     if (metroPump) {
       for (const roadSide of [-1, 1] as const) {
         const isWestSide = roadSide < 0;
-        const pumpX = roadSide * 10.2;
+        const pumpX = roadSide * 13.8;
         const station = buildFuelStation(textures, isWestSide);
         station.position.set(pumpX, 0, metroPump.z - baseZ);
         g.add(station);
         fuelStations.push({
           id: `${metroPump.id}_${isWestSide ? 'west' : 'east'}`,
           label: `${metroPump.label} • ${isWestSide ? 'পশ্চিম' : 'পূর্ব'} পাশ`,
-          padMinX: isWestSide ? -12.6 : 6.0,
-          padMaxX: isWestSide ? -6.0 : 12.6,
+          padMinX: isWestSide ? -15.6 : 9.8,
+          padMaxX: isWestSide ? -9.8 : 15.6,
           padMinZ: metroPump.z - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
           padMaxZ: metroPump.z + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-          nozzleX: roadSide * 13.2,
+          nozzleX: roadSide * 16.8,
           nozzleY: 1.25,
           nozzleZ: metroPump.z,
         });
@@ -1805,18 +1805,18 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
 
     const addSpineFuel = (id: string, label: string, worldZ: number) => {
       const g = new THREE.Group();
-      const stX = CORRIDOR_CONFIG.SPINE_X - 10.8;
+      const stX = CORRIDOR_CONFIG.SPINE_X - 14.6;
       const station = buildFuelStation(textures, true);
       station.position.set(stX, 0, worldZ);
       g.add(station);
       fuelStations.push({
         id,
         label,
-        padMinX: stX - 3.2,
-        padMaxX: stX + 3.2,
+        padMinX: stX - 1.8,
+        padMaxX: stX + 4.0,
         padMinZ: worldZ - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
         padMaxZ: worldZ + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-        nozzleX: stX - 3.2,
+        nozzleX: stX - 3.0,
         nozzleY: 1.45,
         nozzleZ: worldZ,
       });
@@ -1852,24 +1852,25 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       );
     }
 
-    // Extra fuel stations along the Mohakhali -> Uttara spine on BOTH sides.
+    // Extra fuel stations along the Mohakhali -> Uttara spine on BOTH sides (clear of ±10.4m road).
     {
       const g = new THREE.Group();
-      const eastX = CORRIDOR_CONFIG.SPINE_X + 10.8;
-      const westX = CORRIDOR_CONFIG.SPINE_X - 10.8;
+      const eastX = CORRIDOR_CONFIG.SPINE_X + 14.6;
+      const westX = CORRIDOR_CONFIG.SPINE_X - 14.6;
       for (const [idx, fp] of SPINE_EXTRA_FUEL.entries()) {
-        const stX = fp.side === 1 ? eastX : westX;
-        const station = buildFuelStation(textures, fp.side === 1);
+        const isEast = fp.side === 1;
+        const stX = isEast ? eastX : westX;
+        const station = buildFuelStation(textures, !isEast);
         station.position.set(stX, 0, fp.z);
         g.add(station);
         fuelStations.push({
           id: `spine_extra_fuel_${idx}`,
-          label: `মহাখালী-উত্তরা হিরো তেল পাম্প (${fp.side === 1 ? 'পূর্ব' : 'পশ্চিম'} ${idx + 1})`,
-          padMinX: stX - 3.2,
-          padMaxX: stX + 3.2,
+          label: `মহাখালী-উত্তরা হিরো তেল পাম্প (${isEast ? 'পূর্ব' : 'পশ্চিম'} ${idx + 1})`,
+          padMinX: isEast ? stX - 4.0 : stX - 1.8,
+          padMaxX: isEast ? stX + 1.8 : stX + 4.0,
           padMinZ: fp.z - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
           padMaxZ: fp.z + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-          nozzleX: stX,
+          nozzleX: isEast ? stX + 3.0 : stX - 3.0,
           nozzleY: 1.45,
           nozzleZ: fp.z,
         });
@@ -2478,52 +2479,52 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     // 300ft Entry Fuel & CNG Filling Station near Bashundhara Gate (Eastbound South side, x = 480)
     const entryPump = buildFuelStation(textures, true);
     entryPump.rotation.y = Math.PI / 2;
-    entryPump.position.set(480, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.5);
+    entryPump.position.set(480, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + 26.2);
     g.add(entryPump);
     fuelStations.push({
       id: 'exp300_entry_fuel',
       label: '৩০০ ফিট বসুন্ধরা সিএনজি ও ফুয়েল স্টেশন',
       padMinX: 480 - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
       padMaxX: 480 + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 14.5,
-      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 23.0,
+      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.2,
+      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 28.0,
       nozzleX: 480,
       nozzleY: 1.45,
-      nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.5,
+      nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 29.2,
     });
 
     // 300ft South Fuel Station (Eastbound, x=920)
     const southPump = buildFuelStation(textures, true);
     southPump.rotation.y = Math.PI / 2;
-    southPump.position.set(CORRIDOR_CONFIG.EXPRESSWAY_SOUTH_PUMP_X, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.5);
+    southPump.position.set(CORRIDOR_CONFIG.EXPRESSWAY_SOUTH_PUMP_X, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + 26.2);
     g.add(southPump);
     fuelStations.push({
       id: 'exp300_south_pump',
       label: '৩০০ ফিট পূর্বাচল পাম্প (পূর্ব)',
       padMinX: CORRIDOR_CONFIG.EXPRESSWAY_SOUTH_PUMP_X - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
       padMaxX: CORRIDOR_CONFIG.EXPRESSWAY_SOUTH_PUMP_X + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 14.5,
-      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 23.0,
+      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.2,
+      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 28.0,
       nozzleX: CORRIDOR_CONFIG.EXPRESSWAY_SOUTH_PUMP_X,
       nozzleY: 1.45,
-      nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.5,
+      nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 29.2,
     });
 
     // 300ft North Fuel Station (Westbound return, x=1750)
     const northPump = buildFuelStation(textures, false);
     northPump.rotation.y = Math.PI / 2;
-    northPump.position.set(CORRIDOR_CONFIG.EXPRESSWAY_NORTH_PUMP_X, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z - 22.5);
+    northPump.position.set(CORRIDOR_CONFIG.EXPRESSWAY_NORTH_PUMP_X, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z - 26.2);
     g.add(northPump);
     fuelStations.push({
       id: 'exp300_north_pump',
       label: '৩০০ ফিট পূর্বাচল পাম্প (পশ্চিম)',
       padMinX: CORRIDOR_CONFIG.EXPRESSWAY_NORTH_PUMP_X - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
       padMaxX: CORRIDOR_CONFIG.EXPRESSWAY_NORTH_PUMP_X + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z - 23.0,
-      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z - 14.5,
+      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z - 28.0,
+      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z - 22.2,
       nozzleX: CORRIDOR_CONFIG.EXPRESSWAY_NORTH_PUMP_X,
       nozzleY: 1.45,
-      nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z - 22.5,
+      nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z - 29.2,
     });
 
     // Authentic Real-World 300 Feet Highway Billboards (alternating North & South sides, clear of road)
@@ -2662,7 +2663,7 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     for (const fp of farPumps) {
       const pump = buildFuelStation(textures, fp.side === 1);
       pump.rotation.y = Math.PI / 2;
-      const pz = CORRIDOR_CONFIG.EXPRESSWAY_Z + fp.side * 22.5;
+      const pz = CORRIDOR_CONFIG.EXPRESSWAY_Z + fp.side * 26.2;
       pump.position.set(fp.x, 0, pz);
       g.add(pump);
       fuelStations.push({
@@ -2670,11 +2671,11 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         label: fp.labelBn,
         padMinX: fp.x - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
         padMaxX: fp.x + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-        padMinZ: fp.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 14.5 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 23.0,
-        padMaxZ: fp.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 23.0 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 14.5,
+        padMinZ: fp.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.2 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 28.0,
+        padMaxZ: fp.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 28.0 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 22.2,
         nozzleX: fp.x,
         nozzleY: 1.45,
-        nozzleZ: pz,
+        nozzleZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + fp.side * 29.2,
       });
     }
     registerChunk('exp300_far_fuel', 3630, CORRIDOR_CONFIG.EXPRESSWAY_Z, 1600, g);

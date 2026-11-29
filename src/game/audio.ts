@@ -20,6 +20,35 @@ const AUDIO_PATHS = {
 
 export type MusicMode = 'menu' | 'play' | 'none';
 
+export type MusicDynamicState = {
+  speedNorm?: number;
+  isBoosting?: boolean;
+  feverActive?: boolean;
+  isRefueling?: boolean;
+  paused?: boolean;
+};
+
+const SFX_MUTE_STORAGE_KEY = 'dta_sfx_muted';
+const MUSIC_MUTE_STORAGE_KEY = 'dta_music_muted';
+
+function loadMutePref(key: string): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveMutePref(key: string, muted: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, muted ? '1' : '0');
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+}
+
 type QueuedSfx = {
   key: string;
   priority: number;
@@ -36,7 +65,22 @@ export class GameAudio {
   private engineGain: GainNode | null = null;
 
   private menuMusic: HTMLAudioElement | null = null;
-  private menuPlayedOnce = false;
+  private menuFadeTimer: ReturnType<typeof setInterval> | null = null;
+  private menuTargetVolume = 0;
+
+  private musicGain: GainNode | null = null;
+  private musicFilter: BiquadFilterNode | null = null;
+  private hatNoiseBuffer: AudioBuffer | null = null;
+  private grooveTimer: ReturnType<typeof setInterval> | null = null;
+  private grooveStep = 0;
+  private nextGrooveTime = 0;
+  private musicIntensity = 0.2;
+  private musicIsBoosting = false;
+  private musicFeverActive = false;
+  private musicIsRefueling = false;
+  private musicPaused = false;
+  private tabHidden = false;
+
   private sfxCache = new Map<string, HTMLAudioElement>();
   private activeSfxClip: HTMLAudioElement | null = null;
   private activeSfxGain: GainNode | null = null;
@@ -46,8 +90,8 @@ export class GameAudio {
   private sfxWatchdog: ReturnType<typeof setTimeout> | null = null;
 
   private musicMode: MusicMode = 'menu';
-  private sfxMuted = false;
-  private musicMuted = false;
+  private sfxMuted = loadMutePref(SFX_MUTE_STORAGE_KEY);
+  private musicMuted = loadMutePref(MUSIC_MUTE_STORAGE_KEY);
   private initialized = false;
   private unlocked = false;
 
@@ -80,7 +124,8 @@ export class GameAudio {
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      this.menuMusic = this.createTrack(AUDIO_PATHS.musicMenu, false, 0.34);
+      // Loop gently in the background at a comfortable level; faded in/out smoothly.
+      this.menuMusic = this.createTrack(AUDIO_PATHS.musicMenu, true, 0);
 
       for (const path of Object.values(AUDIO_PATHS)) {
         if (path === AUDIO_PATHS.musicMenu) continue;
@@ -140,6 +185,7 @@ export class GameAudio {
       this.activeSfxGain = null;
       this.activeSfxKey = null;
       this.finishActiveSfx = null;
+      this.syncMusicBusGain();
       this.pumpSfxQueue();
     };
     this.finishActiveSfx = done;
@@ -186,6 +232,26 @@ export class GameAudio {
           master.gain.value = this.sfxMuted ? 0 : 0.42;
           master.connect(ctx.destination);
 
+          // Separate music bus so SFX mute & Music mute are 100% independent,
+          // and gentle low-pass keeps the riding groove warm & non-fatiguing.
+          const musicFilter = ctx.createBiquadFilter();
+          musicFilter.type = 'lowpass';
+          musicFilter.frequency.value = 1100;
+          musicFilter.Q.value = 0.7;
+
+          const musicGain = ctx.createGain();
+          musicGain.gain.value = 0;
+          musicFilter.connect(musicGain);
+          musicGain.connect(ctx.destination);
+
+          // Prebuild a short noise buffer for soft closed hi-hat ticks
+          const hatLen = Math.floor(ctx.sampleRate * 0.045);
+          const hatBuf = ctx.createBuffer(1, hatLen, ctx.sampleRate);
+          const hatData = hatBuf.getChannelData(0);
+          for (let i = 0; i < hatLen; i++) {
+            hatData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hatLen, 2.2);
+          }
+
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
           filter.frequency.value = 320;
@@ -212,6 +278,9 @@ export class GameAudio {
 
           this.ctx = ctx;
           this.masterGain = master;
+          this.musicGain = musicGain;
+          this.musicFilter = musicFilter;
+          this.hatNoiseBuffer = hatBuf;
           this.engineOsc = osc1;
           this.engineSubOsc = osc2;
           this.engineFilter = filter;
@@ -230,12 +299,22 @@ export class GameAudio {
     this.syncMusicPlayback();
   }
 
-  /** Retry AudioContext.resume() when the tab becomes visible (mobile suspend fix). */
+  /** Pause music when backgrounded; resume AudioContext + music when visible again. */
   private handleVisibilityChange = (): void => {
-    if (document.visibilityState === 'visible' && this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
-      this.syncMusicPlayback();
+    this.tabHidden = document.visibilityState === 'hidden';
+    if (this.tabHidden) {
+      if (this.menuMusic && !this.menuMusic.paused) {
+        this.menuMusic.pause();
+      }
+      this.syncMusicBusGain();
+      return;
     }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume().then(() => {
+        this.syncMusicPlayback();
+      }).catch(() => {});
+    }
+    this.syncMusicPlayback();
   };
 
   public setMusicMode(mode: MusicMode): void {
@@ -244,34 +323,296 @@ export class GameAudio {
       return;
     }
     this.musicMode = mode;
+    if (mode !== 'play') {
+      this.musicPaused = false;
+    }
     this.syncMusicPlayback();
+  }
+
+  public setMusicPaused(paused: boolean): void {
+    if (this.musicPaused === paused) return;
+    this.musicPaused = paused;
+    this.syncMusicBusGain();
+  }
+
+  public updateMusicState(state: MusicDynamicState): void {
+    const speedNorm = Math.max(0, Math.min(1, state.speedNorm ?? 0));
+    const boosting = Boolean(state.isBoosting);
+    const fever = Boolean(state.feverActive);
+    const refueling = Boolean(state.isRefueling);
+
+    // Smoothly track speed/boost/fever into a 0..1 musical intensity
+    const target = refueling
+      ? 0.06
+      : Math.min(1, speedNorm * 0.72 + (boosting ? 0.22 : 0) + (fever ? 0.2 : 0));
+    this.musicIntensity += (target - this.musicIntensity) * 0.14;
+    this.musicIsBoosting = boosting;
+    this.musicFeverActive = fever;
+    this.musicIsRefueling = refueling;
+    if (state.paused !== undefined) {
+      this.musicPaused = state.paused;
+    }
+
+    if (this.ctx && this.musicFilter) {
+      // Keep highs warm at low speed, open up smoothly at high speed / fever
+      const cutoff = refueling
+        ? 680
+        : 840 + this.musicIntensity * 1180 + (fever ? 240 : 0);
+      this.musicFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.12);
+    }
+    this.syncMusicBusGain();
+  }
+
+  private fadeMenuVolume(target: number, durationMs: number, pauseOnZero: boolean): void {
+    if (!this.menuMusic) return;
+    this.menuTargetVolume = target;
+    if (this.menuFadeTimer) {
+      clearInterval(this.menuFadeTimer);
+      this.menuFadeTimer = null;
+    }
+    const start = this.menuMusic.volume;
+    if (Math.abs(start - target) < 0.005) {
+      this.menuMusic.volume = target;
+      if (pauseOnZero && target <= 0 && !this.menuMusic.paused) {
+        this.menuMusic.pause();
+        this.menuMusic.currentTime = 0;
+      }
+      return;
+    }
+    const steps = Math.max(1, Math.round(durationMs / 30));
+    let step = 0;
+    this.menuFadeTimer = setInterval(() => {
+      if (!this.menuMusic) {
+        if (this.menuFadeTimer) clearInterval(this.menuFadeTimer);
+        this.menuFadeTimer = null;
+        return;
+      }
+      step += 1;
+      const t = Math.min(1, step / steps);
+      this.menuMusic.volume = Math.max(0, Math.min(1, start + (this.menuTargetVolume - start) * t));
+      if (t >= 1) {
+        if (this.menuFadeTimer) clearInterval(this.menuFadeTimer);
+        this.menuFadeTimer = null;
+        if (pauseOnZero && this.menuTargetVolume <= 0 && !this.menuMusic.paused) {
+          this.menuMusic.pause();
+          this.menuMusic.currentTime = 0;
+        }
+      }
+    }, 30);
+  }
+
+  private syncMusicBusGain(): void {
+    if (!this.ctx || !this.musicGain) return;
+    const activePlay =
+      this.unlocked &&
+      !this.musicMuted &&
+      !this.tabHidden &&
+      !this.musicPaused &&
+      this.musicMode === 'play';
+
+    if (!activePlay) {
+      this.musicGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.14);
+      return;
+    }
+
+    // Duck smoothly whenever a voice/smash MP3 clip is playing so speech stays clear
+    const duckFactor = this.activeSfxClip ? 0.3 : 1.0;
+    const baseGain = 0.11 + this.musicIntensity * 0.045;
+    this.musicGain.gain.setTargetAtTime(baseGain * duckFactor, this.ctx.currentTime, 0.12);
+  }
+
+  private startGrooveScheduler(): void {
+    if (this.grooveTimer || !this.ctx) return;
+    this.nextGrooveTime = this.ctx.currentTime + 0.08;
+    this.grooveTimer = setInterval(() => {
+      this.scheduleGrooveSteps();
+    }, 55);
+  }
+
+  private stopGrooveScheduler(): void {
+    if (this.grooveTimer) {
+      clearInterval(this.grooveTimer);
+      this.grooveTimer = null;
+    }
+  }
+
+  private scheduleGrooveSteps(): void {
+    if (
+      !this.ctx ||
+      !this.musicFilter ||
+      !this.unlocked ||
+      this.musicMuted ||
+      this.tabHidden ||
+      this.musicPaused ||
+      this.musicMode !== 'play'
+    ) {
+      return;
+    }
+    if (this.ctx.state !== 'running') return;
+
+    const bpm =
+      116 +
+      this.musicIntensity * 8 +
+      (this.musicIsBoosting ? 3 : 0) +
+      (this.musicFeverActive ? 3 : 0);
+    const stepDur = 60 / bpm / 2; // 8th-note grid
+
+    // Catch up cleanly if the tab/frame stalled
+    if (this.nextGrooveTime < this.ctx.currentTime - 0.25) {
+      this.nextGrooveTime = this.ctx.currentTime + 0.04;
+    }
+
+    const lookahead = 0.16;
+    while (this.nextGrooveTime < this.ctx.currentTime + lookahead) {
+      this.triggerGrooveStep(this.grooveStep, this.nextGrooveTime, stepDur);
+      this.nextGrooveTime += stepDur;
+      this.grooveStep = (this.grooveStep + 1) % 64; // 8 bars of 8th notes
+    }
+  }
+
+  private triggerGrooveStep(step: number, time: number, stepDur: number): void {
+    if (!this.ctx || !this.musicFilter) return;
+
+    const bar = Math.floor(step / 8) % 4; // 4-bar chord cycle: Dm -> Bb -> C -> Am
+    const phraseB = step >= 32; // Second 4 bars add subtle octave/melodic variation
+    const sub = step % 8;
+
+    const bassRoots = [73.42, 58.27, 65.41, 55.0]; // D2, Bb1, C2, A1
+    const padChords: readonly [number, number, number][] = [
+      [293.66, 349.23, 440.0], // Dm
+      [233.08, 293.66, 349.23], // Bb
+      [261.63, 329.63, 392.0], // C
+      [220.0, 261.63, 329.63], // Am
+    ];
+    const root = bassRoots[bar];
+    const intensity = this.musicIntensity;
+    const quietMode = this.musicIsRefueling || intensity < 0.12;
+
+    // 1. Warm pad swell on bar downbeat (always gentle, keeps harmonic anchor)
+    if (sub === 0) {
+      const chord = padChords[bar];
+      const padVol = quietMode ? 0.045 : 0.055;
+      chord.forEach((freq) => {
+        const o = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq, time);
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(padVol, time + stepDur * 1.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + stepDur * 7.6);
+        o.connect(g);
+        g.connect(this.musicFilter!);
+        o.start(time);
+        o.stop(time + stepDur * 7.8);
+      });
+    }
+
+    // 2. Warm bassline: sparse when slow, driving off-beat bounce when cruising
+    const playBass =
+      sub === 0 ||
+      sub === 4 ||
+      (!quietMode && (sub === 2 || sub === 6 || (phraseB && sub === 7)));
+    if (playBass) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'triangle';
+      const octaveUp = !quietMode && (sub === 2 || sub === 6 || (phraseB && sub === 7));
+      const freq = octaveUp ? root * 2 : root;
+      o.frequency.setValueAtTime(freq, time);
+      const bassGain = quietMode ? 0.16 : 0.22 + intensity * 0.06;
+      const dur = octaveUp ? stepDur * 0.78 : stepDur * 1.45;
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(bassGain, time + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      o.connect(g);
+      g.connect(this.musicFilter);
+      o.start(time);
+      o.stop(time + dur + 0.02);
+    }
+
+    // 3. Soft rounded kick on quarter beats once moving
+    if (!quietMode && (sub === 0 || sub === 2 || sub === 4 || sub === 6)) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(98, time);
+      o.frequency.exponentialRampToValueAtTime(42, time + 0.09);
+      const kickVol = 0.22 + intensity * 0.1;
+      g.gain.setValueAtTime(kickVol, time);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + 0.12);
+      o.connect(g);
+      g.connect(this.musicFilter);
+      o.start(time);
+      o.stop(time + 0.13);
+    }
+
+    // 4. Subtle closed hi-hat on off-beats (very low gain, never harsh)
+    if (!quietMode && intensity > 0.25 && this.hatNoiseBuffer && (sub === 1 || sub === 3 || sub === 5 || sub === 7)) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.hatNoiseBuffer;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(2400, time);
+      const g = this.ctx.createGain();
+      const hatVol = (sub === 3 || sub === 7 ? 0.032 : 0.02) * (0.6 + intensity * 0.4);
+      g.gain.setValueAtTime(hatVol, time);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + 0.04);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(this.musicFilter);
+      src.start(time);
+    }
+
+    // 5. Catchy pentatonic pluck motif when fast / boosting / Raja Fever
+    if (!quietMode && (intensity > 0.52 || this.musicFeverActive)) {
+      // D minor pentatonic: D5, F5, G5, A5, C6
+      const motifA = [587.33, 0, 698.46, 783.99, 0, 880.0, 783.99, 698.46];
+      const motifB = [880.0, 0, 1046.5, 880.0, 783.99, 0, 698.46, 587.33];
+      const note = (phraseB ? motifB : motifA)[sub];
+      if (note > 0) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(note, time);
+        const pluckVol = this.musicFeverActive ? 0.068 : 0.048;
+        g.gain.setValueAtTime(0.0001, time);
+        g.gain.linearRampToValueAtTime(pluckVol, time + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + stepDur * 0.9);
+        o.connect(g);
+        g.connect(this.musicFilter);
+        o.start(time);
+        o.stop(time + stepDur * 0.95);
+      }
+    }
   }
 
   private syncMusicPlayback(): void {
     if (!this.unlocked) return;
 
-    const wantMenu = !this.musicMuted && this.musicMode === 'menu';
+    const wantMenu = !this.musicMuted && !this.tabHidden && this.musicMode === 'menu';
+    const wantPlay = !this.musicMuted && !this.tabHidden && this.musicMode === 'play';
 
     if (this.menuMusic) {
-      this.menuMusic.volume = this.musicMuted ? 0 : 0.34;
       if (wantMenu) {
-        if (!this.menuPlayedOnce && this.menuMusic.paused) {
-          // Only mark as played once play() actually succeeds — if it rejects
-          // (autoplay blocked, slow load, etc.) we retry on the next sync.
+        if (this.menuMusic.paused) {
+          this.menuMusic.volume = 0;
           void this.menuMusic.play().then(() => {
-            this.menuPlayedOnce = true;
-          }).catch(() => {
-            this.menuPlayedOnce = false;
-          });
+            this.fadeMenuVolume(0.26, 650, false);
+          }).catch(() => {});
+        } else {
+          this.fadeMenuVolume(0.26, 350, false);
         }
-      } else {
-        this.menuPlayedOnce = false;
-        if (!this.menuMusic.paused) {
-          this.menuMusic.pause();
-          this.menuMusic.currentTime = 0;
-        }
+      } else if (!this.menuMusic.paused) {
+        this.fadeMenuVolume(0, 420, true);
       }
     }
+
+    if (wantPlay) {
+      this.startGrooveScheduler();
+    } else {
+      this.stopGrooveScheduler();
+    }
+    this.syncMusicBusGain();
   }
 
   private playMp3Clip(path: string, volume = 0.82, priority = 60, maxWaitMs = 6000): void {
@@ -282,6 +623,7 @@ export class GameAudio {
       base.currentTime = 0;
       base.volume = volume;
       this.activeSfxClip = base;
+      this.syncMusicBusGain();
       base.onended = () => {
         base.onended = null;
         done();
@@ -308,10 +650,11 @@ export class GameAudio {
   }
 
   // SFX cover both the synthesised Web Audio graph (engine, horns, impacts)
-  // routed through masterGain and the MP3 one-shots. Music is only the menu
-  // loop, so the two can be toggled independently.
+  // routed through masterGain and the MP3 one-shots. Music uses its own
+  // bus + menu element, so the two can be toggled independently.
   public setSfxMuted(mute: boolean): void {
     this.sfxMuted = mute;
+    saveMutePref(SFX_MUTE_STORAGE_KEY, mute);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.42, this.ctx.currentTime, 0.04);
     }
@@ -325,6 +668,7 @@ export class GameAudio {
 
   public setMusicMuted(mute: boolean): void {
     this.musicMuted = mute;
+    saveMutePref(MUSIC_MUTE_STORAGE_KEY, mute);
     this.syncMusicPlayback();
   }
 
@@ -615,6 +959,11 @@ export class GameAudio {
 
   public dispose(): void {
     this.setMusicMode('none');
+    this.stopGrooveScheduler();
+    if (this.menuFadeTimer) {
+      clearInterval(this.menuFadeTimer);
+      this.menuFadeTimer = null;
+    }
     this.sfxQueue = [];
     this.activeSfxClip?.pause();
     this.activeSfxClip = null;

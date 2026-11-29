@@ -1516,6 +1516,7 @@ export class HeroRastarEngine {
     // Drop every held key/touch so resuming never inherits a stuck throttle.
     this.handleWindowBlur();
     this.audio.updateEngine(0, false, false);
+    this.audio.setMusicPaused(true);
     this.emitHud();
   }
 
@@ -1523,6 +1524,7 @@ export class HeroRastarEngine {
     if (this.gameState !== GameState.PAUSE) return;
     this.motion.recalibrate();
     this.gameState = GameState.PLAYING;
+    this.audio.setMusicPaused(false);
     this.audio.updateEngine(Math.abs(this.forwardSpeed) * GAME_CONFIG.SPEED_KMH_FACTOR, this.wasBoosting, true, this.getActiveBikeSpec().tier);
     this.emitHud();
   }
@@ -2649,6 +2651,13 @@ export class HeroRastarEngine {
     }
 
     this.audio.updateEngine(speedKmh, isBoosting, true, bikeSpec.tier);
+    this.audio.updateMusicState({
+      speedNorm,
+      isBoosting,
+      feverActive: this.combo >= 5,
+      isRefueling,
+      paused: false,
+    });
 
     if (Math.floor(this.score) > this.bestScore) {
       this.bestScore = Math.floor(this.score);

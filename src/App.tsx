@@ -92,6 +92,9 @@ export default function App() {
 
     const engine = new HeroRastarEngine(container, (snapshot) => {
       setHud(snapshot);
+      setSfxMuted(snapshot.sfxMuted);
+      setMusicMuted(snapshot.musicMuted);
+      setMuted(snapshot.sfxMuted || snapshot.musicMuted);
     });
     engineRef.current = engine;
 

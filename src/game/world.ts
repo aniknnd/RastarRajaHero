@@ -350,11 +350,11 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     {
       id: 'arterial_pump',
       label: 'আর্টারিয়াল তেল পাম্প',
-      padMinX: -12.6,
-      padMaxX: -6.0,
+      padMinX: -15.6,
+      padMaxX: -9.8,
       padMinZ: -360 - GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
       padMaxZ: -360 + GAME_CONFIG.FUEL_PAD_HALF_LENGTH,
-      nozzleX: -13.2,
+      nozzleX: -16.8,
       nozzleY: 1.25,
       nozzleZ: -360,
     },
@@ -700,7 +700,7 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
         const localZ = fs.nozzleZ - baseZ;
         const isEast = fs.id === 'downtown_east_pump';
         const station = buildFuelStation(textures, !isEast);
-        const stX = fs.id === 'arterial_pump' ? -10.2 : isEast ? 44.2 : -44.2;
+        const stX = fs.id === 'arterial_pump' ? -13.8 : isEast ? 44.2 : -44.2;
         station.position.set(stX, 0, localZ);
         g.add(station);
       }
