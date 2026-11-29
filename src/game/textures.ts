@@ -15,6 +15,8 @@ export interface ProceduralTextureSet {
   sidewalk: THREE.CanvasTexture;
   fuelPad: THREE.CanvasTexture;
   fuelCanopySign: THREE.CanvasTexture;
+  fuelCanopySideSign: THREE.CanvasTexture;
+  fuelPylonSign: THREE.CanvasTexture;
   showroomPad: THREE.CanvasTexture;
   showroomFacadeSign: THREE.CanvasTexture;
   showroomBanner: THREE.CanvasTexture;
@@ -313,21 +315,260 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 5. Fuel Canopy Sign
+  // Helper: draw crisp geometric fuel droplet + nozzle crest badge
+  const drawFuelDropBadge = (
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    radius: number,
+    ringColor: string,
+    fillTop: string,
+    fillBottom: string
+  ) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#090d16';
+    ctx.fill();
+    ctx.lineWidth = Math.max(3, radius * 0.1);
+    ctx.strokeStyle = ringColor;
+    ctx.stroke();
+
+    const r = radius * 0.52;
+    const dropGrad = ctx.createLinearGradient(cx, cy - r, cx, cy + r);
+    dropGrad.addColorStop(0, fillTop);
+    dropGrad.addColorStop(1, fillBottom);
+    ctx.fillStyle = dropGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.quadraticCurveTo(cx + r * 0.95, cy + r * 0.12, cx, cy + r);
+    ctx.quadraticCurveTo(cx - r * 0.95, cy + r * 0.12, cx, cy - r);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner specular gleam on droplet
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.18, cy + r * 0.18, r * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // 5. Fuel Canopy End Banner (1024x256 -> exact 4:1 match for 7.0x1.75 front/rear canopy banners)
   const fuelCanopySign = (() => {
-    const [c, ctx] = makeCanvas(512, 128);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(0, 0, 512, 128);
+    const [c, ctx] = makeCanvas(1024, 256);
+    const bgGrad = ctx.createLinearGradient(0, 0, 1024, 256);
+    bgGrad.addColorStop(0, '#7f1d1d');
+    bgGrad.addColorStop(0.5, '#dc2626');
+    bgGrad.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 1024, 256);
+
+    // Subtle speed-chevron accents on left & right wings
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.14)';
+    for (let i = 0; i < 3; i++) {
+      const lx = 155 + i * 26;
+      ctx.beginPath();
+      ctx.moveTo(lx, 18);
+      ctx.lineTo(lx + 16, 18);
+      ctx.lineTo(lx - 14, 184);
+      ctx.lineTo(lx - 30, 184);
+      ctx.closePath();
+      ctx.fill();
+
+      const rx = 869 - i * 26;
+      ctx.beginPath();
+      ctx.moveTo(rx, 18);
+      ctx.lineTo(rx - 16, 18);
+      ctx.lineTo(rx + 14, 184);
+      ctx.lineTo(rx + 30, 184);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Outer gold & inner obsidian trim border
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 1008, 240);
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(18, 18, 988, 220);
+
+    // Lower dark-gold info ribbon
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(20, 182, 984, 54);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 96, 512, 32);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(20, 178, 984, 6);
+
+    // Left & right medallions
+    drawFuelDropBadge(ctx, 88, 98, 52, '#fde047', '#fef08a', '#f97316');
+
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(868, 42, 118, 112);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(868, 42, 118, 112);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 40px "Chakra Petch", sans-serif';
+    ctx.fillText('24H', 927, 84);
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 20px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('খোলা', 927, 126);
+
+    // Center headline
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 58px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('হিরো তেল স্টেশন', 512, 74);
+    ctx.restore();
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 34px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('পেট্রোল  •  অকটেন  •  সিএনজি পাম্প', 512, 138);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 24px "Chakra Petch", sans-serif';
+    ctx.fillText('NITOL-NILOY FUEL STOP   •   OCTANE 95   •   PETROL 92   •   FREE AIR', 512, 210);
+    return track(finalizeColorTexture(c, aniso));
+  })();
+
+  // 5a-2. Fuel Canopy Long Roadside Fascia Banner (1536x192 -> exact 8:1 match for 14.4x1.8 side banner)
+  const fuelCanopySideSign = (() => {
+    const [c, ctx] = makeCanvas(1536, 192);
+    const bgGrad = ctx.createLinearGradient(0, 0, 1536, 0);
+    bgGrad.addColorStop(0, '#7f1d1d');
+    bgGrad.addColorStop(0.22, '#dc2626');
+    bgGrad.addColorStop(0.5, '#ef4444');
+    bgGrad.addColorStop(0.78, '#dc2626');
+    bgGrad.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, 1536, 192);
+
+    // Diagonal racing stripes at wings
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.22)';
+    for (let i = 0; i < 4; i++) {
+      const lx = 175 + i * 28;
+      ctx.beginPath();
+      ctx.moveTo(lx, 12);
+      ctx.lineTo(lx + 16, 12);
+      ctx.lineTo(lx - 18, 132);
+      ctx.lineTo(lx - 34, 132);
+      ctx.closePath();
+      ctx.fill();
+
+      const rx = 1361 - i * 28;
+      ctx.beginPath();
+      ctx.moveTo(rx, 12);
+      ctx.lineTo(rx - 16, 12);
+      ctx.lineTo(rx + 18, 132);
+      ctx.lineTo(rx + 34, 132);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 1524, 180);
+
+    // Lower ticker band
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(10, 136, 1516, 46);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(10, 132, 1516, 5);
+
+    drawFuelDropBadge(ctx, 86, 70, 46, '#fde047', '#fef08a', '#f97316');
+    drawFuelDropBadge(ctx, 1450, 70, 46, '#fde047', '#fef08a', '#f97316');
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 58px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('হিরো তেল স্টেশন  •  পেট্রোল ও অকটেন পাম্প', 768, 52);
+    ctx.restore();
+
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 26px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('ধীরে থামুন ও দ্রুত রিফুয়েল করুন  •  ২৪ ঘণ্টা সার্ভিস', 768, 108);
+
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 24px "Chakra Petch", sans-serif';
+    ctx.fillText('NITOL-NILOY FUEL STOP   •   OCTANE 95   •   PETROL 92   •   24 HRS OPEN', 768, 160);
+    return track(finalizeColorTexture(c, aniso));
+  })();
+
+  // 5a-3. Roadside Fuel Station Totem / Pylon Banner (384x768 -> 1:2 portrait ratio)
+  const fuelPylonSign = (() => {
+    const [c, ctx] = makeCanvas(384, 768);
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, 384, 768);
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(10, 10, 364, 748);
+
+    // Top crimson crest header
+    const hdrGrad = ctx.createLinearGradient(24, 24, 360, 210);
+    hdrGrad.addColorStop(0, '#991b1b');
+    hdrGrad.addColorStop(1, '#dc2626');
+    ctx.fillStyle = hdrGrad;
+    ctx.fillRect(24, 24, 336, 186);
+
+    drawFuelDropBadge(ctx, 192, 84, 42, '#fde047', '#fef08a', '#f97316');
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 42px "Noto Sans Bengali", sans-serif';
-    ctx.fillText('হিরো তেল স্টেশন • পেট্রোল পাম্প', 256, 48);
-    ctx.fillStyle = '#111827';
+    ctx.fillText('হিরো তেল পাম্প', 192, 156);
+    ctx.fillStyle = '#fde047';
     ctx.font = 'bold 20px "Chakra Petch", sans-serif';
-    ctx.fillText('NITOL-NILOY FUEL STOP  •  24H PETROL & OCTANE', 256, 112);
+    ctx.fillText('24H FUEL STATION', 192, 192);
+
+    // Digital LED Price & Grade Rows
+    const grades = [
+      { label: 'অকটেন ৯৫ • OCTANE', price: '125৳', color: '#4ade80' },
+      { label: 'পেট্রোল ৯২ • PETROL', price: '120৳', color: '#facc15' },
+      { label: 'সিএনজি • CNG / AIR', price: '43৳', color: '#38bdf8' },
+    ];
+    grades.forEach((g, idx) => {
+      const y = 242 + idx * 124;
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(32, y, 320, 104);
+      ctx.strokeStyle = g.color;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(32, y, 320, 104);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 22px "Noto Sans Bengali", "Chakra Petch", sans-serif';
+      ctx.fillText(g.label, 192, y + 30);
+
+      ctx.fillStyle = g.color;
+      ctx.font = 'bold 44px "Chakra Petch", sans-serif';
+      ctx.fillText(g.price, 192, y + 74);
+    });
+
+    // Bottom bright green STOP TO REFUEL beacon panel
+    ctx.fillStyle = '#14532d';
+    ctx.fillRect(32, 624, 320, 114);
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(32, 624, 320, 114);
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 34px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('▼ থামুন ও তেল নিন', 192, 666);
+    ctx.fillStyle = '#86efac';
+    ctx.font = 'bold 22px "Chakra Petch", sans-serif';
+    ctx.fillText('STOP TO REFUEL', 192, 710);
     return track(finalizeColorTexture(c, aniso));
   })();
 
@@ -1836,6 +2077,8 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     sidewalk: sidewalkTex,
     fuelPad: fuelPadTex,
     fuelCanopySign,
+    fuelCanopySideSign,
+    fuelPylonSign,
     showroomPad,
     showroomFacadeSign,
     showroomBanner,

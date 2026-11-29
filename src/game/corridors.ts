@@ -15,6 +15,7 @@ import {
   buildNeelaMarketStalls,
   buildNiloyHeroShowroom,
   buildRoadsideDirectionSign,
+  buildRoadsideLampPost,
   buildRoadsideLandmarkScene,
   buildTejgaonFlagshipShowroom,
   buildTejgaonTurnBillboard,
@@ -910,16 +911,12 @@ function buildBashundharaTownship(textures: ProceduralTextureSet): {
   };
 
   const addLamp = (x: number, z: number, dir: -1 | 1) => {
-    const l = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 5.4, 7), poleMat);
-    pole.position.y = 2.7;
-    l.add(pole);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.1), poleMat);
-    arm.position.set(dir * 0.7, 5.35, 0);
-    l.add(arm);
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.45), glowMat);
-    bulb.position.set(dir * 1.42, 5.2, 0);
-    l.add(bulb);
+    const l = buildRoadsideLampPost({
+      side: (-dir) as 1 | -1,
+      height: 5.6,
+      armReach: 1.65,
+      accentHex: 0x38bdf8,
+    });
     l.position.set(x, 0, z);
     group.add(l);
   };
@@ -1196,8 +1193,6 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     metalness: 0.45,
   });
   const medianMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
-  const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.35 });
-  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
   const buildingMats: CorridorBuildingMats = {
     facadeMats: textures.buildingFacades.map(
       (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.05 })
@@ -1488,12 +1483,16 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       g.add(dash);
     }
     for (let lx = -45; lx <= 45; lx += 30) {
-      for (const side of [-1, 1]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 6), lampPoleMat);
-        pole.position.set(lx, 2.9, side * 11.4);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.5), bulbMat);
-        bulb.position.set(lx, 5.7, side * 10.2);
-        g.add(pole, bulb);
+      for (const side of [-1, 1] as const) {
+        const lamp = buildRoadsideLampPost({
+          side,
+          height: 5.9,
+          armReach: 1.75,
+          accentHex: 0xf59e0b,
+        });
+        lamp.position.set(lx, 0, side * 11.4);
+        lamp.rotation.y = -Math.PI / 2;
+        g.add(lamp);
       }
     }
     for (const [slotIdx, lx] of [-48, -32, -16, 0, 16, 32, 48].entries()) {
@@ -1754,13 +1753,16 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     for (const lz of [-20, 20]) {
       const worldLz = baseZ + lz;
       if (Math.abs(worldLz - -5660) < 12) continue;
-      for (const side of [-1, 1]) {
+      for (const side of [-1, 1] as const) {
         if (worldLz <= -2670 && worldLz >= -2980) continue;
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 6), lampPoleMat);
-        pole.position.set(side * 11.4, 2.9, lz);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.24), bulbMat);
-        bulb.position.set(side * 10.2, 5.7, lz);
-        g.add(pole, bulb);
+        const lamp = buildRoadsideLampPost({
+          side,
+          height: 6.0,
+          armReach: 1.85,
+          accentHex: 0xf59e0b,
+        });
+        lamp.position.set(side * 11.4, 0, lz);
+        g.add(lamp);
       }
     }
 
@@ -2149,11 +2151,15 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         }
         for (let lx = -38; lx <= 38; lx += 38) {
           for (const side of [-1, 1] as const) {
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 6), lampPoleMat);
-            pole.position.set(cx + lx, 2.9, crossZ + side * 9.8);
-            const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.5), bulbMat);
-            bulb.position.set(cx + lx, 5.7, crossZ + side * 8.7);
-            g.add(pole, bulb);
+            const lamp = buildRoadsideLampPost({
+              side,
+              height: 5.9,
+              armReach: 1.65,
+              accentHex: 0x38bdf8,
+            });
+            lamp.position.set(cx + lx, 0, crossZ + side * 9.8);
+            lamp.rotation.y = -Math.PI / 2;
+            g.add(lamp);
           }
         }
         for (const [slotIdx, lx] of [-40, -20, 0, 20, 40].entries()) {
@@ -2267,17 +2273,15 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         [123.8, -2805, 1],
         [156.2, -2760, -1],
         [156.2, -2835, -1],
-      ] as [number, number, number][]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 6.4, 7), lampPoleMat);
-        pole.position.set(lx, 3.2, lz);
-        pole.castShadow = true;
-        g.add(pole);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.16, 0.16), lampPoleMat);
-        arm.position.set(lx + armSign * 1.4, 6.3, lz);
-        g.add(arm);
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.34), bulbMat);
-        bulb.position.set(lx + armSign * 2.8, 6.2, lz);
-        g.add(bulb);
+      ] as [number, number, 1 | -1][]) {
+        const lamp = buildRoadsideLampPost({
+          side: (-armSign) as 1 | -1,
+          height: 6.4,
+          armReach: 2.35,
+          accentHex: 0xf59e0b,
+        });
+        lamp.position.set(lx, 0, lz);
+        g.add(lamp);
       }
 
       // High-resolution Upper Eastbound Skyway (10.6m peak):
@@ -2415,15 +2419,15 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
 
       for (let wx = sa + 18; wx <= sb - 12; wx += 32) {
         const lx = wx - cx;
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.2, 7), lampPoleMat);
-        pole.position.set(lx, 3.6, 3.4);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 5.2), lampPoleMat);
-        arm.position.set(lx, 7.1, 3.4);
-        const bulbA = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.7), bulbMat);
-        bulbA.position.set(lx, 7.0, 5.8);
-        const bulbB = bulbA.clone();
-        bulbB.position.z = 1.0;
-        g.add(pole, arm, bulbA, bulbB);
+        const lamp = buildRoadsideLampPost({
+          dualArm: true,
+          height: 7.2,
+          armReach: 2.35,
+          accentHex: 0x38bdf8,
+        });
+        lamp.position.set(lx, 0, 3.4);
+        lamp.rotation.y = Math.PI / 2;
+        g.add(lamp);
 
         const palm = makePalm(1.05);
         palm.position.set(lx + 10, 0.25, -3.4);

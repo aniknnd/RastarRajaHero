@@ -1677,50 +1677,172 @@ export function buildFuelStation(textures: ProceduralTextureSet, faceRight = tru
 
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.4 });
   const redTrimMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.3 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.34, metalness: 0.72 });
+  const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.28, metalness: 0.65 });
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+  const hazardDarkMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.55, metalness: 0.25 });
+  const ledStripMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfacc15,
+    emissiveIntensity: 1.25,
+    roughness: 0.2,
+  });
+  const soffitLightMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfef3c7,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
 
+  // Canopy pillars with stepped concrete plinths, hazard bumper guards & upper capitals
   for (const pz of [-5.5, 5.5]) {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.2, 0.55), pillarMat);
-    pillar.position.set(-dir * 3.0, 2.6, pz);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.95), hazardDarkMat);
+    plinth.position.set(-dir * 3.0, 0.29, pz);
+    const guardRing = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.22, 0.84), pillarMat);
+    guardRing.position.set(-dir * 3.0, 0.56, pz);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 4.9, 0.56), pillarMat);
+    pillar.position.set(-dir * 3.0, 2.75, pz);
     pillar.castShadow = true;
-    station.add(pillar);
+    const capital = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.82), darkSteelMat);
+    capital.position.set(-dir * 3.0, 4.82, pz);
+    station.add(plinth, guardRing, pillar, capital);
   }
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.65, 15.5), redTrimMat);
-  roof.position.set(-dir * 1.6, 5.3, 0);
-  roof.castShadow = true;
-  station.add(roof);
+  // Stepped canopy roof deck, crimson fascia, brushed-gold lip & warm LED edge trim
+  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(7.35, 0.38, 15.5), darkSteelMat);
+  roofDeck.position.set(-dir * 1.6, 5.42, 0);
+  roofDeck.castShadow = true;
+  station.add(roofDeck);
 
-  const fascia = new THREE.Mesh(new THREE.BoxGeometry(7.3, 0.32, 15.6), pillarMat);
-  fascia.position.set(-dir * 1.6, 4.92, 0);
-  station.add(fascia);
+  const roofFascia = new THREE.Mesh(new THREE.BoxGeometry(7.52, 0.32, 15.68), redTrimMat);
+  roofFascia.position.set(-dir * 1.6, 5.14, 0);
+  roofFascia.castShadow = true;
+  station.add(roofFascia);
 
-  const signMat = new THREE.MeshBasicMaterial({ map: textures.fuelCanopySign });
-  const signFront = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 1.5), signMat);
-  signFront.position.set(-dir * 1.6, 5.75, 7.78);
-  station.add(signFront);
+  const goldLip = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.12, 15.76), goldTrimMat);
+  goldLip.position.set(-dir * 1.6, 4.94, 0);
+  station.add(goldLip);
 
-  const signSide = new THREE.Mesh(new THREE.PlaneGeometry(13.0, 1.4), signMat);
-  signSide.position.set(dir * 2.02, 5.5, 0);
+  const underLed = new THREE.Mesh(new THREE.BoxGeometry(7.54, 0.05, 15.7), ledStripMat);
+  underLed.position.set(-dir * 1.6, 4.86, 0);
+  station.add(underLed);
+
+  // Under-canopy recessed soffit light panels over the fueling bay
+  for (const lx of [-dir * 0.6, -dir * 2.1]) {
+    for (const lz of [-3.6, 3.6]) {
+      const panelFrame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 2.2), darkSteelMat);
+      panelFrame.position.set(lx, 4.91, lz);
+      const panelGlow = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.04, 1.98), soffitLightMat);
+      panelGlow.position.set(lx, 4.89, lz);
+      station.add(panelFrame, panelGlow);
+    }
+  }
+
+  // Front & Rear illuminated canopy end banners (+Z and -Z approach directions)
+  const endSignMat = new THREE.MeshBasicMaterial({ map: textures.fuelCanopySign });
+  for (const endDir of [-1, 1] as const) {
+    const endBox = new THREE.Mesh(new THREE.BoxGeometry(7.24, 1.88, 0.24), darkSteelMat);
+    endBox.position.set(-dir * 1.6, 6.26, endDir * 7.86);
+    endBox.castShadow = true;
+
+    const endTopRail = new THREE.Mesh(new THREE.BoxGeometry(7.34, 0.1, 0.3), goldTrimMat);
+    endTopRail.position.set(-dir * 1.6, 7.22, endDir * 7.86);
+    const endBotRail = new THREE.Mesh(new THREE.BoxGeometry(7.34, 0.1, 0.3), goldTrimMat);
+    endBotRail.position.set(-dir * 1.6, 5.3, endDir * 7.86);
+
+    for (const sx of [-dir * 4.4, -dir * 1.6, dir * 1.2]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.42, 0.22), darkSteelMat);
+      strut.position.set(sx, 5.56, endDir * 7.72);
+      station.add(strut);
+    }
+
+    const endSign = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 1.75), endSignMat);
+    endSign.position.set(-dir * 1.6, 6.26, endDir * 7.99);
+    if (endDir < 0) endSign.rotation.y = Math.PI;
+
+    station.add(endBox, endTopRail, endBotRail, endSign);
+  }
+
+  // Long roadside framed canopy fascia banner (exact 8:1 aspect ratio, zero distortion)
+  const sideSignMat = new THREE.MeshBasicMaterial({ map: textures.fuelCanopySideSign });
+  const sideBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.92, 14.66), darkSteelMat);
+  sideBox.position.set(dir * 2.18, 6.26, 0);
+  sideBox.castShadow = true;
+
+  const sideTopRail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 14.76), goldTrimMat);
+  sideTopRail.position.set(dir * 2.18, 7.24, 0);
+  const sideBotRail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 14.76), goldTrimMat);
+  sideBotRail.position.set(dir * 2.18, 5.28, 0);
+
+  const signSide = new THREE.Mesh(new THREE.PlaneGeometry(14.4, 1.8), sideSignMat);
+  signSide.position.set(dir * 2.31, 6.26, 0);
   signSide.rotation.y = (dir * Math.PI) / 2;
-  station.add(signSide);
 
-  const island = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.24, 12.5), whiteMat);
+  // Backlit inner crown badge on rear fascia edge
+  const rearSideSign = new THREE.Mesh(new THREE.PlaneGeometry(14.4, 1.8), sideSignMat);
+  rearSideSign.position.set(-dir * 5.38, 6.26, 0);
+  rearSideSign.rotation.y = (-dir * Math.PI) / 2;
+  const rearBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.92, 14.66), darkSteelMat);
+  rearBox.position.set(-dir * 5.26, 6.26, 0);
+  station.add(sideBox, sideTopRail, sideBotRail, signSide, rearBox, rearSideSign);
+
+  // Curbed pump island with hazard edge strip
+  const island = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.24, 12.6), whiteMat);
   island.position.set(-dir * 3.0, 0.12, 0);
-  station.add(island);
+  const islandCurb = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.08, 12.68), pillarMat);
+  islandCurb.position.set(-dir * 3.0, 0.22, 0);
+  station.add(island, islandCurb);
 
-  const pumpMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.25 });
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.9 });
+  // Detailed twin fuel dispensers with stainless crown, hose loop & glowing meter display
+  const pumpMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.34, metalness: 0.28 });
+  const pumpCapMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.8 });
+  const hoseMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.78 });
+  const screenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.0 });
   for (const pz of [-2.8, 2.8]) {
-    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 0.72), pumpMat);
-    pump.position.set(-dir * 3.0, 1.04, pz);
+    const pump = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.88, 0.74), pumpMat);
+    pump.position.set(-dir * 3.0, 1.12, pz);
     pump.castShadow = true;
-    station.add(pump);
-
-    const display = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.38, 0.76), screenMat);
-    display.position.set(-dir * 3.0, 1.45, pz);
-    station.add(display);
+    const pumpCrown = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.16, 0.82), pumpCapMat);
+    pumpCrown.position.set(-dir * 3.0, 2.12, pz);
+    const display = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.78), screenMat);
+    display.position.set(-dir * 3.0, 1.54, pz);
+    const holster = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.24), hoseMat);
+    holster.position.set(-dir * 2.46, 1.24, pz);
+    const hoseLoop = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.04, 6, 14, Math.PI * 1.15), hoseMat);
+    hoseLoop.position.set(-dir * 2.44, 0.96, pz);
+    hoseLoop.rotation.y = Math.PI / 2;
+    hoseLoop.rotation.z = Math.PI * 0.9;
+    station.add(pump, pumpCrown, display, holster, hoseLoop);
   }
+
+  // Roadside Illuminated Fuel Station Totem / Pylon Banner (clear of refuel pad)
+  const pylonX = -dir * 3.55;
+  const pylonZ = 8.95;
+  const pylonPedestal = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.75, 0.56), redTrimMat);
+  pylonPedestal.position.set(pylonX, 0.375, pylonZ);
+  pylonPedestal.castShadow = true;
+
+  const pylonPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.2, 0.68), darkSteelMat);
+  pylonPlinth.position.set(pylonX, 0.1, pylonZ);
+
+  const pylonBody = new THREE.Mesh(new THREE.BoxGeometry(1.52, 3.16, 0.4), darkSteelMat);
+  pylonBody.position.set(pylonX, 2.33, pylonZ);
+  pylonBody.castShadow = true;
+
+  const pylonTopCap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.14, 0.48), goldTrimMat);
+  pylonTopCap.position.set(pylonX, 3.96, pylonZ);
+
+  const pylonFin = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.34, 0.18), ledStripMat);
+  pylonFin.position.set(pylonX, 4.18, pylonZ);
+
+  const pylonMat = new THREE.MeshBasicMaterial({ map: textures.fuelPylonSign });
+  const pylonFront = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 2.84), pylonMat);
+  pylonFront.position.set(pylonX, 2.33, pylonZ + 0.21);
+  const pylonBack = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 2.84), pylonMat);
+  pylonBack.position.set(pylonX, 2.33, pylonZ - 0.21);
+  pylonBack.rotation.y = Math.PI;
+
+  station.add(pylonPlinth, pylonPedestal, pylonBody, pylonTopCap, pylonFin, pylonFront, pylonBack);
 
   return station;
 }
@@ -2929,6 +3051,177 @@ export function buildFlyoverLampPost(side: -1 | 1, accentTheme: 'sky' | 'gold' =
   const ledLens = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 0.32), ledMat);
   ledLens.position.set(inward * 2.15, 6.04, 0);
   lamp.add(ledLens);
+
+  return lamp;
+}
+
+export interface RoadsideLampOptions {
+  side?: 1 | -1;
+  bannerTex?: THREE.Texture;
+  dualArm?: boolean;
+  height?: number;
+  armReach?: number;
+  accentHex?: number;
+  poleHex?: number;
+}
+
+export function buildRoadsideLampPost(options: RoadsideLampOptions = {}): THREE.Group {
+  const {
+    side = 1,
+    bannerTex,
+    dualArm = false,
+    height = 6.0,
+    armReach = 1.85,
+    accentHex = 0xf59e0b,
+    poleHex = 0x334155,
+  } = options;
+
+  const lamp = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: poleHex, metalness: 0.76, roughness: 0.3 });
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.68, roughness: 0.46 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.32 });
+  const accentRingMat = new THREE.MeshStandardMaterial({
+    color: accentHex,
+    emissive: accentHex,
+    emissiveIntensity: 1.25,
+    roughness: 0.25,
+  });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.28 });
+  const ledMat = new THREE.MeshStandardMaterial({
+    color: 0xfef9c3,
+    emissive: 0xfde047,
+    emissiveIntensity: 1.9,
+    roughness: 0.18,
+  });
+
+  // 1. Cast-iron stepped octagonal pedestal & bolted anchor flange (grounded at y = 0)
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.42, 8), baseMat);
+  plinth.position.y = 0.21;
+  plinth.castShadow = true;
+  lamp.add(plinth);
+
+  const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.16, 8), collarMat);
+  flange.position.y = 0.49;
+  lamp.add(flange);
+
+  // 2. Two-stage tapered steel mast + machined decorative collars & illuminated safety ring
+  const lowerH = Math.max(2.4, height * 0.48);
+  const lowerShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.145, lowerH, 8), poleMat);
+  lowerShaft.position.y = 0.56 + lowerH * 0.5;
+  lowerShaft.castShadow = true;
+  lamp.add(lowerShaft);
+
+  const midCollarY = 0.56 + lowerH;
+  const midCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.18, 10), collarMat);
+  midCollar.position.y = midCollarY;
+  lamp.add(midCollar);
+
+  const glowBand = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 10), accentRingMat);
+  glowBand.position.y = midCollarY + 0.14;
+  lamp.add(glowBand);
+
+  const upperStart = midCollarY + 0.18;
+  const upperH = Math.max(1.8, height - upperStart);
+  const upperShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.105, upperH, 8), poleMat);
+  upperShaft.position.y = upperStart + upperH * 0.5;
+  upperShaft.castShadow = true;
+  lamp.add(upperShaft);
+
+  const crownCap = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.14, 8), collarMat);
+  crownCap.position.y = height;
+  lamp.add(crownCap);
+
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), collarMat);
+  finial.position.y = height + 0.11;
+  lamp.add(finial);
+
+  // 3. Swept cantilever luminaire arm(s) + structural gusset brace + cobra-head LED housing
+  const dirs: (1 | -1)[] = dualArm ? [-1, 1] : [-side as 1 | -1];
+  for (const armDir of dirs) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, height - 0.35, 0),
+      new THREE.Vector3(armDir * armReach * 0.38, height + 0.24, 0),
+      new THREE.Vector3(armDir * armReach * 0.88, height + 0.42, 0),
+    ]);
+    const armMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.052, 7, false), poleMat);
+    armMesh.castShadow = true;
+    lamp.add(armMesh);
+
+    const gusset = new THREE.Mesh(new THREE.BoxGeometry(armReach * 0.52, 0.045, 0.045), collarMat);
+    gusset.position.set(armDir * armReach * 0.24, height - 0.42, 0);
+    gusset.rotation.z = armDir * 0.65;
+    lamp.add(gusset);
+
+    const headX = armDir * armReach;
+    const headY = height + 0.42;
+
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.15, 0.4), headMat);
+    hood.position.set(headX, headY + 0.04, 0);
+    hood.rotation.z = -armDir * 0.08;
+    lamp.add(hood);
+
+    const finRib = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.22), collarMat);
+    finRib.position.set(headX - armDir * 0.04, headY + 0.13, 0);
+    finRib.rotation.z = -armDir * 0.08;
+    lamp.add(finRib);
+
+    const lens = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.07, 0.3), ledMat);
+    lens.position.set(headX + armDir * 0.02, headY - 0.05, 0);
+    lens.rotation.z = -armDir * 0.08;
+    lamp.add(lens);
+  }
+
+  // 4. Optional Framed Double-Sided Lamp-Post Banner with mast clamps & top LED hood
+  if (bannerTex) {
+    const roadDir = -side;
+    const bannerX = roadDir * 0.48;
+    const bannerY = Math.min(height - 1.45, 4.45);
+    const frameW = 3.12;
+    const frameH = 1.3;
+
+    // Two heavy mast clamp collars + horizontal steel bracket arms
+    for (const dy of [-0.54, 0.54]) {
+      const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.12, 8), collarMat);
+      clamp.position.set(0, bannerY + dy, 0);
+      lamp.add(clamp);
+
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bannerX) + 0.35, 0.07, 0.09), collarMat);
+      bracket.position.set(bannerX * 0.5, bannerY + dy, 0);
+      lamp.add(bracket);
+    }
+
+    // Outer dark-steel lightbox bezel + brushed-gold top & bottom rails
+    const frameBox = new THREE.Mesh(new THREE.BoxGeometry(frameW, frameH, 0.14), baseMat);
+    frameBox.position.set(bannerX, bannerY, 0);
+    frameBox.castShadow = true;
+    lamp.add(frameBox);
+
+    for (const dy of [-frameH * 0.5 - 0.035, frameH * 0.5 + 0.035]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.08, 0.07, 0.18), goldMat);
+      rail.position.set(bannerX, bannerY + dy, 0);
+      lamp.add(rail);
+    }
+
+    // Sleek overhead mini sign light bar
+    const signHood = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.06, 0.36), headMat);
+    signHood.position.set(bannerX, bannerY + frameH * 0.5 + 0.12, 0);
+    const signLed = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 0.28), ledMat);
+    signLed.position.set(bannerX, bannerY + frameH * 0.5 + 0.09, 0);
+    lamp.add(signHood, signLed);
+
+    const signGeometry = new THREE.PlaneGeometry(2.96, 1.18);
+    const signMaterial = new THREE.MeshBasicMaterial({ map: bannerTex });
+
+    const frontSign = new THREE.Mesh(signGeometry, signMaterial);
+    frontSign.position.set(bannerX, bannerY, 0.08);
+    lamp.add(frontSign);
+
+    const backSign = new THREE.Mesh(signGeometry, signMaterial);
+    backSign.position.set(bannerX, bannerY, -0.08);
+    backSign.rotation.y = Math.PI;
+    lamp.add(backSign);
+  }
 
   return lamp;
 }

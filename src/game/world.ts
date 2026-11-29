@@ -12,6 +12,7 @@ import {
   buildMetroStation,
   buildMetroTrain,
   buildNiloyHeroShowroom,
+  buildRoadsideLampPost,
   buildTongStall,
   buildTrafficLight,
   type ShowroomAttendantRig,
@@ -274,37 +275,13 @@ function createFunnyRoadSign(tex: THREE.CanvasTexture, yaw = 0.28): THREE.Group 
 }
 
 function createStreetLamp(tex: THREE.Texture, side: 1 | -1 = 1): THREE.Group {
-  const lamp = new THREE.Group();
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.65, roughness: 0.4 });
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: 0xfef3c7,
-    emissive: 0xfde68a,
-    emissiveIntensity: 0.9,
+  return buildRoadsideLampPost({
+    side,
+    bannerTex: tex,
+    height: 6.0,
+    armReach: 1.85,
+    accentHex: 0xf59e0b,
   });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.8, 6), poleMat);
-  pole.position.y = 2.9;
-  lamp.add(pole);
-
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.1), poleMat);
-  arm.position.set(-side * 0.85, 5.75, 0);
-  lamp.add(arm);
-
-  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), bulbMat);
-  bulb.position.set(-side * 1.55, 5.66, 0);
-  lamp.add(bulb);
-
-  const signGeometry = new THREE.PlaneGeometry(3.0, 1.2);
-  const signMaterial = new THREE.MeshBasicMaterial({ map: tex });
-  const frontSign = new THREE.Mesh(signGeometry, signMaterial);
-  frontSign.position.set(-0.2, 4.55, 0.07);
-  lamp.add(frontSign);
-
-  const backSign = new THREE.Mesh(signGeometry, signMaterial);
-  backSign.position.set(-0.2, 4.55, -0.07);
-  backSign.rotation.y = Math.PI;
-  lamp.add(backSign);
-
-  return lamp;
 }
 
 function createAccidentSloganHoarding(tex: THREE.CanvasTexture, yaw = 0.25): THREE.Group {
