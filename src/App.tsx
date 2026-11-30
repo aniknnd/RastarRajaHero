@@ -75,6 +75,7 @@ const INITIAL_HUD: HudSnapshot = {
 };
 
 export default function App() {
+  const shellRef = useRef<HTMLElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<HeroRastarEngine | null>(null);
 
@@ -85,6 +86,36 @@ export default function App() {
   const [showTouchControls, setShowTouchControls] = useState(true);
   const [motionActive, setMotionActive] = useState(false);
   const [motionSensitivity, setMotionSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const fullscreenSupported =
+    typeof document !== 'undefined' &&
+    Boolean(
+      document.documentElement.requestFullscreen ||
+        (document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+          .webkitRequestFullscreen
+    );
+
+  useEffect(() => {
+    const syncFs = () => {
+      const fsEl =
+        document.fullscreenElement ||
+        (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ||
+        null;
+      setIsFullscreen(Boolean(fsEl));
+      window.requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+
+    syncFs();
+    document.addEventListener('fullscreenchange', syncFs);
+    document.addEventListener('webkitfullscreenchange', syncFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFs);
+      document.removeEventListener('webkitfullscreenchange', syncFs);
+    };
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -224,10 +255,50 @@ export default function App() {
     return engineRef.current?.purchaseOrEquipBike(bikeId);
   }, []);
 
+  const handleToggleFullscreen = useCallback(async () => {
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    const fsEl = document.fullscreenElement || doc.webkitFullscreenElement || null;
+
+    if (fsEl) {
+      try {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (doc.webkitExitFullscreen) {
+          await doc.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore browser exit errors
+      }
+      return;
+    }
+
+    const target = (shellRef.current ?? document.documentElement) as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    try {
+      if (target.requestFullscreen) {
+        await target.requestFullscreen();
+      } else if (target.webkitRequestFullscreen) {
+        await target.webkitRequestFullscreen();
+      } else {
+        engineRef.current?.showNotice('ফুলস্ক্রিন পাওয়া যায়নি', 'এই ব্রাউজারে ফুলস্ক্রিন সাপোর্ট নেই', 'warning');
+      }
+    } catch {
+      engineRef.current?.showNotice(
+        'ফুলস্ক্রিন অনুমোদিত নয়',
+        'নতুন ব্রাউজার ট্যাবে খুললে ফুলস্ক্রিন ব্যবহার করা যাবে',
+        'warning'
+      );
+    }
+  }, []);
+
   const isMotionMode = motionActive || hud.motionStatus === 'active' || hud.motionStatus === 'waiting';
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-amber-950 select-none">
+    <main ref={shellRef} className="relative w-screen h-screen overflow-hidden bg-amber-950 select-none">
       {/* Isolated WebGL viewport container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 
@@ -240,6 +311,8 @@ export default function App() {
         showTouchControls={showTouchControls}
         motionActive={isMotionMode}
         motionStatus={hud.motionStatus}
+        isFullscreen={isFullscreen}
+        fullscreenSupported={fullscreenSupported}
         onStart={handleStart}
         onToggleMute={handleToggleMute}
         onToggleSfxMute={handleToggleSfxMute}
@@ -256,6 +329,7 @@ export default function App() {
         onSelectBike={handleSelectBike}
         onTogglePause={handlePause}
         onResumeGame={handleResume}
+        onToggleFullscreen={handleToggleFullscreen}
       />
 
       {/* Lower-center multi-touch driving cluster — switches to single BRAKE button in Motion mode */}

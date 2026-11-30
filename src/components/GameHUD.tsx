@@ -12,6 +12,8 @@ import {
   Gauge,
   Lock,
   MapPin,
+  Maximize2,
+  Minimize2,
   Moon,
   Music,
   Navigation,
@@ -53,6 +55,8 @@ interface GameHUDProps {
   showTouchControls: boolean;
   motionActive: boolean;
   motionStatus: MotionStatus;
+  isFullscreen: boolean;
+  fullscreenSupported: boolean;
   onStart: () => void;
   onToggleMute: () => void;
   onToggleSfxMute: () => void;
@@ -69,6 +73,7 @@ interface GameHUDProps {
   onSelectBike: (bikeId: BikeTierId) => { ok: boolean; message: string } | void;
   onTogglePause: () => void;
   onResumeGame: () => void;
+  onToggleFullscreen: () => void;
 }
 
 const EnvPresetIcon: React.FC<{ id: EnvironmentPresetId; className?: string }> = ({ id, className = 'w-3.5 h-3.5' }) => {
@@ -337,6 +342,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   showTouchControls,
   motionActive,
   motionStatus,
+  isFullscreen,
+  fullscreenSupported,
   onStart,
   onToggleMute,
   onToggleSfxMute,
@@ -353,6 +360,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSelectBike,
   onTogglePause,
   onResumeGame,
+  onToggleFullscreen,
 }) => {
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
   const lowFuel = hud.fuelPercent <= 25;
@@ -674,6 +682,32 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           </div>
 
+          {fullscreenSupported && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className={`w-full flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold cursor-pointer ${
+                isFullscreen
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-200 hover:bg-amber-500/30'
+                  : 'bg-slate-900 border-slate-600 text-slate-200 hover:border-amber-300'
+              }`}
+            >
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-4 h-4 text-amber-300" />
+                  <span className="font-bengali">ফুলস্ক্রিন বন্ধ করুন</span>
+                  <span className="text-[10px] text-slate-300">(Exit Fullscreen)</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-4 h-4 text-sky-300" />
+                  <span className="font-bengali">ফুলস্ক্রিন চালু করুন</span>
+                  <span className="text-[10px] text-slate-300">(Fullscreen)</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onResumeGame}
@@ -722,15 +756,43 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleMute}
-            className="flex items-center gap-1.5 bg-slate-950/88 border border-slate-600 hover:border-amber-400 px-3 py-2 rounded-xl text-xs font-semibold text-slate-100 shadow-lg cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
-            <span className="font-bengali">{muted ? 'শব্দ বন্ধ' : 'শব্দ চালু'}</span>
-            <span className="text-[10px] text-slate-400">({muted ? 'Muted' : 'Sound'})</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {fullscreenSupported && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                className={`flex items-center gap-1.5 border px-3 py-2 rounded-xl text-xs font-semibold shadow-lg cursor-pointer ${
+                  isFullscreen
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-200 hover:border-amber-200'
+                    : 'bg-slate-950/88 border-slate-600 hover:border-amber-400 text-slate-100'
+                }`}
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="w-4 h-4 text-amber-300" />
+                    <span className="font-bengali">বের হোন</span>
+                    <span className="text-[10px] text-amber-200/80">(Exit)</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-4 h-4 text-sky-300" />
+                    <span className="font-bengali">ফুলস্ক্রিন</span>
+                    <span className="text-[10px] text-slate-400">(Full)</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleMute}
+              className="flex items-center gap-1.5 bg-slate-950/88 border border-slate-600 hover:border-amber-400 px-3 py-2 rounded-xl text-xs font-semibold text-slate-100 shadow-lg cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+              <span className="font-bengali">{muted ? 'শব্দ বন্ধ' : 'শব্দ চালু'}</span>
+              <span className="text-[10px] text-slate-400">({muted ? 'Muted' : 'Sound'})</span>
+            </button>
+          </div>
         </div>
 
         {/* Bottom-center Title & Compact Play Card leaving upper 3D Metro + Dhaka street open */}
@@ -1286,6 +1348,31 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Music className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${musicMuted ? 'text-red-400' : 'text-sky-400'}`} />
               </span>
             </button>
+            {fullscreenSupported && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFullscreen();
+                }}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                className={`border p-1 sm:p-1.5 rounded-md cursor-pointer flex items-center gap-1 ${
+                  isFullscreen
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-200 hover:border-amber-200'
+                    : 'bg-slate-950/82 border-slate-600/80 hover:border-amber-400 text-slate-200'
+                }`}
+              >
+                {isFullscreen ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
+                    <span className="hidden sm:inline font-bengali text-[10px] font-bold text-amber-200">Exit</span>
+                  </>
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300" />
+                )}
+              </button>
+            )}
             {hud.gameState === GameState.PLAYING && (
               <button
                 type="button"
