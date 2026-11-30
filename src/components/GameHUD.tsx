@@ -6,12 +6,8 @@ import {
   Clock,
   Coffee,
   Compass,
-  Flame,
-  Fuel,
-  Gamepad2,
   Gauge,
   Lock,
-  MapPin,
   Maximize2,
   Minimize2,
   Moon,
@@ -52,7 +48,6 @@ interface GameHUDProps {
   muted: boolean;
   sfxMuted: boolean;
   musicMuted: boolean;
-  showTouchControls: boolean;
   motionActive: boolean;
   motionStatus: MotionStatus;
   isFullscreen: boolean;
@@ -61,7 +56,6 @@ interface GameHUDProps {
   onToggleMute: () => void;
   onToggleSfxMute: () => void;
   onToggleMusicMute: () => void;
-  onToggleTouchControls: () => void;
   onToggleMotion: () => void;
   onRecalibrateMotion: () => void;
   motionSensitivity: 'low' | 'medium' | 'high';
@@ -339,7 +333,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   muted,
   sfxMuted,
   musicMuted,
-  showTouchControls,
   motionActive,
   motionStatus,
   isFullscreen,
@@ -348,7 +341,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleMute,
   onToggleSfxMute,
   onToggleMusicMute,
-  onToggleTouchControls,
   onToggleMotion,
   onRecalibrateMotion,
   motionSensitivity,
@@ -363,7 +355,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onToggleFullscreen,
 }) => {
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
-  const lowFuel = hud.fuelPercent <= 25;
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
   const gameOverZoom = useCardZoom(hud.gameState === GameState.GAME_OVER);
 
@@ -451,8 +442,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               const isEquipped = hud.equippedBikeId === bikeId;
               const canAfford = hud.bankScore >= spec.cost;
               const remaining = Math.max(0, spec.cost - hud.bankScore);
-              const topSpeedKmh = Math.round(spec.maxBoostMps * 3.4);
-              const burnPct = Math.round((1 - spec.fuelBurnMult) * 100);
+              const topSpeedKmh = Math.round(spec.maxNormalMps * 3.4);
 
               return (
                 <div
@@ -508,18 +498,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     <div className="grid grid-cols-2 gap-1.5 mt-2.5 text-xs">
                       <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
                         <div className="text-[10px] text-slate-400 flex items-center gap-1">
-                          <Fuel className="w-3 h-3 text-emerald-400" /> ট্যাংক / খরচ
-                        </div>
-                        <div className="font-bold tabular-nums text-white mt-0.5">
-                          {spec.fuelCapacity}L{' '}
-                          <span className="text-emerald-300 text-[11px]">
-                            ({burnPct === 0 ? '1.0x' : `-${burnPct}% burn`})
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
-                        <div className="text-[10px] text-slate-400 flex items-center gap-1">
                           <Clock className="w-3 h-3 text-sky-400" /> কম্বো / নাইট্রো
                         </div>
                         <div className="font-bold tabular-nums text-white mt-0.5">
@@ -527,11 +505,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         </div>
                       </div>
 
-                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 col-span-2 flex items-center justify-between">
-                        <span className="text-[11px] text-slate-400 flex items-center gap-1">
-                          <Gauge className="w-3.5 h-3.5 text-amber-400" /> সর্বোচ্চ গতি (Top Boost)
-                        </span>
-                        <span className="font-bold tabular-nums text-amber-300">{topSpeedKmh} km/h</span>
+                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                        <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                          <Gauge className="w-3 h-3 text-amber-400" /> সর্বোচ্চ গতি
+                        </div>
+                        <div className="font-bold tabular-nums text-amber-300 mt-0.5">{topSpeedKmh} km/h</div>
                       </div>
                     </div>
                   </div>
@@ -673,8 +651,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="text-sm font-bold tabular-nums text-emerald-300">{hud.distanceMeters}m</span>
             </div>
             <div className="bg-slate-900 border border-slate-700 rounded-xl p-2 flex items-center justify-between">
-              <span className="text-xs text-slate-300 font-bengali">তেল</span>
-              <span className="text-sm font-bold tabular-nums text-amber-300">{hud.fuelPercent}%</span>
+              <span className="text-xs text-slate-300 font-bengali">গাড়ি চুরমার</span>
+              <span className="text-sm font-bold tabular-nums text-amber-300">{hud.wrecksCount}</span>
             </div>
             <div className="bg-slate-900 border border-slate-700 rounded-xl p-2 flex items-center justify-between">
               <span className="text-xs text-slate-300 font-bengali">ল্যাপ</span>
@@ -831,15 +809,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </ol>
               </div>
             )}
-            {/* Fueling & City Grid Guide */}
+            {/* City Grid & Pursuit Guide */}
             <div className="flex items-start gap-2.5 bg-emerald-950/85 border border-emerald-500/50 rounded-xl p-2.5">
-              <Fuel className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <Compass className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div className="text-sm leading-snug text-emerald-50">
                 <p className="font-bengali font-bold text-amber-300 text-[15px]">
-                  তেল (Fuel/Petrol) ফুরিয়ে গেলে বাম পাশের &ldquo;তেল পাম্প&rdquo;-এ বা ডাউনটাউন পাম্পে থামুন!
+                  ঢাকার রাস্তায় বাম লেন ধরে ছুটুন—১০+ গাড়ি চুরমারে পুলিশ ও ৩০+ গাড়িতে হেলিকপ্টার নামবে!
                 </p>
                 <p className="font-bengali text-emerald-100/95 mt-1 text-[13px] leading-snug">
-                  ঢাকার বাম লেনের নিয়ম: বাম লেন দিয়ে সামনে এগোন, ডান পাশে বিপরীত দিকের গাড়ি। সবুজ-হলুদ তেল প্যাডে গতি কমালেই পাইপ লেগে তেল ভরা শুরু হবে—পাশের রাস্তাগুলোও ঘুরে দেখুন!
+                  ঢাকার বাম লেনের নিয়ম: বাম লেন দিয়ে সামনে এগোন, ডান পাশে বিপরীত দিকের গাড়ি। রাস্তার মোড়, ফ্লাইওভার ও পাশের এলাকাগুলো ঘুরে দেখুন!
                 </p>
               </div>
             </div>
@@ -856,7 +834,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="flex items-center justify-between gap-2 bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2">
               <div className="min-w-0">
                 <div className="text-[11px] text-slate-400 font-bengali">
-                  বর্তমান বাইক (Tier {activeBike.tier}) · ট্যাংক {activeBike.fuelCapacity}L
+                  বর্তমান বাইক (Tier {activeBike.tier})
                 </div>
                 <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
               </div>
@@ -1045,6 +1023,37 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <span>{hud.angryMobCount}</span>
               </div>
             )}
+
+            {hud.gameState === GameState.PLAYING && hud.wantedLevel > 0 && (
+              <div className="bg-slate-950/90 border border-blue-400/75 text-white rounded px-1.5 py-0.5 flex flex-col gap-0.5 text-[9px] sm:text-[10px] font-bold shadow">
+                <div className="flex items-center gap-1 tabular-nums">
+                  <Shield className="w-2.5 h-2.5 text-sky-300 shrink-0" />
+                  <span className="font-bengali text-sky-200">পুলিশ</span>
+                  <span className="text-amber-300 tracking-tighter">
+                    {'★'.repeat(hud.wantedLevel)}
+                    <span className="text-slate-600">{'★'.repeat(3 - hud.wantedLevel)}</span>
+                  </span>
+                  <span
+                    className={
+                      hud.policeRemainingSec <= 60 ? 'text-red-400 animate-pulse' : 'text-emerald-300'
+                    }
+                  >
+                    {`${String(Math.floor(hud.policeRemainingSec / 60)).padStart(2, '0')}:${String(
+                      hud.policeRemainingSec % 60
+                    ).padStart(2, '0')}`}
+                  </span>
+                  {hud.policeNearestMeters < 999 && (
+                    <span className="text-rose-300">{hud.policeNearestMeters}m</span>
+                  )}
+                </div>
+                <div className="w-full h-[2px] bg-slate-800 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-sky-400 to-rose-400 transition-all duration-100"
+                    style={{ width: `${Math.round(hud.policeCooldownNorm * 100)}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Ultra-slim Micro-Mission */}
@@ -1127,41 +1136,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               />
             </div>
 
-            {/* Fuel (তেল) Meter */}
-            <div className="mt-1.5">
-              <div className="flex items-center justify-between text-[9px] sm:text-[10px] leading-none mb-0.5">
-                <span className={`font-bengali font-bold flex items-center gap-0.5 ${lowFuel ? 'text-red-400' : 'text-emerald-300'}`}>
-                  <Fuel className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> তেল
-                </span>
-                <span className={`font-bold tabular-nums ${lowFuel ? 'text-red-300' : 'text-white'}`}>
-                  <span className="hidden sm:inline">{hud.fuelAmount}/{hud.fuelCapacity}L · </span>
-                  {hud.fuelPercent}%
-                </span>
-              </div>
-              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-100 ${
-                    hud.isRefueling
-                      ? 'bg-sky-400'
-                      : lowFuel
-                        ? 'bg-red-500'
-                        : hud.fuelPercent < 50
-                          ? 'bg-amber-400'
-                          : 'bg-emerald-400'
-                  }`}
-                  style={{ width: `${hud.fuelPercent}%` }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-1.5 text-[9px] sm:text-[10px] text-slate-300 mt-1 tabular-nums whitespace-nowrap">
-                <span className="flex items-center gap-0.5 text-emerald-300 font-semibold">
-                  <MapPin className="w-2.5 h-2.5 shrink-0" />
-                  <span className="font-bengali text-slate-300 font-normal">পাম্প</span> {hud.nearestPumpMeters}m
-                </span>
-                <span className={`font-semibold ${canAffordNext ? 'text-amber-300' : 'text-sky-300'}`}>
-                  <span className="font-bengali text-slate-300 font-normal">শোরুম</span> {hud.nearestShowroomMeters}m
-                </span>
-              </div>
+            <div className="flex items-center justify-end gap-1.5 text-[9px] sm:text-[10px] text-slate-300 mt-1 tabular-nums whitespace-nowrap">
+              <span className={`font-semibold ${canAffordNext ? 'text-amber-300' : 'text-sky-300'}`}>
+                <span className="font-bengali text-slate-300 font-normal">শোরুম</span> {hud.nearestShowroomMeters}m
+              </span>
             </div>
           </div>
 
@@ -1313,17 +1291,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               type="button"
               onClick={(e) => {
                 e.currentTarget.blur();
-                onToggleTouchControls();
-              }}
-              title="Toggle Touch Controls"
-              className="bg-slate-950/82 border border-slate-600/80 hover:border-amber-400 p-1 sm:p-1.5 rounded-md text-slate-200 cursor-pointer"
-            >
-              <Gamepad2 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${showTouchControls ? 'text-amber-300' : 'text-slate-400'}`} />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
                 onToggleSfxMute();
               }}
               title={sfxMuted ? 'Unmute SFX' : 'Mute SFX'}
@@ -1435,24 +1402,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <div className="bg-teal-950/92 border border-teal-300 text-white rounded-lg px-2.5 py-1 shadow">
             <p className="font-bengali text-[10px] sm:text-xs font-bold text-teal-200 flex items-center justify-center gap-1">
               <Coffee className="w-3 h-3 text-amber-300 shrink-0" />
-              বাইকারস রেস্ট রুম (নীলা মার্কেট) · চা-নাস্তা ও ফুল ট্যাংক নিতে গতি কমান (≤২৬ km/h)
+              বাইকারস রেস্ট রুম (নীলা মার্কেট) · চা-নাস্তা ও ফ্রি নাইট্রো নিতে গতি কমান (≤২৬ km/h)
             </p>
-          </div>
-        )}
-
-        {/* Compact Refueling Pill */}
-        {(hud.isRefueling || (hud.isInFuelZone && hud.fuelPercent < 99)) && (
-          <div className="bg-emerald-900/92 border border-emerald-300 text-white rounded-lg px-2.5 py-1 shadow">
-            {hud.isRefueling ? (
-              <p className="font-bengali text-[11px] sm:text-xs font-bold text-amber-200 flex items-center justify-center gap-1">
-                <Flame className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                তেল ভরা হচ্ছে... {hud.fuelPercent}% ({hud.fuelAmount}/{hud.fuelCapacity}L)
-              </p>
-            ) : (
-              <p className="font-bengali text-[10px] sm:text-xs font-bold text-amber-200">
-                তেল নিতে গতি কমান (≤২৪ km/h)
-              </p>
-            )}
           </div>
         )}
 

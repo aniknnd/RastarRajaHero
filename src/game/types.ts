@@ -50,9 +50,9 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 1.0,
     comboHoldSec: 4.5,
     nitroDurationSec: 2.6,
-    maxNormalMps: 38,
-    maxBoostMps: 50,
-    accelMult: 1.0,
+    maxNormalMps: 36.8,
+    maxBoostMps: 36.8,
+    accelMult: 1.05,
     accentHex: '#ef4444',
   },
   xtreme_160r: {
@@ -70,9 +70,9 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 0.75,
     comboHoldSec: 7.0,
     nitroDurationSec: 4.2,
-    maxNormalMps: 44,
-    maxBoostMps: 58,
-    accelMult: 1.18,
+    maxNormalMps: 52.95,
+    maxBoostMps: 52.95,
+    accelMult: 1.28,
     accentHex: '#f59e0b',
   },
   karizma_210: {
@@ -90,9 +90,9 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 0.55,
     comboHoldSec: 9.5,
     nitroDurationSec: 6.0,
-    maxNormalMps: 50,
-    maxBoostMps: 66,
-    accelMult: 1.35,
+    maxNormalMps: 73.55,
+    maxBoostMps: 73.55,
+    accelMult: 1.55,
     accentHex: '#10b981',
   },
 };
@@ -220,6 +220,12 @@ export interface HudSnapshot {
   ruleBreakCount: number;
   collectiblesCount: number;
   angryMobCount: number;
+  wantedLevel: 0 | 1 | 2 | 3;
+  policeCount: number;
+  policeNearestMeters: number;
+  policeCooldownNorm: number;
+  policeRemainingSec: number;
+  policeCaptureMaxSec: number;
   activeViolation: string | null;
   funnyMessage: string | null;
   latestPopup: EventPopup | null;
@@ -538,18 +544,19 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     cityWeight: 4,
   },
   police: {
-    tier: 'medium',
+    tier: 'small',
     smashRank: 1,
-    nameBn: 'ডিএমপি পুলিশ',
-    nameEn: 'DMP Police Van',
+    nameBn: 'ডিএমপি পুলিশ বাইক',
+    nameEn: 'DMP Police Bike',
     scoreValue: 340,
-    minSpeed: 13,
-    maxSpeed: 19,
-    halfWidth: 0.86,
-    halfLength: 2.05,
+    minSpeed: 15,
+    maxSpeed: 24,
+    halfWidth: 0.44,
+    halfLength: 1.15,
     canTint: false,
-    arteryWeight: 3,
-    cityWeight: 3,
+    isBike: true,
+    arteryWeight: 0,
+    cityWeight: 0,
   },
   ambulance: {
     tier: 'medium',
@@ -576,8 +583,8 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     halfWidth: 0.88,
     halfLength: 2.1,
     canTint: false,
-    arteryWeight: 2,
-    cityWeight: 2,
+    arteryWeight: 0,
+    cityWeight: 0,
   },
   covered_van: {
     tier: 'large',

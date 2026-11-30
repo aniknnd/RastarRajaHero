@@ -16,11 +16,16 @@ import {
   buildCollectiblePickup,
   buildHeroMotorcycle,
   buildPedestrian,
+  buildPoliceArrestSquad,
+  buildPoliceBikeRig,
+  buildPoliceHelicopter,
   buildSlapper,
   buildTrafficVehicle,
   type HeroBikeRig,
   type PedestrianRig,
   type PickupKind,
+  type PoliceArrestSquadRig,
+  type PoliceHelicopterRig,
   type SlapperRig,
   type TrafficModelRig,
 } from './models';
@@ -96,6 +101,41 @@ interface TrafficEntity {
   deckId: string | null; // flyover deck this vehicle is locked to (null = ground)
 }
 
+interface PolicePursuitUnit {
+  id: number;
+  kind: 'police' | 'rab';
+  rig: TrafficModelRig;
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  dirX: number;
+  dirZ: number;
+  speed: number;
+  latSpeed: number;
+  targetLaneCoord: number;
+  laneChangeCooldown: number;
+  deckId: string | null;
+  hitCooldown: number;
+  respawnTimer: number;
+  preferredTrailDist: number;
+  preferredLaneSide: -1 | 0 | 1;
+  strobePhase: number;
+}
+
+interface CorridorLaneFrame {
+  axis: 'NS' | 'EW';
+  fwdX: number;
+  fwdZ: number;
+  lanes: number[];
+  minBound: number;
+  maxBound: number;
+  deckId: string | null;
+}
+
 type PedMode = 'sidewalk' | 'crossing' | 'fleeing' | 'chasing' | 'knocked';
 
 interface PedestrianEntity {
@@ -163,7 +203,7 @@ interface MissionTemplate {
 const MISSION_TEMPLATES: readonly MissionTemplate[] = [
   { kind: 'smash', titleBn: 'গাড়ি চুরমার করুন', target: 4, reward: 500 },
   { kind: 'ruleBreak', titleBn: 'নিয়ম / লাল বাতি ভাঙুন', target: 2, reward: 600 },
-  { kind: 'pickup', titleBn: 'কয়েন / তেল পিকআপ নিন', target: 4, reward: 550 },
+  { kind: 'pickup', titleBn: 'কয়েন / নাইট্রো পিকআপ নিন', target: 4, reward: 550 },
   { kind: 'highSpeed', titleBn: '১৩০+ km/h গতিতে ৩ সে.', target: 3, reward: 700 },
   { kind: 'nearMiss', titleBn: 'কাছাকাছি কাট (Near Miss)', target: 4, reward: 650 },
   { kind: 'smash', titleBn: 'মহা-তাণ্ডব: গাড়ি চুরমার', target: 8, reward: 1000 },
@@ -414,11 +454,37 @@ export class HeroRastarEngine {
   private audio = new GameAudio();
 
   private traffic: TrafficEntity[] = [];
+  private policeUnits: PolicePursuitUnit[] = [];
   private pedestrians: PedestrianEntity[] = [];
   private pickups: PickupEntity[] = [];
   private particles: Particle[] = [];
   private debris: DebrisPiece[] = [];
   private debrisCursor = 0;
+
+  // Police Pursuit / Patrol / Helicopter State (strictly vehicle-mounted beacons only — NO overhead lights)
+  private policeHeli!: PoliceHelicopterRig;
+  private policeArrestSquad!: PoliceArrestSquadRig;
+  private heliX = 0;
+  private heliY = 14.2;
+  private heliZ = -40;
+  private heliYaw = 0;
+  private heliPitch = -0.08;
+  private heliRoll = 0;
+  private heliLatPhase = 0;
+  private heliStrobePhase = 0;
+  private heliInitialized = false;
+  private policeHeat = 0;
+  private policeEvasionTimer = 0;
+  private policeBustTimer = 0;
+  private policeCaptureRemainingSec = 20 * 60;
+  private policeCaptureMaxSec = 20 * 60;
+  private pursuitWarn60Shown = false;
+  private police10Announced = false;
+  private heli30Announced = false;
+  private prevWantedLevel = 0;
+  private anyPoliceInSight = false;
+  private crashByPolice = false;
+  private arrestHoistTriggered = false;
 
   private input: InputState = {
     accelerate: false,
@@ -455,7 +521,8 @@ export class HeroRastarEngine {
   private currentCorridor: CorridorId = 'tejgaon';
   private playerDeckId: string | null = null;
 
-  // Fuel & Hose
+  // Fuel & Hose (paused via fuelSystemEnabled while 3D stations remain on the road)
+  private readonly fuelSystemEnabled = false;
   private fuelAmount = 100;
   private emptyStoppedTimer = 0;
   private refuelBonusGiven = false;
@@ -786,6 +853,7 @@ export class HeroRastarEngine {
     this.scene.add(this.fuelHoseGroup);
 
     this.initTrafficPools();
+    this.initPoliceUnits();
     this.initPedestrians();
     this.initPickups();
     this.initParticleAndDebrisPools();
@@ -1567,6 +1635,61 @@ export class HeroRastarEngine {
     }
   }
 
+  private initPoliceUnits(): void {
+    const configs: Array<{ kind: 'police'; trail: number; laneSide: -1 | 0 | 1 }> = [
+      { kind: 'police', trail: 3.4, laneSide: -1 },
+      { kind: 'police', trail: 5.2, laneSide: 1 },
+      { kind: 'police', trail: 7.4, laneSide: -1 },
+    ];
+    for (let i = 0; i < configs.length; i++) {
+      const cfg = configs[i];
+      const rig = buildPoliceBikeRig(this.textures, i);
+      rig.group.scale.setScalar(0.68);
+      rig.group.rotation.order = 'YXZ';
+      rig.group.visible = false;
+      this.scene.add(rig.group);
+      this.policeUnits.push({
+        id: i,
+        kind: cfg.kind,
+        rig,
+        active: false,
+        x: 0,
+        y: 0,
+        z: 0,
+        yaw: 0,
+        pitch: 0,
+        roll: 0,
+        dirX: 0,
+        dirZ: -1,
+        speed: 0,
+        latSpeed: 0,
+        targetLaneCoord: 0,
+        laneChangeCooldown: 0,
+        deckId: null,
+        hitCooldown: 0,
+        respawnTimer: 0,
+        preferredTrailDist: cfg.trail,
+        preferredLaneSide: cfg.laneSide,
+        strobePhase: i * 1.1,
+      });
+    }
+
+    this.policeHeli = buildPoliceHelicopter(this.textures);
+    this.policeHeli.group.scale.setScalar(1.05);
+    this.policeHeli.group.rotation.order = 'YXZ';
+    this.heliX = this.playerX - 2;
+    this.heliY = 14.4;
+    this.heliZ = this.playerZ - 38;
+    this.policeHeli.group.position.set(this.heliX, this.heliY, this.heliZ);
+    this.policeHeli.group.visible = false;
+    this.scene.add(this.policeHeli.group);
+    this.heliInitialized = true;
+
+    this.policeArrestSquad = buildPoliceArrestSquad(this.textures);
+    this.policeArrestSquad.group.visible = false;
+    this.scene.add(this.policeArrestSquad.group);
+  }
+
   private sampleCityLanePoint(lane: CityLane, tNorm: number): { x: number; z: number; yaw: number } {
     if (lane.axis === 'NS') {
       const z = lane.minRange + tNorm * (lane.maxRange - lane.minRange);
@@ -1714,7 +1837,9 @@ export class HeroRastarEngine {
   }
 
   private initPickups(): void {
-    const kinds: PickupKind[] = ['coin', 'coin', 'coin', 'fuel', 'coin', 'nitro'];
+    const kinds: PickupKind[] = this.fuelSystemEnabled
+      ? ['coin', 'coin', 'coin', 'fuel', 'coin', 'nitro']
+      : ['coin', 'coin', 'coin', 'nitro', 'coin', 'nitro'];
     for (let i = 0; i < 18; i++) {
       const kind = kinds[i % kinds.length];
       const mesh = buildCollectiblePickup(kind);
@@ -1846,6 +1971,8 @@ export class HeroRastarEngine {
     // Drop every held key/touch so resuming never inherits a stuck throttle.
     this.handleWindowBlur();
     this.audio.updateEngine(0, false, false);
+    this.audio.setPoliceSirenActive(false);
+    this.audio.setHelicopterSoundActive(false);
     this.audio.setMusicPaused(true);
     this.emitHud();
   }
@@ -1855,7 +1982,13 @@ export class HeroRastarEngine {
     this.motion.recalibrate();
     this.gameState = GameState.PLAYING;
     this.audio.setMusicPaused(false);
-    this.audio.updateEngine(Math.abs(this.forwardSpeed) * GAME_CONFIG.SPEED_KMH_FACTOR, this.wasBoosting, true, this.getActiveBikeSpec().tier);
+    this.audio.updateEngine(
+      Math.abs(this.forwardSpeed) * GAME_CONFIG.SPEED_KMH_FACTOR,
+      this.wasBoosting,
+      true,
+      this.getActiveBikeSpec().tier,
+      this.input.accelerate
+    );
     this.emitHud();
   }
 
@@ -1929,6 +2062,8 @@ export class HeroRastarEngine {
     this.screenFlashTimer = 0;
     this.crashTimer = 0;
     this.slapTriggered = false;
+    this.crashByPolice = false;
+    this.arrestHoistTriggered = false;
     this.hitstopTimer = 0;
     this.cameraShake = 0;
     this.gameOverReasonBn = '';
@@ -1936,6 +2071,9 @@ export class HeroRastarEngine {
     this.gameOverRoastsBn = [];
 
     this.slapperRig.group.visible = false;
+    this.policeArrestSquad.group.visible = false;
+    this.policeArrestSquad.captiveRider.visible = false;
+    this.heroRig.riderGroup.visible = true;
     this.fuelHoseGroup.visible = false;
 
     for (const inter of this.world.intersections) {
@@ -1995,6 +2133,39 @@ export class HeroRastarEngine {
       p.rig.angryBadge.visible = false;
       p.rig.group.rotation.set(0, 0, 0);
       p.rig.group.position.set(p.x, p.isCrosswalk ? 0.02 : 0.14, p.z);
+    }
+
+    // Reset Police Bike Patrol / Pursuit & Helicopter (10+ wrecks or rule-breaking = police bikes; 30+ wrecks or 6+ rule-breaks = helicopter)
+    const extraBikesCount = Math.max(0, this.unlockedBikes.length - 1);
+    this.policeCaptureMaxSec = 20 * 60 + extraBikesCount * 10 * 60;
+    this.policeCaptureRemainingSec = this.policeCaptureMaxSec;
+    this.pursuitWarn60Shown = false;
+    this.policeHeat = 0;
+    this.policeEvasionTimer = 0;
+    this.policeBustTimer = 0;
+    this.police10Announced = false;
+    this.heli30Announced = false;
+    this.prevWantedLevel = 0;
+    this.anyPoliceInSight = false;
+    this.audio.setPoliceSirenActive(false);
+    this.audio.setHelicopterSoundActive(false);
+    for (const u of this.policeUnits) {
+      u.active = false;
+      u.speed = 0;
+      u.latSpeed = 0;
+      u.hitCooldown = 0;
+      u.respawnTimer = 0;
+      u.rig.group.visible = false;
+    }
+    this.heliLatPhase = 0;
+    this.heliX = this.playerX;
+    this.heliY = 14.4;
+    this.heliZ = this.playerZ - 38;
+    this.heliYaw = this.playerYaw;
+    if (this.heliInitialized) {
+      this.policeHeli.group.visible = false;
+      this.policeHeli.group.position.set(this.heliX, this.heliY, this.heliZ);
+      this.policeHeli.group.rotation.set(0, this.heliYaw, 0);
     }
 
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
@@ -2160,13 +2331,24 @@ export class HeroRastarEngine {
       this.showroomVisitedLock = true;
       this.showroomExitCooldown = 3.0;
       this.forwardSpeed = Math.max(this.forwardSpeed, 9.5);
+      this.policeCaptureRemainingSec += 10 * 60;
+      this.policeCaptureMaxSec += 10 * 60;
+      if (this.policeCaptureRemainingSec > 60) this.pursuitWarn60Shown = false;
       this.audio.setMusicMode('play');
       this.gameState = GameState.PLAYING;
-      this.pushPopup('নতুন বাইক আপগ্রেড!', `${spec.nameBn} আনলক হয়েছে (-${spec.cost.toLocaleString()} pts)!`, 'bonus');
+      this.pushPopup(
+        'নতুন বাইক! +১০ মিনিট বাড়তি সময়!',
+        `${spec.nameBn} আনলক (-${spec.cost.toLocaleString()} pts) · +10:00 পলায়ন সময়!`,
+        'bonus'
+      );
       this.emitHud(false, false, false);
     } else {
       this.startGame(true);
-      this.pushPopup('নতুন বাইক আপগ্রেড!', `${spec.nameBn} আনলক হয়েছে (-${spec.cost.toLocaleString()} pts)!`, 'bonus');
+      this.pushPopup(
+        'নতুন বাইক! +১০ মিনিট বাড়তি সময়!',
+        `${spec.nameBn} আনলক (-${spec.cost.toLocaleString()} pts) · মোট সময় ${Math.round(this.policeCaptureMaxSec / 60)} মিনিট!`,
+        'bonus'
+      );
       this.emitHud(false, false, false);
     }
     return { ok: true, message: `${spec.nameBn} unlocked!` };
@@ -2336,14 +2518,18 @@ export class HeroRastarEngine {
     }
   }
 
-  private triggerBigCrash(reasonBn: string, reasonEn: string): void {
+  private triggerBigCrash(reasonBn: string, reasonEn: string, byPolice = false): void {
     if (this.gameState !== GameState.PLAYING) return;
     this.gameState = GameState.CRASHED;
-    this.crashTimer = 2.1;
+    this.crashByPolice = byPolice;
+    this.arrestHoistTriggered = false;
+    this.crashTimer = byPolice ? 3.2 : 2.1;
     this.slapTriggered = false;
     this.hitstopTimer = 0.065;
     this.cameraShake = 0.95;
     this.fuelHoseGroup.visible = false;
+    this.audio.setPoliceSirenActive(false);
+    this.audio.setHelicopterSoundActive(false);
     this.gameOverReasonBn = reasonBn;
     this.gameOverReasonEn = reasonEn;
     this.gameOverRoastsBn = this.pickGameOverRoasts();
@@ -2356,13 +2542,35 @@ export class HeroRastarEngine {
     for (const t of this.traffic) {
       t.frozen = true;
     }
+    for (const u of this.policeUnits) {
+      u.speed = 0;
+      u.latSpeed = 0;
+    }
 
-    // Place Scripted Slapper ~4m ahead-left of bike to run in and slap!
     const dirX = -Math.sin(this.playerYaw);
     const dirZ = -Math.cos(this.playerYaw);
-    this.slapperRig.group.position.set(this.playerX + dirX * 3.8 + dirZ * 1.4, 0, this.playerZ + dirZ * 3.8 - dirX * 1.4);
-    this.slapperRig.rightArmPivot.rotation.set(0, 0, 0);
-    this.slapperRig.group.visible = true;
+    if (byPolice) {
+      this.slapperRig.group.visible = false;
+      this.policeArrestSquad.group.position.set(
+        this.playerX + dirX * 4.4 - dirZ * 1.4,
+        this.playerY,
+        this.playerZ + dirZ * 4.4 + dirX * 1.4
+      );
+      this.policeArrestSquad.captiveRider.visible = false;
+      this.policeArrestSquad.armsGroupA.rotation.set(0, 0, 0);
+      this.policeArrestSquad.armsGroupB.rotation.set(0, 0, 0);
+      this.policeArrestSquad.leftLegA.rotation.set(0, 0, 0);
+      this.policeArrestSquad.rightLegA.rotation.set(0, 0, 0);
+      this.policeArrestSquad.leftLegB.rotation.set(0, 0, 0);
+      this.policeArrestSquad.rightLegB.rotation.set(0, 0, 0);
+      this.policeArrestSquad.group.visible = true;
+    } else {
+      // Place Scripted Slapper ~4m ahead-left of bike to run in and slap!
+      this.policeArrestSquad.group.visible = false;
+      this.slapperRig.group.position.set(this.playerX + dirX * 3.8 + dirZ * 1.4, 0, this.playerZ + dirZ * 3.8 - dirX * 1.4);
+      this.slapperRig.rightArmPivot.rotation.set(0, 0, 0);
+      this.slapperRig.group.visible = true;
+    }
 
     this.finalizeBestScore();
     this.emitHud();
@@ -2386,6 +2594,8 @@ export class HeroRastarEngine {
     this.gameOverReasonEn = 'Out of fuel! Stop on Arterial or Downtown Fuel Pads to refill.';
     this.gameOverRoastsBn = this.pickGameOverRoasts();
     this.audio.updateEngine(0, false, false);
+    this.audio.setPoliceSirenActive(false);
+    this.audio.setHelicopterSoundActive(false);
     this.audio.playGameOver();
     this.finalizeBestScore();
     this.resetProgressionStorage();
@@ -2440,9 +2650,15 @@ export class HeroRastarEngine {
     this.updatePedestrians(dt);
     this.updateParticles(dt);
     this.updateDebris(dt);
+    if (this.gameState !== GameState.PLAYING) {
+      this.syncInactivePoliceVisuals(dt);
+    }
+    this.updatePoliceHelicopter(dt);
 
     if (this.gameState === GameState.MENU) {
       this.audio.updateEngine(0, false, false);
+      this.audio.setPoliceSirenActive(false);
+      this.audio.setHelicopterSoundActive(false);
       this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
       this.heroRig.group.rotation.set(0, this.playerYaw, 0);
       this.heroRig.leanGroup.rotation.set(0, 0, 0);
@@ -2473,47 +2689,119 @@ export class HeroRastarEngine {
       this.bikeRollCrash = THREE.MathUtils.damp(this.bikeRollCrash, Math.PI * 0.45, 7, dt);
       this.heroRig.group.position.set(this.playerX, this.playerY + 0.1, this.playerZ);
       this.heroRig.group.rotation.set(0, this.playerYaw, 0);
-      this.heroRig.leanGroup.rotation.set(0.12, 0.25, this.bikeRollCrash);
+      this.heroRig.leanGroup.rotation.set(this.bikePitch + this.bikeSlopePitch, 0, this.bikeRollCrash);
       this.audio.updateEngine(0, false, false);
 
-      // Scripted Slapper runs up to the bike and delivers dramatic slap!
-      const sx = this.slapperRig.group.position.x;
-      const sz = this.slapperRig.group.position.z;
-      const dx = this.playerX - sx;
-      const dz = this.playerZ - sz;
-      const dist = Math.hypot(dx, dz);
-      this.slapperRig.group.rotation.y = Math.atan2(dx, dz);
-      this.slapperRig.group.position.y = this.playerY;
+      if (this.crashByPolice) {
+        // 2 uniformed DMP police officers rush up and hoist the Hero rider overhead with both hands!
+        const sqX = this.policeArrestSquad.group.position.x;
+        const sqZ = this.policeArrestSquad.group.position.z;
+        const dx = this.playerX - sqX;
+        const dz = this.playerZ - sqZ;
+        const dist = Math.hypot(dx, dz);
+        this.policeArrestSquad.group.position.y = this.playerY;
 
-      if (dist > 1.15) {
-        const runStep = Math.min(dist - 1.1, 6.2 * dt);
-        this.slapperRig.group.position.x += (dx / dist) * runStep;
-        this.slapperRig.group.position.z += (dz / dist) * runStep;
-        const swing = Math.sin(this.elapsedSec * 16) * 0.65;
-        this.slapperRig.leftLeg.rotation.x = swing;
-        this.slapperRig.rightLeg.rotation.x = -swing;
-        this.slapperRig.rightArmPivot.rotation.x = -0.6;
-      } else {
-        this.slapperRig.leftLeg.rotation.x = 0;
-        this.slapperRig.rightLeg.rotation.x = 0;
-        if (!this.slapTriggered) {
-          this.slapTriggered = true;
-          this.audio.playSlap();
-          this.cameraShake = 0.75;
-          this.flashScreen('amber', 0.22);
-          this.spawnBurst(this.playerX, this.playerY + 1.0, this.playerZ, 0xfef08a, 10);
-          const deathQuip = FUNNY_DEATH_LINES_BN[Math.floor(Math.random() * FUNNY_DEATH_LINES_BN.length)];
-          this.pushPopup('ঠাস! চড় খেলেন হিরো!', deathQuip, 'danger');
+        if (dist > 1.05 && !this.arrestHoistTriggered) {
+          this.policeArrestSquad.group.rotation.y = Math.atan2(dx, dz);
+          const step = Math.min(dist - 1.0, 6.8 * dt);
+          this.policeArrestSquad.group.position.x += (dx / dist) * step;
+          this.policeArrestSquad.group.position.z += (dz / dist) * step;
+          const runSwing = Math.sin(this.elapsedSec * 17) * 0.72;
+          this.policeArrestSquad.leftLegA.rotation.x = runSwing;
+          this.policeArrestSquad.rightLegA.rotation.x = -runSwing;
+          this.policeArrestSquad.leftLegB.rotation.x = -runSwing;
+          this.policeArrestSquad.rightLegB.rotation.x = runSwing;
+          this.policeArrestSquad.armsGroupA.rotation.x = -0.5;
+          this.policeArrestSquad.armsGroupB.rotation.x = -0.5;
+        } else {
+          if (!this.arrestHoistTriggered) {
+            this.arrestHoistTriggered = true;
+            this.heroRig.riderGroup.visible = false;
+            this.policeArrestSquad.captiveRider.visible = true;
+            this.audio.playSlap();
+            this.cameraShake = 0.65;
+            this.flashScreen('amber', 0.24);
+            this.spawnBurst(this.playerX, this.playerY + 1.8, this.playerZ, 0x3b82f6, 14);
+            this.pushPopup(
+              'দুই হাতে মাথায় তুলে নিয়েছে!',
+              'ডিএমপি পুলিশ হিরোকে শূন্যে চ্যাংদোলা করে ধরে ফেলল!',
+              'danger'
+            );
+          }
+
+          // Face the chase camera so both police lifting the rider overhead are clearly framed!
+          const faceCamYaw = Math.atan2(this.camera.position.x - sqX, this.camera.position.z - sqZ);
+          this.policeArrestSquad.group.rotation.y = faceCamYaw + Math.sin(this.elapsedSec * 5.2) * 0.16;
+
+          // Both hands straight up overhead holding captive rider
+          this.policeArrestSquad.armsGroupA.rotation.x = THREE.MathUtils.damp(
+            this.policeArrestSquad.armsGroupA.rotation.x,
+            -Math.PI * 0.94,
+            14,
+            dt
+          );
+          this.policeArrestSquad.armsGroupB.rotation.x = THREE.MathUtils.damp(
+            this.policeArrestSquad.armsGroupB.rotation.x,
+            -Math.PI * 0.94,
+            14,
+            dt
+          );
+
+          // Victory march + comical rider kicking/flailing overhead
+          const strut = Math.sin(this.elapsedSec * 10) * 0.35;
+          this.policeArrestSquad.leftLegA.rotation.x = strut;
+          this.policeArrestSquad.rightLegA.rotation.x = -strut;
+          this.policeArrestSquad.leftLegB.rotation.x = -strut;
+          this.policeArrestSquad.rightLegB.rotation.x = strut;
+
+          this.policeArrestSquad.captiveRider.position.y =
+            2.02 + Math.abs(Math.sin(this.elapsedSec * 9.0)) * 0.14;
+          const flail = Math.sin(this.elapsedSec * 20) * 1.1;
+          this.policeArrestSquad.captiveArmL.rotation.x = flail;
+          this.policeArrestSquad.captiveArmR.rotation.x = -flail;
+          this.policeArrestSquad.captiveLegL.rotation.z = Math.sin(this.elapsedSec * 16) * 0.52;
+          this.policeArrestSquad.captiveLegR.rotation.z = -Math.sin(this.elapsedSec * 16) * 0.52;
         }
-        // Wind-up & slap follow-through
-        const slapSwing = Math.sin(Math.min(1, (1.4 - this.crashTimer) * 4) * Math.PI) * 2.2;
-        this.slapperRig.rightArmPivot.rotation.x = -slapSwing;
+      } else {
+        // Scripted Slapper runs up to the bike and delivers dramatic slap!
+        const sx = this.slapperRig.group.position.x;
+        const sz = this.slapperRig.group.position.z;
+        const dx = this.playerX - sx;
+        const dz = this.playerZ - sz;
+        const dist = Math.hypot(dx, dz);
+        this.slapperRig.group.rotation.y = Math.atan2(dx, dz);
+        this.slapperRig.group.position.y = this.playerY;
+
+        if (dist > 1.15) {
+          const runStep = Math.min(dist - 1.1, 6.2 * dt);
+          this.slapperRig.group.position.x += (dx / dist) * runStep;
+          this.slapperRig.group.position.z += (dz / dist) * runStep;
+          const swing = Math.sin(this.elapsedSec * 16) * 0.65;
+          this.slapperRig.leftLeg.rotation.x = swing;
+          this.slapperRig.rightLeg.rotation.x = -swing;
+          this.slapperRig.rightArmPivot.rotation.x = -0.6;
+        } else {
+          this.slapperRig.leftLeg.rotation.x = 0;
+          this.slapperRig.rightLeg.rotation.x = 0;
+          if (!this.slapTriggered) {
+            this.slapTriggered = true;
+            this.audio.playSlap();
+            this.cameraShake = 0.75;
+            this.flashScreen('amber', 0.22);
+            this.spawnBurst(this.playerX, this.playerY + 1.0, this.playerZ, 0xfef08a, 10);
+            const deathQuip = FUNNY_DEATH_LINES_BN[Math.floor(Math.random() * FUNNY_DEATH_LINES_BN.length)];
+            this.pushPopup('ঠাস! চড় খেলেন হিরো!', deathQuip, 'danger');
+          }
+          // Wind-up & slap follow-through
+          const slapSwing = Math.sin(Math.min(1, (1.4 - this.crashTimer) * 4) * Math.PI) * 2.2;
+          this.slapperRig.rightArmPivot.rotation.x = -slapSwing;
+        }
       }
 
       // Snap crash focus camera
-      _camTarget.set(this.playerX + 3.6, this.playerY + 2.2, this.playerZ + 4.2);
+      _camTarget.set(this.playerX + 3.6, this.playerY + 2.35, this.playerZ + 4.4);
       this.camera.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
-      _lookTarget.set(this.playerX, this.playerY + 0.85, this.playerZ);
+      _lookTarget.set(this.playerX, this.playerY + (this.crashByPolice ? 1.35 : 0.85), this.playerZ);
       this.camera.lookAt(_lookTarget);
 
       if (this.crashTimer <= 0) {
@@ -2533,6 +2821,8 @@ export class HeroRastarEngine {
 
     if (this.gameState === GameState.SHOWROOM) {
       this.audio.updateEngine(0, false, false, this.getActiveBikeSpec().tier);
+      this.audio.setPoliceSirenActive(false);
+      this.audio.setHelicopterSoundActive(false);
       this.heroRig.group.position.set(this.playerX, this.playerY, this.playerZ);
       this.heroRig.group.rotation.set(0, this.playerYaw, 0);
       this.heroRig.leanGroup.rotation.set(0, 0, 0);
@@ -2557,6 +2847,8 @@ export class HeroRastarEngine {
 
     if (this.gameState === GameState.GAME_OVER) {
       this.audio.updateEngine(0, false, false, this.getActiveBikeSpec().tier);
+      this.audio.setPoliceSirenActive(false);
+      this.audio.setHelicopterSoundActive(false);
       return;
     }
 
@@ -2566,7 +2858,10 @@ export class HeroRastarEngine {
     if (this.freeNitroTimer > 0) this.freeNitroTimer = Math.max(0, this.freeNitroTimer - dt);
     if (this.showroomExitCooldown > 0) this.showroomExitCooldown = Math.max(0, this.showroomExitCooldown - dt);
 
-    const hasFuel = this.fuelAmount > 0.05;
+    if (!this.fuelSystemEnabled) {
+      this.fuelAmount = bikeSpec.fuelCapacity;
+    }
+    const hasFuel = !this.fuelSystemEnabled || this.fuelAmount > 0.05;
     const hasFreeNitro = this.freeNitroTimer > 0;
     const isBoosting = (this.input.boost && hasFuel && this.forwardSpeed > 4) || (hasFreeNitro && this.forwardSpeed > 2);
     if (isBoosting && !this.wasBoosting) {
@@ -2574,13 +2869,24 @@ export class HeroRastarEngine {
     }
     this.wasBoosting = isBoosting;
 
-    // 1. Longitudinal Speed Drive Model (Scaled by Hero Bike Tier)
+    // 1. Progressive Longitudinal Speed Drive Model
+    // Starts around ~80 km/h on Tier 1 and climbs smoothly to the bike's true ceiling:
+    // Tier 1: 125 km/h (36.8 m/s), Tier 2: 180 km/h (52.95 m/s), Tier 3: 250 km/h (73.55 m/s).
+    const speedUnlockT = THREE.MathUtils.clamp(
+      Math.max(this.wrecksCount / 16, this.distanceMeters / 1200),
+      0,
+      1
+    );
+    const startNormalMps = bikeSpec.tier === 1 ? 23.55 : bikeSpec.tier === 2 ? 29.4 : 36.8;
+    const progressiveNormalMps = THREE.MathUtils.lerp(startNormalMps, bikeSpec.maxNormalMps, speedUnlockT);
+    const progressiveBoostMps = THREE.MathUtils.lerp(startNormalMps + 3.0, bikeSpec.maxBoostMps, speedUnlockT);
+
     const maxFwdMps =
       !hasFuel && !hasFreeNitro
         ? GAME_CONFIG.MAX_SPEED_EMPTY_MPS
         : isBoosting
-          ? bikeSpec.maxBoostMps
-          : bikeSpec.maxNormalMps;
+          ? progressiveBoostMps
+          : progressiveNormalMps;
     const maxRevMps = -GAME_CONFIG.MAX_REVERSE_MPS;
 
     const brakingWithTouchBrake = this.input.brake && this.forwardSpeed > 2.5;
@@ -2599,10 +2905,9 @@ export class HeroRastarEngine {
     // steering becomes twitchy. Boost still overrides (to exceed the cap), and the
     // brake can slow further. This is what makes motion mode feel "planted" at speed.
     // The throttle axis modulates: forward lean raises the cap, back lean lowers it.
-    const motionCruiseMps = bikeSpec.maxNormalMps * 0.72;
     const throttleModulation = 1.0 + motionThrottleAxis * 0.28; // ±28% from center
     const effectiveMaxFwdMps = motionThrottle
-      ? bikeSpec.maxNormalMps * THREE.MathUtils.clamp(throttleModulation, 0.5, 1.0)
+      ? progressiveNormalMps * THREE.MathUtils.clamp(throttleModulation, 0.5, 1.0)
       : maxFwdMps;
 
     let accel = 0;
@@ -2616,7 +2921,7 @@ export class HeroRastarEngine {
         accel = -11;
       }
     } else if (this.input.accelerate || hasFreeNitro || motionThrottle) {
-      accel = (isBoosting ? 24 : hasFuel ? 14.5 : 6.0) * bikeSpec.accelMult;
+      accel = (isBoosting ? 27 : hasFuel ? 17.5 : 6.0) * bikeSpec.accelMult;
     } else {
       accel = -Math.sign(this.forwardSpeed) * 4.5;
       if (Math.abs(this.forwardSpeed) < 0.35) this.forwardSpeed = 0;
@@ -2625,9 +2930,9 @@ export class HeroRastarEngine {
     this.forwardSpeed = THREE.MathUtils.clamp(this.forwardSpeed + accel * dt, maxRevMps, effectiveMaxFwdMps);
     // In motion mode, gently settle to the cruise cap (unless boosting).
     const overspeedTarget = motionThrottle
-      ? Math.min(hasFuel ? bikeSpec.maxNormalMps : GAME_CONFIG.MAX_SPEED_EMPTY_MPS, effectiveMaxFwdMps)
+      ? Math.min(hasFuel ? progressiveNormalMps : GAME_CONFIG.MAX_SPEED_EMPTY_MPS, effectiveMaxFwdMps)
       : hasFuel
-        ? bikeSpec.maxNormalMps
+        ? progressiveNormalMps
         : GAME_CONFIG.MAX_SPEED_EMPTY_MPS;
     if (!isBoosting && this.forwardSpeed > overspeedTarget) {
       this.forwardSpeed = THREE.MathUtils.damp(this.forwardSpeed, overspeedTarget, 2.6, dt);
@@ -2795,11 +3100,72 @@ export class HeroRastarEngine {
       this.saveHeroBank(this.heroBankScore);
     }
 
-    // 5. Fuel ("তেল / জ্বালানি") + Animated Pump Hose (Scaled by Hero Bike Fuel Capacity & Economy)
+    // 5. Fuel ("তেল / জ্বালানি") + Animated Pump Hose (paused when fuelSystemEnabled is false)
     const speedKmh = Math.round(absSpeed * GAME_CONFIG.SPEED_KMH_FACTOR);
-    if (absSpeed > 1.2 && hasFuel && !hasFreeNitro) {
-      const burnRate = (0.4 + (speedKmh / 100) * 2.1) * (this.input.boost ? 2.15 : 1.0) * bikeSpec.fuelBurnMult;
-      this.fuelAmount = Math.max(0, this.fuelAmount - burnRate * dt);
+    let inFuelZone = false;
+    let isRefueling = false;
+
+    if (this.fuelSystemEnabled) {
+      if (absSpeed > 1.2 && hasFuel && !hasFreeNitro) {
+        const burnRate = (0.4 + (speedKmh / 100) * 2.1) * (this.input.boost ? 2.15 : 1.0) * bikeSpec.fuelBurnMult;
+        this.fuelAmount = Math.max(0, this.fuelAmount - burnRate * dt);
+      }
+
+      const activeStation = this.getActiveFuelStation();
+      inFuelZone = activeStation !== null;
+      const fuelPct = this.getFuelPercent();
+
+      if (!inFuelZone) {
+        this.refuelBonusGiven = false;
+        this.refuelShieldUsedThisStop = false;
+      }
+
+      if (activeStation && speedKmh <= GAME_CONFIG.FUEL_REFILL_MAX_SPEED_KMH && fuelPct < 99.9) {
+        isRefueling = true;
+        if (!this.refuelShieldUsedThisStop) {
+          this.refuelShieldUsedThisStop = true;
+          this.refuelSafeGraceTimer = 2.0;
+          this.audio.playFuelVoice();
+        }
+        const capScale = bikeSpec.fuelCapacity / 100;
+        this.fuelAmount = Math.min(
+          bikeSpec.fuelCapacity,
+          this.fuelAmount + GAME_CONFIG.FUEL_REFILL_RATE_PER_SEC * capScale * dt
+        );
+        this.audio.playRefuelTick(this.getFuelPercent());
+        this.updateFuelHose(activeStation);
+        if (this.getFuelPercent() >= 99.5 && !this.refuelBonusGiven) {
+          this.refuelBonusGiven = true;
+          this.addPoints(100);
+          this.audio.playTankFull();
+          this.flashScreen('green', 0.25);
+          this.pushPopup('ট্যাংক ফুল!', `তেল ${bikeSpec.fuelCapacity}L ১০০% • +100 pts`, 'refuel');
+        }
+      } else {
+        this.fuelHoseGroup.visible = false;
+      }
+
+      if (this.refuelSafeGraceTimer > 0) {
+        this.refuelSafeGraceTimer = Math.max(0, this.refuelSafeGraceTimer - dt);
+      }
+
+      // Empty tank + stopped off-station for ~4s => "জ্বালানি শেষ!" Game Over
+      if (this.fuelAmount <= 0 && !inFuelZone && speedKmh < 4) {
+        this.emptyStoppedTimer += dt;
+        if (this.emptyStoppedTimer >= GAME_CONFIG.EMPTY_STOPPED_GAMEOVER_SEC) {
+          this.triggerOutOfFuel();
+          return;
+        }
+      } else {
+        this.emptyStoppedTimer = 0;
+      }
+    } else {
+      this.fuelAmount = bikeSpec.fuelCapacity;
+      this.fuelHoseGroup.visible = false;
+      this.emptyStoppedTimer = 0;
+      this.refuelSafeGraceTimer = 0;
+      this.refuelBonusGiven = false;
+      this.refuelShieldUsedThisStop = false;
     }
 
     if (speedKmh >= 130 && this.getCurrentMission().kind === 'highSpeed') {
@@ -2810,56 +3176,6 @@ export class HeroRastarEngine {
       }
     } else {
       this.highSpeedSecAccum = 0;
-    }
-
-    const activeStation = this.getActiveFuelStation();
-    const inFuelZone = activeStation !== null;
-    let isRefueling = false;
-    const fuelPct = this.getFuelPercent();
-
-    if (!inFuelZone) {
-      this.refuelBonusGiven = false;
-      this.refuelShieldUsedThisStop = false;
-    }
-
-    if (activeStation && speedKmh <= GAME_CONFIG.FUEL_REFILL_MAX_SPEED_KMH && fuelPct < 99.9) {
-      isRefueling = true;
-      if (!this.refuelShieldUsedThisStop) {
-        this.refuelShieldUsedThisStop = true;
-        this.refuelSafeGraceTimer = 2.0;
-        this.audio.playFuelVoice();
-      }
-      const capScale = bikeSpec.fuelCapacity / 100;
-      this.fuelAmount = Math.min(
-        bikeSpec.fuelCapacity,
-        this.fuelAmount + GAME_CONFIG.FUEL_REFILL_RATE_PER_SEC * capScale * dt
-      );
-      this.audio.playRefuelTick(this.getFuelPercent());
-      this.updateFuelHose(activeStation);
-      if (this.getFuelPercent() >= 99.5 && !this.refuelBonusGiven) {
-        this.refuelBonusGiven = true;
-        this.addPoints(100);
-        this.audio.playTankFull();
-        this.flashScreen('green', 0.25);
-        this.pushPopup('ট্যাংক ফুল!', `তেল ${bikeSpec.fuelCapacity}L ১০০% • +100 pts`, 'refuel');
-      }
-    } else {
-      this.fuelHoseGroup.visible = false;
-    }
-
-    if (this.refuelSafeGraceTimer > 0) {
-      this.refuelSafeGraceTimer = Math.max(0, this.refuelSafeGraceTimer - dt);
-    }
-
-    // Empty tank + stopped off-station for ~4s => "জ্বালানি শেষ!" Game Over
-    if (this.fuelAmount <= 0 && !inFuelZone && speedKmh < 4) {
-      this.emptyStoppedTimer += dt;
-      if (this.emptyStoppedTimer >= GAME_CONFIG.EMPTY_STOPPED_GAMEOVER_SEC) {
-        this.triggerOutOfFuel();
-        return;
-      }
-    } else {
-      this.emptyStoppedTimer = 0;
     }
 
     // 5b. Niloy Hero Showroom Pad Entry
@@ -2902,18 +3218,25 @@ export class HeroRastarEngine {
         }
       }
       this.freeNitroTimer = Math.max(this.freeNitroTimer, 4.0);
+      this.refuelSafeGraceTimer = Math.max(this.refuelSafeGraceTimer, 5.0);
+      this.policeHeat = Math.min(this.policeHeat, 1.0);
+      this.policeBustTimer = 0;
       this.addPoints(350);
       this.audio.playTankFull();
       this.flashScreen('green', 0.3);
-      this.pushPopup('বাইকারস রেস্ট রুম!', 'চা-নাস্তা ব্রেক: ফুল ট্যাংক, পাবলিক শান্ত ও +350 pts!', 'refuel');
+      this.pushPopup(
+        'বাইকারস রেস্ট রুম!',
+        'চা-নাস্তা ব্রেক: ফ্রি নাইট্রো ও ক্ষিপ্ত পাবলিক শান্ত +350 pts!',
+        'refuel'
+      );
     }
 
     // 6. Violations: Wrong-Way (+15/s) & Sidewalk Driving (+10/s)
     this.updateViolations(dt, speedKmh, fwdX, fwdZ);
 
-    // 7. Hero Bike Kinematics & Exhaust Smoke
-    const targetLean = effectiveSteer * 0.26 * THREE.MathUtils.clamp(absSpeed / 10, 0.2, 1.0);
-    this.bikeLean = THREE.MathUtils.damp(this.bikeLean, targetLean, 6, dt);
+    // 7. Hero Bike Kinematics (deep cornering lean/banking into turns!) & Exhaust Smoke
+    const targetLean = effectiveSteer * 0.48 * THREE.MathUtils.clamp(absSpeed / 8.5, 0.25, 1.0);
+    this.bikeLean = THREE.MathUtils.damp(this.bikeLean, targetLean, 9.5, dt);
     const targetPitch = this.input.handbrake || brakingWithTouchBrake ? -0.09 : isBoosting ? 0.08 : 0;
     this.bikePitch = THREE.MathUtils.damp(this.bikePitch, targetPitch, 8, dt);
 
@@ -2922,7 +3245,7 @@ export class HeroRastarEngine {
     this.heroRig.leanGroup.rotation.set(this.bikePitch + this.bikeSlopePitch, 0, this.bikeLean);
     this.heroRig.frontFork.rotation.y = THREE.MathUtils.damp(
       this.heroRig.frontFork.rotation.y,
-      effectiveSteer * 0.2,
+      effectiveSteer * 0.24,
       10,
       dt
     );
@@ -2960,7 +3283,7 @@ export class HeroRastarEngine {
       );
     }
 
-    // 8. Collisions, Near-Misses, Pickups, Pedestrian Knockdowns, Traffic Lights
+    // 8. Collisions, Near-Misses, Pickups, Pedestrian Knockdowns, Traffic Lights & Police Pursuit
     this.checkTrafficCollisions(speedKmh, isBoosting);
     if (this.gameState !== GameState.PLAYING) return;
 
@@ -2970,6 +3293,14 @@ export class HeroRastarEngine {
     if (this.gameState !== GameState.PLAYING) return;
 
     this.checkIntersections(speedKmh);
+
+    this.updatePolicePursuit(
+      dt,
+      speedKmh,
+      isBoosting,
+      isRefueling || activeShowroom !== null || isInRestRoomZone
+    );
+    if (this.gameState !== GameState.PLAYING) return;
 
     // 9. Combo, Funny Speed Quips & Ambient Horns
     if (this.comboTimer > 0) {
@@ -2993,7 +3324,12 @@ export class HeroRastarEngine {
       if (absSpeed > 4) this.audio.playHorn(0.65 + Math.random() * 0.55, true);
     }
 
-    this.audio.updateEngine(speedKmh, isBoosting, true, bikeSpec.tier);
+    const throttleActive =
+      (this.input.accelerate || hasFreeNitro || motionThrottle) &&
+      !this.input.handbrake &&
+      !brakingWithTouchBrake &&
+      !this.input.reverse;
+    this.audio.updateEngine(speedKmh, isBoosting, true, bikeSpec.tier, throttleActive);
     this.audio.updateMusicState({
       speedNorm,
       isBoosting,
@@ -3200,6 +3536,8 @@ export class HeroRastarEngine {
       this.ruleBreakCount += 1;
       this.advanceMission('ruleBreak', 1);
       this.audio.playAccidentAnnouncement();
+      this.checkPoliceAndHeliTriggers();
+      if (this.wrecksCount >= 10 || this.ruleBreakCount >= 4) this.addPoliceHeat(0.65);
     }
   }
 
@@ -4228,12 +4566,17 @@ export class HeroRastarEngine {
             this.spawnBurst(t.x, t.y + 0.7, t.z, 0xf97316, spec.smashRank >= 2 ? 20 : 14);
             this.spawnDebrisBurst(t.x, t.y + 0.5, t.z, spec.smashRank >= 2 ? 10 : 6);
 
-            if (t.kind === 'oil_tanker') {
+            if (this.fuelSystemEnabled && t.kind === 'oil_tanker') {
               const tankBoost = bikeSpec.fuelCapacity * 0.2;
               this.fuelAmount = Math.min(bikeSpec.fuelCapacity, this.fuelAmount + tankBoost);
               this.pushPopup(`${spec.nameBn} চুরমার!`, `+${pts} pts • +20% তেল রিফিল!`, 'refuel');
             } else {
               this.pushPopup(`${spec.nameBn} চুরমার!`, `+${pts} pts • x${this.combo}`, 'bonus');
+            }
+            this.checkPoliceAndHeliTriggers();
+            if (this.wrecksCount >= 10 || this.ruleBreakCount >= 4 || t.kind === 'police' || t.kind === 'rab') {
+              const heatGain = t.kind === 'police' || t.kind === 'rab' ? 1.25 : 0.42;
+              this.addPoliceHeat(heatGain);
             }
             this.angerNearbyWitnesses(t.x, t.z);
           } else {
@@ -4306,6 +4649,7 @@ export class HeroRastarEngine {
             `+${pts} pts • জোরে চালাও, থামলেই মাইর!`,
             'warning'
           );
+          if (this.wrecksCount >= 10) this.addPoliceHeat(0.85);
           this.angerNearbyWitnesses(p.x, p.z);
         }
       }
@@ -4339,6 +4683,8 @@ export class HeroRastarEngine {
           this.audio.playAccidentAnnouncement();
           this.flashScreen('amber', 0.24);
           this.pushPopup('সিগন্যাল অমান্য! দারুণ!', `+${pts} Rule-Breaker Bonus • x${this.combo}`, 'warning');
+          this.checkPoliceAndHeliTriggers();
+          if (this.wrecksCount >= 10 || this.ruleBreakCount >= 4) this.addPoliceHeat(1.0);
           this.angerNearbyWitnesses(this.playerX, this.playerZ);
         } else if (inter.nsPhase === 'GREEN' && !inter.bonusAwardedThisPass && speedKmh > 35) {
           inter.bonusAwardedThisPass = true;
@@ -4346,6 +4692,724 @@ export class HeroRastarEngine {
           this.audio.playDing(this.combo);
           this.pushPopup('সবুজ সংকেত বোনাস!', '+100 pts', 'bonus');
         }
+      }
+    }
+  }
+
+  private checkPoliceAndHeliTriggers(): void {
+    if (!this.police10Announced && (this.wrecksCount >= 10 || this.ruleBreakCount >= 4)) {
+      this.police10Announced = true;
+      this.policeHeat = Math.max(this.policeHeat, 1.5);
+      this.pushPopup(
+        'পুলিশ বাইক ধাওয়া শুরু!',
+        'ডিএমপি পুলিশ বাইক সাইরেন বাজিয়ে চারপাশে ঘিরে ধরেছে!',
+        'warning'
+      );
+    }
+    if (!this.heli30Announced && (this.wrecksCount >= 30 || this.ruleBreakCount >= 6)) {
+      this.heli30Announced = true;
+      this.policeHeat = 3.0;
+      this.pushPopup(
+        this.wrecksCount >= 30 ? '৩০+ গাড়ি চুরমার! হেলিকপ্টার নামল!' : 'নিয়ম ভঙ্গ! পুলিশ হেলিকপ্টার নামল!',
+        'আকাশে পুলিশের হেলিকপ্টার ও পুলিশ বাইক হাই-অ্যালার্ট!',
+        'danger'
+      );
+    }
+  }
+
+  private getWantedLevel(): 0 | 1 | 2 | 3 {
+    if (this.wrecksCount >= 30 || this.ruleBreakCount >= 6 || this.heli30Announced) return 3;
+    const heatLevel: 0 | 1 | 2 | 3 =
+      this.policeHeat <= 0.05 ? 0 : this.policeHeat <= 1.2 ? 1 : this.policeHeat <= 2.2 ? 2 : 3;
+    if (this.wrecksCount >= 20 || this.ruleBreakCount >= 5) return Math.max(2, heatLevel) as 2 | 3;
+    if (this.wrecksCount >= 10 || this.ruleBreakCount >= 4 || this.police10Announced) return Math.max(1, heatLevel) as 1 | 2 | 3;
+    return 0;
+  }
+
+  private addPoliceHeat(amount: number): void {
+    const prevLevel = this.getWantedLevel();
+    this.policeHeat = Math.min(3.0, this.policeHeat + amount);
+    this.policeEvasionTimer = 0;
+    const nextLevel = this.getWantedLevel();
+    if (nextLevel > prevLevel) {
+      if (nextLevel === 1) {
+        this.pushPopup('পেছনে ডিএমপি পুলিশ ধাওয়া করছে!', 'গতি ধরে রাখুন — দাঁড়ালেই ধরে ফেলবে!', 'warning');
+      } else if (nextLevel === 2) {
+        this.pushPopup('পুলিশ বাইক স্কোয়াড অ্যালার্ট!', 'তিনটি পুলিশ বাইক পেছন থেকে ধাওয়া করছে!', 'warning');
+      } else {
+        this.pushPopup('হেলিকপ্টার + পুলিশ বাইক হাই অ্যালার্ট!', 'সর্বোচ্চ সতর্কতা — থামলেই ধরা পড়বেন!', 'danger');
+      }
+    }
+  }
+
+  private resolveCorridorFrame(
+    x: number,
+    z: number,
+    y: number,
+    fwdX: number,
+    fwdZ: number,
+    deckId: string | null
+  ): CorridorLaneFrame {
+    // 1. Elevated straight Spine flyovers (Mohakhali, Banani, Airport, Jasimuddin)
+    if (y > 0.35 && deckId && deckId !== 'flyover_kuril_eb' && deckId !== 'flyover_kuril_wb') {
+      const signZ = fwdZ <= 0 ? -1 : 1;
+      return {
+        axis: 'NS',
+        fwdX: 0,
+        fwdZ: signZ,
+        lanes: [137.4, 142.6],
+        minBound: CORRIDOR_CONFIG.SPINE_X - 3.9,
+        maxBound: CORRIDOR_CONFIG.SPINE_X + 3.9,
+        deckId,
+      };
+    }
+
+    // 2. 300ft Purbachal Expressway (E-W divided by canal at z = -2920)
+    if (x > 165) {
+      const signX = fwdX >= 0 ? 1 : -1;
+      const northSide = z < CORRIDOR_CONFIG.EXPRESSWAY_Z;
+      return {
+        axis: 'EW',
+        fwdX: signX,
+        fwdZ: 0,
+        lanes: northSide
+          ? [...CORRIDOR_CONFIG.EXPRESSWAY_OUTBOUND_LANES_Z]
+          : [...CORRIDOR_CONFIG.EXPRESSWAY_INBOUND_LANES_Z],
+        minBound: northSide ? -2940.5 : -2915.2,
+        maxBound: northSide ? -2924.8 : -2899.5,
+        deckId: null,
+      };
+    }
+
+    // 3. Tejgaon Link Road (E-W connector at z ~ -1120)
+    if (x >= 12 && x < 126 && Math.abs(z - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 28) {
+      const signX = fwdX >= 0 ? 1 : -1;
+      return {
+        axis: 'EW',
+        fwdX: signX,
+        fwdZ: 0,
+        lanes: [-1124.5, -1115.5],
+        minBound: -1129.0,
+        maxBound: -1111.0,
+        deckId: null,
+      };
+    }
+
+    // 4. Tejgaon -> Mohakhali -> Banani -> Kuril -> Uttara North Highway Spine
+    if (x >= 100 && x <= 165) {
+      const signZ = fwdZ <= 0 ? -1 : 1;
+      const underViaduct = SPINE_STRAIGHT_FLYOVERS.some((f) => z <= f.coreStartZ && z >= f.coreEndZ);
+      const westSide = x < CORRIDOR_CONFIG.SPINE_X;
+      if (underViaduct && y < 0.45) {
+        return {
+          axis: 'NS',
+          fwdX: 0,
+          fwdZ: signZ,
+          lanes: westSide ? [132.6] : [147.4],
+          minBound: westSide ? 129.6 : 145.4,
+          maxBound: westSide ? 134.6 : 150.4,
+          deckId: null,
+        };
+      }
+      return {
+        axis: 'NS',
+        fwdX: 0,
+        fwdZ: signZ,
+        lanes: westSide ? [132.6, 136.75] : [143.25, 147.4],
+        minBound: 130.0,
+        maxBound: 150.0,
+        deckId: null,
+      };
+    }
+
+    // 5. Downtown Side Avenues (±34, ±62)
+    if (Math.abs(x) > 22 && Math.abs(x) < 82) {
+      const signZ = fwdZ <= 0 ? -1 : 1;
+      const center = Math.abs(x) > 48 ? (x < 0 ? -62 : 62) : x < 0 ? -34 : 34;
+      return {
+        axis: 'NS',
+        fwdX: 0,
+        fwdZ: signZ,
+        lanes: [center - 2.2, center + 2.2],
+        minBound: center - 4.2,
+        maxBound: center + 4.2,
+        deckId: null,
+      };
+    }
+
+    // 6. Main Metro Artery (respecting center Metro piers at x = 0)
+    const signZ = fwdZ <= 0 ? -1 : 1;
+    const westOfPiers = x < 0;
+    return {
+      axis: 'NS',
+      fwdX: 0,
+      fwdZ: signZ,
+      lanes: westOfPiers ? [-6.75, -3.25] : [3.25, 6.75],
+      minBound: westOfPiers ? -8.8 : 1.6,
+      maxBound: westOfPiers ? -1.6 : 8.8,
+      deckId: null,
+    };
+  }
+
+  private pickClearPoliceLane(
+    unit: PolicePursuitUnit,
+    frame: CorridorLaneFrame,
+    playerLat: number
+  ): number {
+    const candidates = frame.lanes;
+    if (candidates.length === 1) return candidates[0];
+
+    // Prefer adjacent flanking lanes away from the player's direct line so cruisers
+    // stay visible alongside/behind without riding directly onto the player's bike.
+    const ranked = [...candidates].sort((a, b) => Math.abs(a - playerLat) - Math.abs(b - playerLat));
+    const ordered =
+      ranked.length > 1
+        ? [ranked[1], ...ranked.slice(2), ranked[0]]
+        : ranked;
+
+    for (const laneCoord of ordered) {
+      let blocked = false;
+      for (const t of this.traffic) {
+        if (t.wrecked || !t.rig.group.visible || Math.abs(t.y - unit.y) > 1.8) continue;
+        const tLat = frame.axis === 'NS' ? t.x : t.z;
+        const tLong = frame.axis === 'NS' ? t.z : t.x;
+        const uLong = frame.axis === 'NS' ? unit.z : unit.x;
+        if (Math.abs(tLat - laneCoord) < 1.65 && Math.abs(tLong - uLong) < 14) {
+          blocked = true;
+          break;
+        }
+      }
+      if (!blocked) return laneCoord;
+    }
+
+    return ordered[0];
+  }
+
+  private spawnPoliceUnitAroundPlayer(
+    unit: PolicePursuitUnit,
+    slotIndex: number,
+    spawnAhead = false
+  ): void {
+    const pFwdX = -Math.sin(this.playerYaw);
+    const pFwdZ = -Math.cos(this.playerYaw);
+    const frame = this.resolveCorridorFrame(
+      this.playerX,
+      this.playerZ,
+      this.playerY,
+      pFwdX,
+      pFwdZ,
+      this.playerDeckId
+    );
+    const playerLat = frame.axis === 'NS' ? this.playerX : this.playerZ;
+    // Pick an adjacent lane whenever available so cruisers never spawn in front of/onto the player
+    const orderedLanes = [...frame.lanes].sort((a, b) => Math.abs(a - playerLat) - Math.abs(b - playerLat));
+    const flankLanes = orderedLanes.length > 1 ? [...orderedLanes.slice(1), orderedLanes[0]] : orderedLanes;
+    const laneCoord = flankLanes[slotIndex % flankLanes.length] ?? frame.lanes[0];
+
+    const offsetDist = spawnAhead ? 28 + slotIndex * 14 : 5.6 + slotIndex * 4.2;
+    const dirSign = spawnAhead ? 1 : -1;
+    let sx = frame.axis === 'NS' ? laneCoord : this.playerX + frame.fwdX * offsetDist * dirSign;
+    let sz = frame.axis === 'NS' ? this.playerZ + frame.fwdZ * offsetDist * dirSign : laneCoord;
+
+    // Keep within world road bounds
+    if (frame.axis === 'NS') {
+      if (sx > 100 && sx < 165) {
+        sz = THREE.MathUtils.clamp(sz, CORRIDOR_CONFIG.SPINE_MIN_Z + 40, CORRIDOR_CONFIG.SPINE_MAX_Z - 20);
+      } else {
+        sz = THREE.MathUtils.clamp(sz, -1215, 16);
+      }
+    } else {
+      sx = THREE.MathUtils.clamp(sx, 20, CORRIDOR_CONFIG.PURBACHAL_UTURN_X - 25);
+    }
+
+    // Never spawn right on top of the player (keep at least 5.2m clearance)
+    if (Math.hypot(sx - this.playerX, sz - this.playerZ) < 5.2) {
+      return;
+    }
+
+    const surf = sampleDhakaSurface(
+      sx,
+      sz,
+      frame.deckId ? this.playerY : 0,
+      frame.fwdX,
+      frame.fwdZ,
+      frame.deckId
+    );
+    unit.active = true;
+    unit.x = sx;
+    unit.y = surf.groundY;
+    unit.z = sz;
+    unit.deckId = surf.deckId;
+    unit.dirX = frame.fwdX;
+    unit.dirZ = frame.fwdZ;
+    unit.yaw = Math.atan2(-frame.fwdX, -frame.fwdZ);
+    unit.pitch = surf.pitchRad;
+    unit.roll = 0;
+    unit.latSpeed = 0;
+    unit.targetLaneCoord = laneCoord;
+    unit.laneChangeCooldown = 1.1;
+    unit.hitCooldown = 0.7;
+    unit.respawnTimer = 0;
+    unit.speed = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) * 0.96, 13, 38);
+
+    unit.rig.group.position.set(unit.x, unit.y, unit.z);
+    unit.rig.group.rotation.set(unit.pitch, unit.yaw, 0);
+    unit.rig.group.visible = true;
+  }
+
+  private syncInactivePoliceVisuals(dt: number): void {
+    for (const u of this.policeUnits) {
+      if (!u.active || !u.rig.group.visible) continue;
+      u.strobePhase += dt * 11;
+      const flash = Math.sin(u.strobePhase) >= 0;
+      if (u.rig.lightbarLeftMat) u.rig.lightbarLeftMat.emissiveIntensity = flash ? 2.6 : 0.35;
+      if (u.rig.lightbarRightMat) u.rig.lightbarRightMat.emissiveIntensity = flash ? 0.35 : 2.6;
+    }
+  }
+
+  private updatePoliceHelicopter(dt: number): void {
+    if (!this.heliInitialized) return;
+
+    const shouldDeploy =
+      (this.gameState === GameState.PLAYING ||
+        this.gameState === GameState.CRASHED ||
+        this.gameState === GameState.GAME_OVER) &&
+      (this.wrecksCount >= 30 || this.ruleBreakCount >= 6 || this.heli30Announced);
+
+    if (!shouldDeploy) {
+      this.policeHeli.group.visible = false;
+      this.audio.setHelicopterSoundActive(false);
+      return;
+    }
+
+    const wasVisible = this.policeHeli.group.visible;
+    this.policeHeli.group.visible = true;
+    this.audio.setHelicopterSoundActive(this.gameState === GameState.PLAYING);
+
+    const wanted = this.getWantedLevel();
+    const pFwdX = -Math.sin(this.playerYaw);
+    const pFwdZ = -Math.cos(this.playerYaw);
+
+    this.heliLatPhase += dt * 0.65;
+    this.heliStrobePhase += dt * 11;
+
+    // Anchor ahead of player along the open road corridor, NEVER into roadside buildings
+    const leadDist =
+      this.gameState === GameState.CRASHED || this.gameState === GameState.GAME_OVER
+        ? 26
+        : 34 + Math.sin(this.heliLatPhase * 0.7) * 4.0;
+    const anchorX = this.playerX + pFwdX * leadDist;
+    const anchorZ = this.playerZ + pFwdZ * leadDist;
+
+    let roadAxis: 'NS' | 'EW' = 'NS';
+    let roadCenter = 0;
+    let safeAirHalfW = 5.4;
+
+    if (anchorX > 165) {
+      // 300ft Purbachal Expressway: wide open sky corridor over both carriageways & canal
+      roadAxis = 'EW';
+      roadCenter = CORRIDOR_CONFIG.EXPRESSWAY_Z;
+      safeAirHalfW = 13.0;
+    } else if (anchorX >= 12 && anchorX < 126 && Math.abs(anchorZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 28) {
+      roadAxis = 'EW';
+      roadCenter = CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z;
+      safeAirHalfW = 5.2;
+    } else if (anchorX >= 100 && anchorX <= 165) {
+      // Tejgaon -> Mohakhali -> Banani -> Airport -> Uttara Spine (road X = 129..151, buildings outside 126/154)
+      roadAxis = 'NS';
+      roadCenter = CORRIDOR_CONFIG.SPINE_X;
+      safeAirHalfW = 6.8;
+    } else if (Math.abs(anchorX) > 22 && Math.abs(anchorX) < 82) {
+      roadAxis = 'NS';
+      roadCenter = Math.abs(anchorX) > 48 ? (anchorX < 0 ? -62 : 62) : anchorX < 0 ? -34 : 34;
+      safeAirHalfW = 2.6;
+    } else {
+      // Main Metro Rail Corridor (road X = -9..+9, buildings at +/-15..27)
+      roadAxis = 'NS';
+      roadCenter = 0;
+      safeAirHalfW = 5.6;
+    }
+
+    const latSweep = Math.sin(this.heliLatPhase) * safeAirHalfW;
+    const clampedCoord = THREE.MathUtils.clamp(roadCenter + latSweep, roadCenter - safeAirHalfW, roadCenter + safeAirHalfW);
+
+    const targetX = roadAxis === 'NS' ? clampedCoord : anchorX;
+    const targetZ = roadAxis === 'NS' ? anchorZ : clampedCoord;
+    const targetY = Math.max(this.playerY + 13.4, 14.4) + Math.sin(this.heliLatPhase * 1.9) * 0.42;
+    const targetRoll = THREE.MathUtils.clamp(-Math.cos(this.heliLatPhase) * 0.15, -0.18, 0.18);
+    const speedNorm = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) / 42, 0, 1);
+    const targetPitch = this.gameState === GameState.CRASHED ? -0.03 : -(0.06 + speedNorm * 0.1);
+
+    // Dramatic fly-in from ahead when first becoming visible, or snap cleanly on corridor teleport
+    if (!wasVisible) {
+      this.heliX = targetX + pFwdX * 36;
+      this.heliY = targetY + 6;
+      this.heliZ = targetZ + pFwdZ * 36;
+    } else if (Math.hypot(targetX - this.heliX, targetZ - this.heliZ) > 130) {
+      this.heliX = targetX;
+      this.heliY = targetY;
+      this.heliZ = targetZ;
+    } else {
+      this.heliX = THREE.MathUtils.damp(this.heliX, targetX, 4.4, dt);
+      this.heliY = THREE.MathUtils.damp(this.heliY, targetY, 3.6, dt);
+      this.heliZ = THREE.MathUtils.damp(this.heliZ, targetZ, 4.4, dt);
+    }
+
+    // Extra defense-in-depth clamp so damped X/Z can NEVER drift into roadside buildings
+    if (roadAxis === 'NS') {
+      this.heliX = THREE.MathUtils.clamp(this.heliX, roadCenter - safeAirHalfW, roadCenter + safeAirHalfW);
+    } else {
+      this.heliZ = THREE.MathUtils.clamp(this.heliZ, roadCenter - safeAirHalfW, roadCenter + safeAirHalfW);
+    }
+
+    const desiredYaw = Math.atan2(-pFwdX, -pFwdZ) + Math.cos(this.heliLatPhase) * 0.14;
+    let yawDiff = desiredYaw - this.heliYaw;
+    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+    this.heliYaw += yawDiff * Math.min(1, dt * 4.5);
+
+    this.heliPitch = THREE.MathUtils.damp(this.heliPitch, targetPitch, 5.0, dt);
+    this.heliRoll = THREE.MathUtils.damp(this.heliRoll, targetRoll, 5.0, dt);
+
+    this.policeHeli.group.position.set(this.heliX, this.heliY, this.heliZ);
+    this.policeHeli.group.rotation.set(this.heliPitch, this.heliYaw, this.heliRoll);
+
+    // Visibly spin main rotor & tail rotor every frame
+    this.policeHeli.mainRotor.rotation.y -= dt * (wanted > 0 ? 19.5 : 15.0);
+    this.policeHeli.tailRotor.rotation.x += dt * 32.0;
+
+    // Self-lit tail & belly beacons only (NO downward spotlight / cone)
+    const flash = Math.sin(this.heliStrobePhase) >= 0;
+    this.policeHeli.beaconLeftMat.emissiveIntensity = flash ? 2.6 : 0.4;
+    this.policeHeli.beaconRightMat.emissiveIntensity = flash ? 0.4 : 2.6;
+  }
+
+  private updatePolicePursuit(
+    dt: number,
+    speedKmh: number,
+    _isBoosting: boolean,
+    isRefueling: boolean
+  ): void {
+    const wanted = this.getWantedLevel();
+    if (wanted === 0) {
+      this.policeBustTimer = 0;
+    }
+
+    const bikeSpec = this.getActiveBikeSpec();
+    const pFwdX = -Math.sin(this.playerYaw);
+    const pFwdZ = -Math.cos(this.playerYaw);
+    const playerOnKurilCurve =
+      this.playerDeckId === 'flyover_kuril_eb' || this.playerDeckId === 'flyover_kuril_wb';
+
+    // Keep road clear ahead when not wanted; deploy all 3 DMP Police Bikes BEHIND player during chase!
+    const desiredCount = wanted === 0 ? 0 : 3;
+    const justEnteredChase = wanted > 0 && this.prevWantedLevel === 0;
+    this.prevWantedLevel = wanted;
+    let nearestDist = 999;
+    let anyPoliceInSightNow = false;
+
+    const inSafeHold = isRefueling || this.refuelSafeGraceTimer > 0;
+    const playerStopped = wanted > 0 && speedKmh < 10 && !inSafeHold;
+
+    for (let i = 0; i < this.policeUnits.length; i++) {
+      const u = this.policeUnits[i];
+      if (i >= desiredCount) {
+        if (u.active) {
+          u.active = false;
+          u.rig.group.visible = false;
+        }
+        continue;
+      }
+
+      if (u.hitCooldown > 0) u.hitCooldown = Math.max(0, u.hitCooldown - dt);
+      if (u.laneChangeCooldown > 0) u.laneChangeCooldown = Math.max(0, u.laneChangeCooldown - dt);
+
+      if (u.respawnTimer > 0) {
+        u.respawnTimer -= dt;
+        u.rig.group.visible = false;
+        if (u.respawnTimer <= 0 && !playerOnKurilCurve) {
+          this.spawnPoliceUnitAroundPlayer(u, i, false);
+        }
+        continue;
+      }
+
+      if (!u.active) {
+        if (!playerOnKurilCurve) {
+          this.spawnPoliceUnitAroundPlayer(u, i, false);
+        }
+        continue;
+      }
+
+      const distToPlayer = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
+      const elevMismatch = Math.abs(u.y - this.playerY) > 3.2 && distToPlayer > 32;
+      const initialAlong = (this.playerX - u.x) * u.dirX + (this.playerZ - u.z) * u.dirZ;
+      const tooFarBehind = initialAlong > 46;
+      const driftedFarAhead = initialAlong < -10;
+      if (
+        !playerOnKurilCurve &&
+        (distToPlayer > 110 || elevMismatch || tooFarBehind || driftedFarAhead || (justEnteredChase && initialAlong < 1.0))
+      ) {
+        // Bring Police Bike cleanly back BEHIND the player on current corridor
+        this.spawnPoliceUnitAroundPlayer(u, i, false);
+        continue;
+      }
+
+      // Compute stable road-locked frame for THIS Police Bike
+      const frame = this.resolveCorridorFrame(u.x, u.z, u.y, u.dirX, u.dirZ, u.deckId);
+      const curLat = frame.axis === 'NS' ? u.x : u.z;
+      const playerLat = frame.axis === 'NS' ? this.playerX : this.playerZ;
+      const playerLatDist = Math.abs(curLat - playerLat);
+
+      // Ensure targetLaneCoord stays valid inside current carriageway lanes
+      if (!frame.lanes.some((l) => Math.abs(l - u.targetLaneCoord) < 0.5)) {
+        u.targetLaneCoord = frame.lanes.reduce((best, l) =>
+          Math.abs(l - curLat) < Math.abs(best - curLat) ? l : best
+        );
+      }
+
+      // Check car-following distance in current lane
+      let trafficBlockingSpeed: number | null = null;
+      let laneBlockedAhead = false;
+      for (const t of this.traffic) {
+        if (t.wrecked || !t.rig.group.visible || Math.abs(t.y - u.y) > 1.8) continue;
+        const dx = t.x - u.x;
+        const dz = t.z - u.z;
+        const along = dx * frame.fwdX + dz * frame.fwdZ;
+        const lat = Math.abs(frame.axis === 'NS' ? t.x - u.x : t.z - u.z);
+        if (along > 0.5 && along < 14.5 && lat < 1.45) {
+          laneBlockedAhead = true;
+          const cap = along < 5.5 ? Math.min(t.currentSpeed * 0.72, 2.0) : t.currentSpeed * 0.94;
+          trafficBlockingSpeed = trafficBlockingSpeed === null ? cap : Math.min(trafficBlockingSpeed, cap);
+        }
+      }
+
+      // Check spacing behind any lead police bike in same lane
+      for (let j = 0; j < i; j++) {
+        const lead = this.policeUnits[j];
+        if (!lead.active || Math.abs(lead.y - u.y) > 1.8) continue;
+        const along = (lead.x - u.x) * frame.fwdX + (lead.z - u.z) * frame.fwdZ;
+        const lat = Math.abs(frame.axis === 'NS' ? lead.x - u.x : lead.z - u.z);
+        if (along > 0 && along < 6.5 && lat < 1.35) {
+          const cap = Math.max(0, lead.speed - 2.4);
+          trafficBlockingSpeed = trafficBlockingSpeed === null ? cap : Math.min(trafficBlockingSpeed, cap);
+        }
+      }
+
+      const alongBehind = (this.playerX - u.x) * frame.fwdX + (this.playerZ - u.z) * frame.fwdZ;
+
+      // Stay in adjacent flanking lanes behind/near the player without blocking or piling in
+      const needsAvoidPlayerLine =
+        alongBehind > -1.5 && alongBehind < 8.5 && playerLatDist < 1.6 && frame.lanes.length > 1;
+      if (
+        u.laneChangeCooldown <= 0 &&
+        (laneBlockedAhead || needsAvoidPlayerLine || (Math.abs(u.targetLaneCoord - playerLat) < 1.3 && frame.lanes.length > 1))
+      ) {
+        const nextLane = this.pickClearPoliceLane(u, frame, playerLat);
+        if (Math.abs(nextLane - u.targetLaneCoord) > 0.5) {
+          u.targetLaneCoord = nextLane;
+          u.laneChangeCooldown = 1.4;
+        } else {
+          u.laneChangeCooldown = 0.85;
+        }
+      }
+
+      // Smooth damped lateral weave (Police Bikes glide between lanes cleanly)
+      const latErr = u.targetLaneCoord - curLat;
+      const desiredLatVel = THREE.MathUtils.clamp(latErr * 3.1, -3.8, 3.8);
+      u.latSpeed = THREE.MathUtils.damp(u.latSpeed, desiredLatVel, 8.0, dt);
+
+      // Longitudinal pursuit pacing: stay BEHIND player (+3.4..+7.4m), occasionally surge beside (+0.45m..+0.95m),
+      // and sprint in to surround the player whenever stopped!
+      const playerRoadSpeed = Math.max(0, (pFwdX * frame.fwdX + pFwdZ * frame.fwdZ) * this.forwardSpeed);
+      let targetSpeed: number;
+      let speedDamp = 4.8;
+
+      if (playerStopped) {
+        const catchGap = i === 0 ? 1.25 : i === 1 ? 1.75 : 2.35;
+        const gapError = alongBehind - catchGap;
+        targetSpeed = THREE.MathUtils.clamp(gapError * 2.4, 0, 26.0);
+        speedDamp = 7.5;
+      } else {
+        const surgeWave = 0.5 + 0.5 * Math.sin(this.elapsedSec * (0.58 + i * 0.14) + i * 2.2);
+        const surgeMinGap = 0.45 + i * 0.25;
+        const baseGap = inSafeHold ? u.preferredTrailDist + 9.0 : u.preferredTrailDist;
+        const desiredGap = inSafeHold
+          ? baseGap
+          : THREE.MathUtils.lerp(baseGap, surgeMinGap, Math.pow(surgeWave, 2.2));
+
+        const maxBikePursuitSpeed = Math.max(40, bikeSpec.maxBoostMps * 1.06);
+        const gapError = alongBehind - desiredGap;
+        targetSpeed = THREE.MathUtils.clamp(playerRoadSpeed + gapError * 1.35, 3.0, maxBikePursuitSpeed);
+
+        // STRICT STAY-BEHIND RULE: While player is riding, police never cruise ahead of the player!
+        if (alongBehind < 0.25 && playerRoadSpeed > 3) {
+          const backOff = Math.min(12.0, (0.25 - alongBehind) * 4.5 + 3.5);
+          targetSpeed = Math.min(targetSpeed, Math.max(0, playerRoadSpeed - backOff));
+          speedDamp = 9.5;
+        }
+      }
+
+      // HARD ANTI-RAM BARRIER: If a Police Bike is directly behind in the player's line while moving,
+      // brake cleanly so it NEVER climbs onto the player's motorcycle from behind!
+      if (!playerStopped && alongBehind > -1.2 && alongBehind < 8.0 && playerLatDist < 1.65) {
+        if (alongBehind < 5.5) {
+          targetSpeed = Math.min(targetSpeed, Math.max(0, playerRoadSpeed - 5.5));
+          speedDamp = 9.0;
+        } else {
+          targetSpeed = Math.min(targetSpeed, playerRoadSpeed + 0.5);
+          speedDamp = 6.5;
+        }
+      }
+
+      if (trafficBlockingSpeed !== null) {
+        targetSpeed = Math.min(targetSpeed, trafficBlockingSpeed);
+      }
+      u.speed = THREE.MathUtils.damp(u.speed, targetSpeed, speedDamp, dt);
+
+      // Integrate cleanly in corridor frame
+      const moveX = frame.axis === 'NS' ? u.latSpeed : frame.fwdX * u.speed;
+      const moveZ = frame.axis === 'NS' ? frame.fwdZ * u.speed : u.latSpeed;
+      u.x += moveX * dt;
+      u.z += moveZ * dt;
+
+      if (frame.axis === 'NS') {
+        const clampedX = THREE.MathUtils.clamp(u.x, frame.minBound, frame.maxBound);
+        if (clampedX !== u.x) {
+          u.x = clampedX;
+          u.latSpeed = 0;
+        }
+      } else {
+        const clampedZ = THREE.MathUtils.clamp(u.z, frame.minBound, frame.maxBound);
+        if (clampedZ !== u.z) {
+          u.z = clampedZ;
+          u.latSpeed = 0;
+        }
+      }
+
+      // Smooth velocity-aligned yaw + agile motorcycle banking/lean into lane weaves
+      const spdMag = Math.hypot(moveX, moveZ);
+      const desiredYaw =
+        spdMag > 0.8 ? Math.atan2(-moveX, -moveZ) : Math.atan2(-frame.fwdX, -frame.fwdZ);
+      let yawDiff = desiredYaw - u.yaw;
+      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+      u.yaw += yawDiff * Math.min(1, dt * 8.5);
+      u.dirX = frame.fwdX;
+      u.dirZ = frame.fwdZ;
+
+      const targetRoll = THREE.MathUtils.clamp(-u.latSpeed * 0.085, -0.34, 0.34);
+      u.roll = THREE.MathUtils.damp(u.roll, targetRoll, 9.0, dt);
+
+      // Continuous road & flyover surface elevation + slope pitch
+      const surf = sampleDhakaSurface(u.x, u.z, u.y, frame.fwdX, frame.fwdZ, u.deckId);
+      u.y = surf.groundY;
+      u.deckId = surf.deckId;
+      u.pitch = THREE.MathUtils.damp(u.pitch, surf.pitchRad, 10, dt);
+
+      u.rig.group.position.set(u.x, u.y, u.z);
+      u.rig.group.rotation.set(u.pitch, u.yaw, u.roll);
+      u.rig.group.visible = true;
+
+      const wheelSpin = (u.speed / 0.35) * dt;
+      for (const w of u.rig.wheels) w.rotation.x -= wheelSpin;
+
+      // Animate vehicle-mounted roof lightbar strobes ONLY (NO overhead light/cone)
+      u.strobePhase += dt * (wanted > 0 ? 11 : 5);
+      const flash = Math.sin(u.strobePhase) >= 0;
+      if (u.rig.lightbarLeftMat) u.rig.lightbarLeftMat.emissiveIntensity = flash ? 2.6 : 0.35;
+      if (u.rig.lightbarRightMat) u.rig.lightbarRightMat.emissiveIntensity = flash ? 0.35 : 2.6;
+
+      const dNow = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
+      if (wanted > 0 && dNow < nearestDist) nearestDist = dNow;
+      const postAlongBehind = (this.playerX - u.x) * frame.fwdX + (this.playerZ - u.z) * frame.fwdZ;
+      if (
+        wanted > 0 &&
+        u.rig.group.visible &&
+        postAlongBehind >= -4.5 &&
+        postAlongBehind <= 5.8 &&
+        Math.abs(this.playerY - u.y) < 3.5
+      ) {
+        anyPoliceInSightNow = true;
+      }
+
+      // Player <-> Police Bike interaction: police CANNOT be smashed and do NOT crash/bust a moving rider;
+      // on contact while moving, police cleanly yield back behind & sideways!
+      if (!playerStopped && u.hitCooldown <= 0 && Math.abs(this.playerY - u.y) < 1.85) {
+        const spec = VEHICLE_SPECS[u.kind];
+        const halfW = (spec.halfWidth * Math.abs(u.dirZ) + spec.halfLength * Math.abs(u.dirX)) * 0.58;
+        const halfL = (spec.halfLength * Math.abs(u.dirZ) + spec.halfWidth * Math.abs(u.dirX)) * 0.58;
+        const dx = Math.abs(this.playerX - u.x);
+        const dz = Math.abs(this.playerZ - u.z);
+
+        if (dx < 0.32 + halfW && dz < 0.65 + halfL) {
+          u.hitCooldown = 0.5;
+          u.speed = Math.min(u.speed, Math.max(0, playerRoadSpeed - 6.0));
+          u.x -= frame.fwdX * 0.9;
+          u.z -= frame.fwdZ * 0.9;
+          if (frame.axis === 'NS') {
+            const away = u.x >= this.playerX ? 1 : -1;
+            u.x = THREE.MathUtils.clamp(u.x + away * 0.55, frame.minBound, frame.maxBound);
+            this.playerX -= away * 0.3;
+          } else {
+            const away = u.z >= this.playerZ ? 1 : -1;
+            u.z = THREE.MathUtils.clamp(u.z + away * 0.55, frame.minBound, frame.maxBound);
+            this.playerZ -= away * 0.3;
+          }
+          this.lateralSlip = 0;
+          this.cameraShake = Math.max(this.cameraShake, 0.14);
+          this.audio.playThud();
+        }
+      }
+    }
+
+    if (wanted === 0) {
+      this.anyPoliceInSight = false;
+      this.audio.setPoliceSirenActive(false);
+      return;
+    }
+
+    if (anyPoliceInSightNow && !this.anyPoliceInSight) {
+      this.audio.playPoliceComing();
+    }
+    this.anyPoliceInSight = anyPoliceInSightNow;
+
+    // Continuous background police wail siren while police are chasing!
+    const proxNorm = THREE.MathUtils.clamp(1 - nearestDist / 85, 0.35, 1.0);
+    this.audio.setPoliceSirenActive(true, proxNorm);
+
+    // 1. Arrest ONLY when the player stops/slows down and police close in from behind!
+    if (playerStopped && nearestDist < 6.2) {
+      this.policeBustTimer += dt;
+      if (this.policeBustTimer >= 1.2) {
+        this.triggerBigCrash(
+          'থেমে যাওয়ায় ডিএমপি পুলিশ ঘিরে ধরেছে! দুই হাতে মাথায় তুলে নিয়েছে!',
+          'Stopped and arrested by DMP Police!',
+          true
+        );
+        return;
+      }
+    } else {
+      this.policeBustTimer = Math.max(0, this.policeBustTimer - dt * 2.5);
+    }
+
+    // 2. Maximum 20-minute pursuit capture countdown (+10 min per new bike upgrade!)
+    if (!inSafeHold) {
+      this.policeCaptureRemainingSec = Math.max(0, this.policeCaptureRemainingSec - dt);
+      if (!this.pursuitWarn60Shown && this.policeCaptureRemainingSec <= 60 && this.policeCaptureRemainingSec > 0) {
+        this.pursuitWarn60Shown = true;
+        this.pushPopup(
+          'সাবধান! মাত্র ১ মিনিট বাকি!',
+          'নতুন বাইক নিন নাহলে পুলিশ ধরে ফেলবে!',
+          'danger'
+        );
+      }
+      if (this.policeCaptureRemainingSec <= 0) {
+        this.triggerBigCrash(
+          'সময় শেষ! দীর্ঘ ধাওয়া শেষে ডিএমপি পুলিশ আপনাকে ধরে ফেলেছে!',
+          'Time up! DMP Police caught you after maximum chase time!',
+          true
+        );
+        return;
       }
     }
   }
@@ -4542,6 +5606,8 @@ export class HeroRastarEngine {
       _smoothLookTarget.z = THREE.MathUtils.damp(_smoothLookTarget.z, _lookTarget.z, 9, dt);
     }
     this.camera.lookAt(_smoothLookTarget);
+    // Subtle dynamic chase-cam horizon lean synced with motorcycle banking
+    this.camera.rotateZ(this.bikeLean * 0.065);
   }
 
   private getDhakaZoneLabel(): string {
@@ -4667,6 +5733,23 @@ export class HeroRastarEngine {
       if (p.mode === 'chasing') angryMobCount += 1;
     }
 
+    const wantedLevel = this.getWantedLevel();
+    let policeCount = 0;
+    let policeNearestMeters = 999;
+    if (wantedLevel > 0) {
+      for (const u of this.policeUnits) {
+        if (u.active) {
+          policeCount += 1;
+          const d = Math.round(Math.hypot(u.x - this.playerX, u.z - this.playerZ));
+          if (d < policeNearestMeters) policeNearestMeters = d;
+        }
+      }
+    }
+    const policeCooldownNorm =
+      wantedLevel > 0
+        ? THREE.MathUtils.clamp(this.policeCaptureRemainingSec / Math.max(1, this.policeCaptureMaxSec), 0, 1)
+        : 0;
+
     const scoreInt = Math.floor(this.score);
     const m = this.getCurrentMission();
     const mission: HudMission = {
@@ -4707,6 +5790,12 @@ export class HeroRastarEngine {
       ruleBreakCount: this.ruleBreakCount,
       collectiblesCount: this.collectiblesCount,
       angryMobCount,
+      wantedLevel,
+      policeCount,
+      policeNearestMeters,
+      policeCooldownNorm,
+      policeRemainingSec: Math.ceil(this.policeCaptureRemainingSec),
+      policeCaptureMaxSec: Math.round(this.policeCaptureMaxSec),
       activeViolation: this.activeViolation,
       funnyMessage: this.funnyMessage,
       latestPopup: this.latestPopup,

@@ -5,6 +5,7 @@ import { GAME_CONFIG, VEHICLE_SPECS, type BikeTierId, type TrafficLightPhase, ty
 export interface HeroBikeRig {
   group: THREE.Group;
   leanGroup: THREE.Group;
+  riderGroup: THREE.Group;
   frontFork: THREE.Group;
   frontWheel: THREE.Group;
   rearWheel: THREE.Group;
@@ -21,6 +22,33 @@ export interface TrafficModelRig {
   halfWidth: number;
   halfLength: number;
   isLarge: boolean;
+  lightbarLeftMat?: THREE.MeshStandardMaterial;
+  lightbarRightMat?: THREE.MeshStandardMaterial;
+}
+
+export interface PoliceHelicopterRig {
+  group: THREE.Group;
+  mainRotor: THREE.Group;
+  tailRotor: THREE.Group;
+  beaconLeftMat: THREE.MeshStandardMaterial;
+  beaconRightMat: THREE.MeshStandardMaterial;
+}
+
+export interface PoliceArrestSquadRig {
+  group: THREE.Group;
+  officerA: THREE.Group;
+  officerB: THREE.Group;
+  leftLegA: THREE.Mesh;
+  rightLegA: THREE.Mesh;
+  leftLegB: THREE.Mesh;
+  rightLegB: THREE.Mesh;
+  armsGroupA: THREE.Group;
+  armsGroupB: THREE.Group;
+  captiveRider: THREE.Group;
+  captiveArmL: THREE.Mesh;
+  captiveArmR: THREE.Mesh;
+  captiveLegL: THREE.Mesh;
+  captiveLegR: THREE.Mesh;
 }
 
 export interface PedestrianRig {
@@ -530,10 +558,17 @@ export function buildHeroMotorcycle(
     frontFork.add(mirrorHead);
   }
 
-  // Rider
+  // Rider (wearing Hero Motorsport T-Shirt!)
+  const riderGroup = new THREE.Group();
+  leanGroup.add(riderGroup);
+
   const jacketMat = new THREE.MeshStandardMaterial({
-    color: isKarizma ? 0x064e3b : isXtreme ? 0x1f2937 : 0x0f172a,
-    roughness: 0.7,
+    map: textures.heroRiderTshirt,
+    roughness: 0.62,
+  });
+  const sleeveMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    roughness: 0.58,
   });
   const accentMat = new THREE.MeshStandardMaterial({
     color: trimAccentColor,
@@ -547,63 +582,67 @@ export function buildHeroMotorcycle(
   });
   const visorMat = new THREE.MeshPhysicalMaterial({ color: 0x09090b, roughness: 0.08, metalness: 0.88, clearcoat: 1.0 });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.25), jacketMat);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.54, 0.25), jacketMat);
   torso.position.set(0, 1.18, 0.16);
   torso.rotation.x = 0.44;
   torso.castShadow = true;
-  leanGroup.add(torso);
+  riderGroup.add(torso);
 
-  const jacketStripe = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.1, 0.26), accentMat);
-  jacketStripe.position.set(0, 1.24, 0.18);
-  jacketStripe.rotation.x = 0.44;
-  leanGroup.add(jacketStripe);
+  const tshirtBackPrint = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.36, 0.48),
+    new THREE.MeshBasicMaterial({ map: textures.heroRiderTshirt })
+  );
+  tshirtBackPrint.position.set(0, 1.19, 0.292);
+  tshirtBackPrint.rotation.x = 0.44;
+  riderGroup.add(tshirtBackPrint);
 
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), helmetMat);
   helmet.position.set(0, 1.52, -0.04);
   helmet.castShadow = true;
-  leanGroup.add(helmet);
+  riderGroup.add(helmet);
 
   const chinBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.18), helmetMat);
   chinBar.position.set(0, 1.44, -0.11);
-  leanGroup.add(chinBar);
+  riderGroup.add(chinBar);
 
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.14), visorMat);
   visor.position.set(0, 1.52, -0.15);
-  leanGroup.add(visor);
+  riderGroup.add(visor);
 
   const armGeo = new THREE.BoxGeometry(0.105, 0.42, 0.105);
   const legMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.82 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.65 });
 
   for (const sx of [-1, 1]) {
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), accentMat);
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 6), sleeveMat);
     shoulder.position.set(sx * 0.21, 1.33, 0.04);
-    leanGroup.add(shoulder);
+    riderGroup.add(shoulder);
 
-    const arm = new THREE.Mesh(armGeo, jacketMat);
+    const arm = new THREE.Mesh(armGeo, sleeveMat);
     arm.position.set(sx * 0.26, 1.17, -0.24);
     arm.rotation.x = 1.08;
     arm.rotation.z = sx * 0.18;
-    leanGroup.add(arm);
+    riderGroup.add(arm);
 
     const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.36, 0.15), legMat);
     thigh.position.set(sx * 0.21, 0.77, 0.16);
     thigh.rotation.x = -0.68;
-    leanGroup.add(thigh);
+    riderGroup.add(thigh);
 
     const shin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.13), legMat);
     shin.position.set(sx * 0.22, 0.54, 0.09);
     shin.rotation.x = 0.26;
-    leanGroup.add(shin);
+    riderGroup.add(shin);
 
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.22), bootMat);
     boot.position.set(sx * 0.22, 0.36, 0.08);
-    leanGroup.add(boot);
+    riderGroup.add(boot);
   }
 
   return {
     group: root,
     leanGroup,
+    riderGroup,
     frontFork,
     frontWheel,
     rearWheel,
@@ -1211,23 +1250,60 @@ export function buildTrafficVehicle(
     windshield.position.set(0, 1.24, -len / 2 - 0.02);
     group.add(windshield);
 
-    // Police / RAB / Ambulance Roof Lightbar
+    // Police / RAB / Ambulance Roof Lightbar & Tactical Bumper / Headlights / Taillights
+    let lightbarLeftMat: THREE.MeshStandardMaterial | undefined;
+    let lightbarRightMat: THREE.MeshStandardMaterial | undefined;
     if (kind === 'police' || kind === 'rab' || kind === 'ambulance') {
-      const barL = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.18, 0.28),
-        new THREE.MeshStandardMaterial({
-          color: kind === 'ambulance' ? 0xef4444 : 0x3b82f6,
-          emissive: kind === 'ambulance' ? 0xdc2626 : 0x2563eb,
-          emissiveIntensity: 2.0,
-        })
-      );
+      lightbarLeftMat = new THREE.MeshStandardMaterial({
+        color: kind === 'ambulance' ? 0xef4444 : 0x3b82f6,
+        emissive: kind === 'ambulance' ? 0xdc2626 : 0x2563eb,
+        emissiveIntensity: 2.0,
+      });
+      const barL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.28), lightbarLeftMat);
       barL.position.set(-0.24, 1.68, -0.4);
-      const barR = new THREE.Mesh(
-        new THREE.BoxGeometry(0.42, 0.18, 0.28),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 2.0 })
-      );
+
+      lightbarRightMat = new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0xdc2626,
+        emissiveIntensity: 2.0,
+      });
+      const barR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.28), lightbarRightMat);
       barR.position.set(0.24, 1.68, -0.4);
-      group.add(barL, barR);
+
+      const barMount = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.06, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.6 })
+      );
+      barMount.position.set(0, 1.61, -0.4);
+      group.add(barMount, barL, barR);
+
+      // Front tactical push-bar + twin crisp headlights (self-lit lenses only, no overhead cones)
+      const headMat = new THREE.MeshStandardMaterial({
+        color: 0xfef9c3,
+        emissive: 0xfef08a,
+        emissiveIntensity: 1.5,
+      });
+      const tailMat = new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0xdc2626,
+        emissiveIntensity: 1.4,
+      });
+      for (const sx of [-1, 1]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.06), headMat);
+        hl.position.set(sx * (wid * 0.34), 0.72, -len / 2 - 0.02);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.06), tailMat);
+        tl.position.set(sx * (wid * 0.34), 0.74, len / 2 + 0.02);
+        group.add(hl, tl);
+      }
+
+      if (kind === 'police' || kind === 'rab') {
+        const pushBar = new THREE.Mesh(
+          new THREE.BoxGeometry(wid * 0.76, 0.28, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.75 })
+        );
+        pushBar.position.set(0, 0.56, -len / 2 - 0.07);
+        group.add(pushBar);
+      }
     }
 
     for (const [px, pz] of [
@@ -1242,7 +1318,15 @@ export function buildTrafficVehicle(
       wheels.push(w);
     }
 
-    return { group, wheels, halfWidth: spec.halfWidth, halfLength: spec.halfLength, isLarge };
+    return {
+      group,
+      wheels,
+      halfWidth: spec.halfWidth,
+      halfLength: spec.halfLength,
+      isLarge,
+      lightbarLeftMat,
+      lightbarRightMat,
+    };
   }
 
   // === LARGE TIER: LIVERIED BUSES (NITOL, NITOL STAFF, BRTC, HANIF, SHOHAG) ===
@@ -4039,6 +4123,547 @@ export function buildRoadsideLandmarkScene(
 
   return { group: g, halfW, halfD, centerOffsetX };
 }
+
+export function buildPoliceHelicopter(textures: ProceduralTextureSet): PoliceHelicopterRig {
+  const group = new THREE.Group();
+
+  const navyMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.28,
+    metalness: 0.45,
+  });
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    roughness: 0.35,
+    metalness: 0.15,
+  });
+  const stripeBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    roughness: 0.32,
+    metalness: 0.25,
+  });
+  const stripeRedMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    roughness: 0.35,
+    metalness: 0.2,
+  });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x082f49,
+    roughness: 0.08,
+    metalness: 0.75,
+  });
+  const metalMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    roughness: 0.35,
+    metalness: 0.8,
+  });
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.52,
+    metalness: 0.35,
+  });
+  const tipYellowMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xca8a04,
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+  });
+
+  // 1. Primary Fuselage Cabin (facing -Z)
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.35, 3.6), navyMat);
+  cabin.position.set(0, 0.95, 0);
+  group.add(cabin);
+
+  // Lower white livery belly fairing
+  const belly = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.48, 3.45), whiteMat);
+  belly.position.set(0, 0.5, 0.05);
+  group.add(belly);
+
+  // Side Police Livery Stripes & Door Panels
+  for (const sx of [-1, 1]) {
+    const blueStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 3.35), stripeBlueMat);
+    blueStripe.position.set(sx * 0.89, 0.78, 0);
+    const redStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 3.2), stripeRedMat);
+    redStripe.position.set(sx * 0.89, 0.64, 0.04);
+    const sideWin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 1.55), glassMat);
+    sideWin.position.set(sx * 0.88, 1.15, -0.45);
+    const liveryPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.1, 0.48),
+      new THREE.MeshBasicMaterial({ map: textures.policeLivery })
+    );
+    liveryPlate.position.set(sx * 0.91, 0.86, 0.45);
+    liveryPlate.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    group.add(blueStripe, redStripe, sideWin, liveryPlate);
+  }
+
+  // Tapered Nose Cone & Wrap-Around Cockpit Canopy
+  const noseLower = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.72, 1.35), navyMat);
+  noseLower.position.set(0, 0.68, -2.15);
+  noseLower.rotation.x = 0.22;
+  group.add(noseLower);
+
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.82, 1.48), glassMat);
+  canopy.position.set(0, 1.06, -1.92);
+  canopy.rotation.x = 0.42;
+  group.add(canopy);
+
+  // Dorsal Twin-Turbine Cowling & Exhaust Pipes
+  const engineCowling = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 2.35), whiteMat);
+  engineCowling.position.set(0, 1.78, 0.22);
+  group.add(engineCowling);
+
+  for (const sx of [-0.34, 0.34]) {
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.55, 10), metalMat);
+    exhaust.rotation.x = Math.PI / 2;
+    exhaust.position.set(sx, 1.8, 1.45);
+    group.add(exhaust);
+  }
+
+  // 2. Tail Boom, Horizontal Stabilizers & Vertical Tail Fin (+Z)
+  const tailBoom = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 4.1), navyMat);
+  tailBoom.position.set(0, 1.28, 3.35);
+  tailBoom.rotation.x = -0.05;
+  group.add(tailBoom);
+
+  const tailStripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 3.6), whiteMat);
+  tailStripe.position.set(0, 1.24, 3.25);
+  tailStripe.rotation.x = -0.05;
+  group.add(tailStripe);
+
+  const horizStab = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 0.52), stripeBlueMat);
+  horizStab.position.set(0, 1.3, 4.35);
+  group.add(horizStab);
+
+  const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.55, 0.82), navyMat);
+  tailFin.position.set(0, 1.88, 5.18);
+  tailFin.rotation.x = -0.24;
+  group.add(tailFin);
+
+  const tailFinAccent = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.72), stripeRedMat);
+  tailFinAccent.position.set(0, 2.28, 5.28);
+  tailFinAccent.rotation.x = -0.24;
+  group.add(tailFinAccent);
+
+  // 3. Tubular Landing Skids & Struts
+  for (const sx of [-0.92, 0.92]) {
+    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.85, 8), metalMat);
+    skid.rotation.x = Math.PI / 2;
+    skid.position.set(sx, 0.08, -0.15);
+    group.add(skid);
+
+    for (const sz of [-0.95, 0.85]) {
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.65, 8), metalMat);
+      strut.position.set(sx * 0.76, 0.32, sz);
+      strut.rotation.z = sx > 0 ? 0.42 : -0.42;
+      group.add(strut);
+    }
+  }
+
+  // 4. Compact Fuselage-Mounted Strobe Beacons ONLY (Zero overhead downward lights/cones!)
+  const beaconLeftMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 2.4,
+  });
+  const beaconRightMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 2.4,
+  });
+  const tailBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), beaconRightMat);
+  tailBeacon.position.set(0, 2.66, 5.38);
+  const bellyBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), beaconLeftMat);
+  bellyBeacon.position.set(0, 0.23, -1.15);
+  group.add(tailBeacon, bellyBeacon);
+
+  // 5. Spinning Main Rotor Assembly (4 high-contrast tipped blades + subtle blur ring)
+  const mainRotor = new THREE.Group();
+  mainRotor.position.set(0, 2.22, -0.05);
+
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.42, 10), metalMat);
+  mast.position.y = -0.14;
+  const hubCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 12), metalMat);
+  hubCap.position.y = 0.08;
+  mainRotor.add(mast, hubCap);
+
+  const rotorBlurDisc = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 4.35, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xcbd5e1,
+      transparent: true,
+      opacity: 0.12,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  rotorBlurDisc.rotation.x = -Math.PI / 2;
+  rotorBlurDisc.position.y = 0.08;
+  mainRotor.add(rotorBlurDisc);
+
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.y = (i * Math.PI) / 2;
+
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.04, 0.28), bladeMat);
+    blade.position.set(2.02, 0.11, 0);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.045, 0.29), tipYellowMat);
+    tip.position.set(4.12, 0.11, 0);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.046, 0.29), whiteMat);
+    stripe.position.set(3.65, 0.11, 0);
+
+    arm.add(blade, tip, stripe);
+    mainRotor.add(arm);
+  }
+  group.add(mainRotor);
+
+  // 6. Spinning Tail Rotor Assembly (port side of tail fin)
+  const tailRotor = new THREE.Group();
+  tailRotor.position.set(-0.22, 1.92, 5.26);
+
+  const tailHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.18, 10), metalMat);
+  tailHub.rotation.z = Math.PI / 2;
+  tailRotor.add(tailHub);
+
+  for (let i = 0; i < 4; i++) {
+    const tArm = new THREE.Group();
+    tArm.rotation.x = (i * Math.PI) / 2;
+
+    const tBlade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.68, 0.12), bladeMat);
+    tBlade.position.set(-0.06, 0.36, 0);
+    const tTip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.125), tipYellowMat);
+    tTip.position.set(-0.06, 0.76, 0);
+    tArm.add(tBlade, tTip);
+    tailRotor.add(tArm);
+  }
+  group.add(tailRotor);
+
+  return {
+    group,
+    mainRotor,
+    tailRotor,
+    beaconLeftMat,
+    beaconRightMat,
+  };
+}
+
+export function buildPoliceArrestSquad(textures: ProceduralTextureSet): PoliceArrestSquadRig {
+  const group = new THREE.Group();
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.72 });
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.65 }); // DMP Police navy-blue
+  const vestMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.45 }); // High-vis Dhaka police vest
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.5 });
+
+  const makeOfficer = (offsetX: number) => {
+    const officer = new THREE.Group();
+    officer.position.set(offsetX, 0, 0);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.24), shirtMat);
+    torso.position.y = 1.08;
+    torso.castShadow = true;
+    officer.add(torso);
+
+    const vest = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.42, 0.26), vestMat);
+    vest.position.y = 1.1;
+    officer.add(vest);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 10, 10), skinMat);
+    head.position.y = 1.56;
+    officer.add(head);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.11, 10), capMat);
+    cap.position.y = 1.7;
+    const capPeak = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.14), capMat);
+    capPeak.position.set(0, 1.66, 0.14);
+    officer.add(cap, capPeak);
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.68, 0.18), pantsMat);
+    leftLeg.position.set(-0.12, 0.36, 0);
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.68, 0.18), pantsMat);
+    rightLeg.position.set(0.12, 0.36, 0);
+    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.24), bootMat);
+    bootL.position.set(0, -0.32, 0.03);
+    leftLeg.add(bootL);
+    const bootR = bootL.clone();
+    rightLeg.add(bootR);
+    officer.add(leftLeg, rightLeg);
+
+    // Shoulder-pivoted arms so both hands lift straight up overhead to hold the player!
+    const armsGroup = new THREE.Group();
+    armsGroup.position.set(0, 1.34, 0);
+    for (const sx of [-1, 1]) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.58, 0.14), shirtMat);
+      arm.position.set(sx * 0.28, -0.22, 0);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), skinMat);
+      hand.position.set(0, -0.3, 0);
+      arm.add(hand);
+      armsGroup.add(arm);
+    }
+    officer.add(armsGroup);
+
+    group.add(officer);
+    return { officer, leftLeg, rightLeg, armsGroup };
+  };
+
+  const a = makeOfficer(-0.52);
+  const b = makeOfficer(0.52);
+
+  // Captive Hero Rider (wearing the Hero T-shirt!) carried overhead in the officers' hands
+  const captiveRider = new THREE.Group();
+  captiveRider.position.set(0, 1.98, 0);
+
+  const riderTorso = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.56, 0.24),
+    new THREE.MeshStandardMaterial({ map: textures.heroRiderTshirt, roughness: 0.6 })
+  );
+  riderTorso.rotation.z = Math.PI / 2; // carried sideways/overhead across both officers' hands!
+  captiveRider.add(riderTorso);
+
+  const riderHelmet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.2, metalness: 0.4 })
+  );
+  riderHelmet.position.set(-0.44, 0.05, 0);
+  const riderVisor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.12, 0.12, 0.24),
+    new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.1 })
+  );
+  riderVisor.position.set(-0.49, 0.06, 0.08);
+  captiveRider.add(riderHelmet, riderVisor);
+
+  const jeansMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.8 });
+  const redSleeveMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+
+  const captiveArmL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.12), redSleeveMat);
+  captiveArmL.position.set(-0.18, 0.22, -0.2);
+  const captiveArmR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.12), redSleeveMat);
+  captiveArmR.position.set(-0.18, 0.22, 0.2);
+  const captiveLegL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), jeansMat);
+  captiveLegL.position.set(0.48, -0.04, -0.1);
+  const captiveLegR = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), jeansMat);
+  captiveLegR.position.set(0.48, -0.04, 0.1);
+
+  captiveRider.add(captiveArmL, captiveArmR, captiveLegL, captiveLegR);
+  captiveRider.visible = false;
+  group.add(captiveRider);
+
+  return {
+    group,
+    officerA: a.officer,
+    officerB: b.officer,
+    leftLegA: a.leftLeg,
+    rightLegA: a.rightLeg,
+    leftLegB: b.leftLeg,
+    rightLegB: b.rightLeg,
+    armsGroupA: a.armsGroup,
+    armsGroupB: b.armsGroup,
+    captiveRider,
+    captiveArmL,
+    captiveArmR,
+    captiveLegL,
+    captiveLegR,
+  };
+}
+
+export function buildPoliceBikeRig(textures: ProceduralTextureSet, variantIdx = 0): TrafficModelRig {
+  const group = new THREE.Group();
+  const wheels: THREE.Object3D[] = [];
+
+  addContactShadow(group, textures.contactShadow, 1.15, 2.35);
+
+  const whiteMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.22,
+    metalness: 0.25,
+    clearcoat: 0.85,
+  });
+  const navyMat = new THREE.MeshStandardMaterial({
+    color: 0x0f2557,
+    roughness: 0.35,
+    metalness: 0.35,
+  });
+  const darkMetal = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.45,
+    metalness: 0.72,
+  });
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.16,
+    metalness: 0.92,
+  });
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.82 });
+  const vestMat = new THREE.MeshStandardMaterial({
+    color: variantIdx % 2 === 0 ? 0x84cc16 : 0x38bdf8,
+    roughness: 0.45,
+  });
+  const uniformMat = new THREE.MeshStandardMaterial({ color: 0x0f2557, roughness: 0.65 });
+  const helmetMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    roughness: 0.18,
+    metalness: 0.2,
+    clearcoat: 0.9,
+  });
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.1, metalness: 0.85 });
+
+  const makeBikeWheel = (zPos: number) => {
+    const wg = new THREE.Group();
+    wg.position.set(0, 0.32, zPos);
+    const tire = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.08, 10, 18),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.88 })
+    );
+    tire.rotation.y = Math.PI / 2;
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 0.11, 12),
+      chromeMat
+    );
+    rim.rotation.z = Math.PI / 2;
+    wg.add(tire, rim);
+    group.add(wg);
+    wheels.push(wg);
+  };
+
+  makeBikeWheel(-0.76);
+  makeBikeWheel(0.74);
+
+  // Chassis, Engine & Twin Chrome Exhausts
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 1.15), darkMetal);
+  frame.position.set(0, 0.56, 0.02);
+  group.add(frame);
+
+  for (const sx of [-0.18, 0.18]) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.85, 8), chromeMat);
+    pipe.rotation.x = Math.PI / 2;
+    pipe.position.set(sx, 0.42, 0.38);
+    group.add(pipe);
+  }
+
+  // Front Fork, Police Fairing Cowl, Windscreen & Headlight
+  for (const sx of [-0.11, 0.11]) {
+    const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.72, 8), chromeMat);
+    fork.position.set(sx, 0.64, -0.58);
+    fork.rotation.x = -0.36;
+    group.add(fork);
+  }
+
+  const frontFairing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.44), whiteMat);
+  frontFairing.position.set(0, 0.9, -0.52);
+  frontFairing.rotation.x = 0.18;
+  group.add(frontFairing);
+
+  const fairingStripe = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.1, 0.36), navyMat);
+  fairingStripe.position.set(0, 0.84, -0.52);
+  group.add(fairingStripe);
+
+  const windscreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.38, 0.28, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, roughness: 0.1 })
+  );
+  windscreen.position.set(0, 1.15, -0.56);
+  windscreen.rotation.x = -0.55;
+  group.add(windscreen);
+
+  const headlight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.12, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfef08a, emissiveIntensity: 2.2 })
+  );
+  headlight.position.set(0, 0.88, -0.75);
+  group.add(headlight);
+
+  // Fuel Tank, Saddle, Side Panniers & DMP Tail Strobe Pole
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.56), whiteMat);
+  tank.position.set(0, 0.86, -0.14);
+  const tankBand = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.5), navyMat);
+  tankBand.position.set(0, 0.87, -0.14);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.56), seatMat);
+  seat.position.set(0, 0.81, 0.36);
+  group.add(tank, tankBand, seat);
+
+  for (const sx of [-0.24, 0.24]) {
+    const pannier = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.28, 0.42), whiteMat);
+    pannier.position.set(sx, 0.64, 0.56);
+    const pannierBand = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.07, 0.4), navyMat);
+    pannierBand.position.set(sx, 0.68, 0.56);
+    group.add(pannier, pannierBand);
+  }
+
+  const taillight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.09, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.8 })
+  );
+  taillight.position.set(0, 0.78, 0.86);
+  group.add(taillight);
+
+  // Flashing Police Red & Blue Strobes (on Front Cowl + Rear Police Strobe Pole)
+  const lightbarLeftMat = new THREE.MeshStandardMaterial({
+    color: 0x3b82f6,
+    emissive: 0x2563eb,
+    emissiveIntensity: 2.6,
+  });
+  const lightbarRightMat = new THREE.MeshStandardMaterial({
+    color: 0xef4444,
+    emissive: 0xdc2626,
+    emissiveIntensity: 2.6,
+  });
+
+  const strobePole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 8), chromeMat);
+  strobePole.position.set(-0.18, 1.18, 0.82);
+  const rearStrobeBlue = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), lightbarLeftMat);
+  rearStrobeBlue.position.set(-0.18, 1.56, 0.82);
+  const frontStrobeBlue = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.1), lightbarLeftMat);
+  frontStrobeBlue.position.set(-0.18, 0.96, -0.71);
+  const frontStrobeRed = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.1), lightbarRightMat);
+  frontStrobeRed.position.set(0.18, 0.96, -0.71);
+  group.add(strobePole, rearStrobeBlue, frontStrobeBlue, frontStrobeRed);
+
+  // Uniformed DMP Police Officer Rider
+  const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.66, 8), chromeMat);
+  handlebar.rotation.z = Math.PI / 2;
+  handlebar.position.set(0, 1.04, -0.44);
+  group.add(handlebar);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.52, 0.24), vestMat);
+  torso.position.set(0, 1.18, 0.18);
+  torso.rotation.x = 0.36;
+  torso.castShadow = true;
+  group.add(torso);
+
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), helmetMat);
+  helmet.position.set(0, 1.52, 0.0);
+  const helmetBand = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.168, 0.05, 12), navyMat);
+  helmetBand.position.set(0, 1.5, 0.0);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.14), visorMat);
+  visor.position.set(0, 1.51, -0.11);
+  group.add(helmet, helmetBand, visor);
+
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.4, 0.1), uniformMat);
+    arm.position.set(sx * 0.25, 1.16, -0.18);
+    arm.rotation.x = 1.02;
+    arm.rotation.z = sx * 0.16;
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.36, 0.15), uniformMat);
+    thigh.position.set(sx * 0.2, 0.78, 0.18);
+    thigh.rotation.x = -0.65;
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.12), seatMat);
+    shin.position.set(sx * 0.21, 0.54, 0.1);
+    shin.rotation.x = 0.22;
+    group.add(arm, thigh, shin);
+  }
+
+  return {
+    group,
+    wheels,
+    halfWidth: 0.44,
+    halfLength: 1.15,
+    isLarge: false,
+    lightbarLeftMat,
+    lightbarRightMat,
+  };
+}
+
 
 
 

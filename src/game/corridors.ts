@@ -493,6 +493,72 @@ const SPINE_LANDMARK_SPECS: readonly {
   { id: 'house_building', z: -6360, side: -1, style: 'tower', texKey: 'houseBuilding', facadeIdx: 2, halfD: 14 },
 ];
 
+// Periodic Niloy Hero Showrooms on BOTH sides of Tejgaon -> Mohakhali -> Banani -> Airport -> Uttara Spine
+// (side: -1 = West/Outbound Northbound, side: 1 = East/Return Southbound), clear of all flyovers, fuel stations & landmarks.
+const SPINE_SHOWROOM_SPECS: readonly {
+  id: string;
+  labelBn: string;
+  z: number;
+  side: -1 | 1;
+  isFlagship?: boolean;
+}[] = [
+  // West side (Outbound Northbound)
+  { id: 'tejgaon_showroom', labelBn: 'তেজগাঁও নিলয় হিরো ফ্ল্যাগশিপ শোরুম', z: CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z, side: -1, isFlagship: true },
+  { id: 'mohakhali_showroom', labelBn: 'মহাখালী স্টেশন হিরো শোরুম', z: -1662, side: -1 },
+  { id: 'banani_showroom', labelBn: 'বনানী স্টেশন হিরো শোরুম', z: -2230, side: -1 },
+  { id: 'kuril_showroom', labelBn: 'কুড়িল স্টেশন হিরো শোরুম', z: -3180, side: -1 },
+  { id: 'radisson_west_showroom', labelBn: 'র‍্যাডিসন-কুড়িল পশ্চিম হিরো শোরুম', z: -3540, side: -1 },
+  { id: 'airport_showroom', labelBn: 'বিমানবন্দর স্টেশন হিরো শোরুম', z: -4080, side: -1 },
+  { id: 'uttara_south_west_showroom', labelBn: 'উত্তরা দক্ষিণ-পশ্চিম হিরো শোরুম', z: -4820, side: -1 },
+  { id: 'josimuddin_west_showroom', labelBn: 'জসীমউদ্দীন পশ্চিম হিরো শোরুম', z: -5280, side: -1 },
+  { id: 'azampur_showroom', labelBn: 'আজমপুর-জসীমউদ্দীন স্টেশন হিরো শোরুম', z: -6160, side: -1 },
+  { id: 'uttara_showroom', labelBn: 'উত্তরা নিলয় হিরো শোরুম', z: CORRIDOR_CONFIG.UTTARA_SHOWROOM_Z, side: -1 },
+  // East side (Return Southbound)
+  { id: 'tejgaon_east_showroom', labelBn: 'তেজগাঁও পূর্ব রিটার্ন হিরো শোরুম', z: -1240, side: 1 },
+  { id: 'nabisco_east_showroom', labelBn: 'তেজগাঁও-নাবিস্কো পূর্ব হিরো শোরুম', z: -1540, side: 1 },
+  { id: 'banani_south_east_showroom', labelBn: 'মহাখালী-বনানী পূর্ব হিরো শোরুম', z: -2160, side: 1 },
+  { id: 'banani_east_showroom', labelBn: 'বনানী পূর্ব রিটার্ন হিরো শোরুম', z: -2500, side: 1 },
+  { id: 'kuril_east_showroom', labelBn: 'কুড়িল পূর্ব রিটার্ন হিরো শোরুম', z: -3060, side: 1 },
+  { id: 'khilkhet_east_showroom', labelBn: 'খিলক্ষেত পূর্ব হিরো শোরুম', z: -3560, side: 1 },
+  { id: 'airport_north_east_showroom', labelBn: 'বিমানবন্দর উত্তর-পূর্ব হিরো শোরুম', z: -4820, side: 1 },
+  { id: 'josimuddin_east_showroom', labelBn: 'জসীমউদ্দীন পূর্ব রিটার্ন হিরো শোরুম', z: -5360, side: 1 },
+  { id: 'rajlakshmi_east_showroom', labelBn: 'রাজলক্ষ্মী পূর্ব হিরো শোরুম', z: -5960, side: 1 },
+  { id: 'uttara_east_showroom', labelBn: 'উত্তরা পূর্ব রিটার্ন হিরো শোরুম', z: -6740, side: 1 },
+];
+
+// Periodic Niloy Hero Showrooms on BOTH sides of 300ft / Purbachal Expressway
+// (side: -1 = North/Outbound Eastbound, side: 1 = South/Return Westbound).
+const EXP300_SHOWROOM_SPECS: readonly {
+  id: string;
+  labelBn: string;
+  x: number;
+  side: -1 | 1;
+}[] = [
+  // North side (Outbound Eastbound Keep-Left)
+  { id: 'exp300_north_920_showroom', labelBn: '৩০০ ফিট বালু উত্তর হিরো শোরুম', x: 920, side: -1 },
+  { id: 'exp300_north_1160_showroom', labelBn: 'জলসিঁড়ি উত্তর হিরো শোরুম', x: 1160, side: -1 },
+  { id: 'exp300_north_1980_showroom', labelBn: 'পূর্বাচল লেক উত্তর হিরো শোরুম', x: 1980, side: -1 },
+  { id: 'exp300_north_2520_showroom', labelBn: 'পূর্বাচল সেক্টর-১ উত্তর হিরো শোরুম', x: 2520, side: -1 },
+  { id: 'exp300_north_3020_showroom', labelBn: 'পূর্বাচল সেক্টর-৪ উত্তর হিরো শোরুম', x: 3020, side: -1 },
+  { id: 'exp300_north_3360_showroom', labelBn: 'পূর্বাচল সেক্টর-৭ উত্তর হিরো শোরুম', x: 3360, side: -1 },
+  { id: 'exp300_north_3860_showroom', labelBn: 'পূর্বাচল সেক্টর-১১ উত্তর হিরো শোরুম', x: 3860, side: -1 },
+  { id: 'exp300_north_4220_showroom', labelBn: 'পূর্বাচল সেক্টর-১৪ উত্তর হিরো শোরুম', x: 4220, side: -1 },
+  { id: 'exp300_north_4660_showroom', labelBn: 'পূর্বাচল সেক্টর-১৭ উত্তর হিরো শোরুম', x: 4660, side: -1 },
+  { id: 'exp300_north_5000_showroom', labelBn: 'পূর্বাচল শেষ মোড় উত্তর হিরো শোরুম', x: 5000, side: -1 },
+  // South side (Return Westbound Keep-Left)
+  { id: 'exp300_south_735_showroom', labelBn: 'বসুন্ধরা গেট দক্ষিণ হিরো শোরুম', x: 735, side: 1 },
+  { id: 'exp300_south_1160_showroom', labelBn: 'জলসিঁড়ি দক্ষিণ হিরো শোরুম', x: 1160, side: 1 },
+  { id: 'neela_market_showroom', labelBn: 'নীলা মার্কেট হিরো শোরুম (৩০০ ফিট)', x: CORRIDOR_CONFIG.NEELA_SHOWROOM_X, side: 1 },
+  { id: 'exp300_south_1700_showroom', labelBn: 'পূর্বাচল এক্সপো দক্ষিণ হিরো শোরুম', x: 1700, side: 1 },
+  { id: 'exp300_south_2100_showroom', labelBn: 'নিঝুম পল্লী দক্ষিণ হিরো শোরুম', x: 2100, side: 1 },
+  { id: 'exp300_south_2760_showroom', labelBn: 'পূর্বাচল সেক্টর-৩ দক্ষিণ হিরো শোরুম', x: 2760, side: 1 },
+  { id: 'exp300_south_3300_showroom', labelBn: 'পূর্বাচল সেক্টর-৬ দক্ষিণ হিরো শোরুম', x: 3300, side: 1 },
+  { id: 'exp300_south_3640_showroom', labelBn: 'পূর্বাচল সেক্টর-১০ দক্ষিণ হিরো শোরুম', x: 3640, side: 1 },
+  { id: 'exp300_south_4120_showroom', labelBn: 'পূর্বাচল সেক্টর-১৩ দক্ষিণ হিরো শোরুম', x: 4120, side: 1 },
+  { id: 'exp300_south_4460_showroom', labelBn: 'পূর্বাচল সেক্টর-১৬ দক্ষিণ হিরো শোরুম', x: 4460, side: 1 },
+  { id: 'exp300_south_4840_showroom', labelBn: 'পূর্বাচল শেষ প্রান্ত দক্ষিণ হিরো শোরুম', x: 4840, side: 1 },
+];
+
 export function clampToDrivableCorridors(
   x: number,
   z: number,
@@ -1404,8 +1470,8 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     const isTurnoffBlock = b === 13 || b === 14; // z = -1120 lies at boundary of blocks 13 & 14
     const metroPump = metroFuelStops.find((stop) => Math.abs(stop.z - baseZ) < blockLen / 2);
     for (const side of [-1, 1]) {
-      // Leave east sidewalk open at Tejgaon turnoff (-1134..-1106) and open around Metro End U-Turn (b=15)
-      if (b === 15 || metroPump) continue;
+      // Leave east sidewalk open at Tejgaon turnoff (-1134..-1106), around Metro End U-Turn (b=15), and at showroom bays
+      if (b === 15 || metroPump || (b === 11 && side === -1) || (b === 13 && side === -1)) continue;
       if (side === 1 && (b === 13 || b === 14)) {
         const segLen = 24;
         const sw = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.11, segLen), sidewalkMat);
@@ -1491,14 +1557,74 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       }
     }
 
-    // Agargaon Metro Station at b === 11 (z = -920)
+    // Agargaon Metro Station + Hero Showroom at b === 11 (z = -920)
     if (b === 11) {
       const station = buildMetroStation(textures, 3);
       g.add(station);
+
+      const agShowroom = buildNiloyHeroShowroom(textures, true);
+      const agX = -10.2;
+      agShowroom.group.position.set(agX, 0, 0);
+      g.add(agShowroom.group);
+      displayBikes.push(...agShowroom.displayBikes);
+      for (const st of agShowroom.attendants) {
+        staff.push({
+          rig: st.rig,
+          worldX: agX + st.localX,
+          baseZ: baseZ + st.localZ,
+          baseYaw: st.baseYaw,
+          idx: staff.length,
+        });
+      }
+      showrooms.push({
+        id: 'agargaon_metro_showroom',
+        labelBn: 'আগারগাঁও মেট্রো হিরো শোরুম',
+        padMinX: -12.8,
+        padMaxX: -7.2,
+        padMinZ: baseZ - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+        padMaxZ: baseZ + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      });
+      solidBuildings.push({
+        id: 'Bld_agargaon_showroom',
+        minX: agX - 13.3,
+        maxX: agX - 3.4,
+        minZ: baseZ - 9.5,
+        maxZ: baseZ + 9.5,
+      });
     }
 
-    // Tejgaon Turnoff Giant Billboard, Overhead Gantry & Pavement Turn Arrows at b === 13 (z = -1080)
+    // Tejgaon Turnoff Giant Billboard, Overhead Gantry, West Showroom & Pavement Turn Arrows at b === 13 (z = -1080)
     if (b === 13) {
+      const metroWestSr = buildNiloyHeroShowroom(textures, true);
+      const mwX = -10.2;
+      metroWestSr.group.position.set(mwX, 0, 0);
+      g.add(metroWestSr.group);
+      displayBikes.push(...metroWestSr.displayBikes);
+      for (const st of metroWestSr.attendants) {
+        staff.push({
+          rig: st.rig,
+          worldX: mwX + st.localX,
+          baseZ: baseZ + st.localZ,
+          baseYaw: st.baseYaw,
+          idx: staff.length,
+        });
+      }
+      showrooms.push({
+        id: 'metro_tejgaon_west_showroom',
+        labelBn: 'তেজগাঁও মোড় মেট্রো হিরো শোরুম',
+        padMinX: -12.8,
+        padMaxX: -7.2,
+        padMinZ: baseZ - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+        padMaxZ: baseZ + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      });
+      solidBuildings.push({
+        id: 'Bld_metro_tejgaon_west_showroom',
+        minX: mwX - 13.3,
+        maxX: mwX - 3.4,
+        minZ: baseZ - 9.5,
+        maxZ: baseZ + 9.5,
+      });
+
       const billboard = buildTejgaonTurnBillboard(textures.tejgaonTurnBillboard);
       billboard.position.set(14.8, 0, -12);
       billboard.rotation.y = -0.24;
@@ -1521,6 +1647,7 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       const worldSlotZ = baseZ + slotZ;
       if (worldSlotZ < -1198) continue;
       for (const side of [-1, 1]) {
+        if (side === -1 && (b === 11 || b === 13) && Math.abs(slotZ) < 20) continue;
         if (side === 1 && Math.abs(worldSlotZ - CORRIDOR_CONFIG.TEJGAON_TURNOFF_Z) < 30) continue;
         if (metroPump && Math.abs(worldSlotZ - metroPump.z) < 20) continue;
         const cx = side * 20.5;
@@ -1784,19 +1911,32 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       (baseZ <= -2660 && baseZ >= -2980);
     const openEast = baseZ <= -2660 && baseZ >= -2980;
     const isUTurnBlock = baseZ > -1070 || baseZ < CORRIDOR_CONFIG.UTTARA_UTURN_Z + 30;
-    const skipShowroomWest =
-      Math.abs(baseZ - CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z) < 35 ||
-      Math.abs(baseZ - CORRIDOR_CONFIG.UTTARA_SHOWROOM_Z) < 35;
-    const skipPumpWest =
-      Math.abs(baseZ - CORRIDOR_CONFIG.TEJGAON_PUMP_Z) < 35 ||
-      Math.abs(baseZ - CORRIDOR_CONFIG.BANANI_PUMP_Z) < 35 ||
-      Math.abs(baseZ - CORRIDOR_CONFIG.UTTARA_PUMP_Z) < 35;
+    const westPumpCutouts: [number, number][] = [
+      CORRIDOR_CONFIG.TEJGAON_PUMP_Z,
+      CORRIDOR_CONFIG.BANANI_PUMP_Z,
+      CORRIDOR_CONFIG.UTTARA_PUMP_Z,
+    ].map((pz) => [pz - 13, pz + 13]);
 
-    const sidewalkSpans = subtractIntervals(zEnd, zStart, [[-5669, -5651]]);
-    for (const side of [-1, 1]) {
-      if (isUTurnBlock || (side === -1 && (openWest || skipShowroomWest || skipPumpWest)) || (side === 1 && openEast)) {
+    for (const side of [-1, 1] as const) {
+      if (isUTurnBlock || (side === -1 && openWest) || (side === 1 && openEast)) {
         continue;
       }
+      const sideCutouts: [number, number][] = [[-5669, -5651]];
+      for (const sr of SPINE_SHOWROOM_SPECS) {
+        if (sr.side === side) {
+          const padH = sr.isFlagship ? 18 : 13;
+          sideCutouts.push([sr.z - padH, sr.z + padH]);
+        }
+      }
+      if (side === -1) {
+        sideCutouts.push(...westPumpCutouts);
+      }
+      for (const f of SPINE_EXTRA_FUEL) {
+        if (f.side === side) {
+          sideCutouts.push([f.z - 13, f.z + 13]);
+        }
+      }
+      const sidewalkSpans = subtractIntervals(zEnd, zStart, sideCutouts);
       for (const [sa, sb] of sidewalkSpans) {
         const spanLen = sb - sa;
         if (spanLen < 0.5) continue;
@@ -1837,13 +1977,14 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         if (SPINE_EXTRA_FUEL.some((f) => Math.abs(worldZ - f.z) < 24)) continue;
         // Reserve real-world Dhaka landmark parcels along Mohakhali -> Uttara.
         if (SPINE_LANDMARK_SPECS.some((lm) => lm.side === side && Math.abs(worldZ - lm.z) < lm.halfD + 11)) continue;
+        if (SPINE_SHOWROOM_SPECS.some((sr) => sr.side === side && Math.abs(worldZ - sr.z) < (sr.isFlagship ? 32 : 22))) {
+          continue;
+        }
         if (
           side === -1 &&
-          (Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z) < 32 ||
-            Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_PUMP_Z) < 22 ||
+          (Math.abs(worldZ - CORRIDOR_CONFIG.TEJGAON_PUMP_Z) < 22 ||
             Math.abs(worldZ - CORRIDOR_CONFIG.BANANI_PUMP_Z) < 22 ||
-            Math.abs(worldZ - CORRIDOR_CONFIG.UTTARA_PUMP_Z) < 22 ||
-            Math.abs(worldZ - CORRIDOR_CONFIG.UTTARA_SHOWROOM_Z) < 24)
+            Math.abs(worldZ - CORRIDOR_CONFIG.UTTARA_PUMP_Z) < 22)
         ) {
           continue;
         }
@@ -1921,13 +2062,14 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
 
   // Spine Landmarks Chunk (Showrooms, Pumps, Foot-Overbridges, Gantries, U-Turns, Flyovers)
   {
-    // Helper to add a spine showroom at exact Z
-    const addSpineShowroom = (id: string, labelBn: string, worldZ: number, isFlagship = false) => {
+    // Helper to add a spine showroom at exact Z on either West (-1) or East (+1) side
+    const addSpineShowroom = (id: string, labelBn: string, worldZ: number, side: -1 | 1, isFlagship = false) => {
       const g = new THREE.Group();
-      const srX = CORRIDOR_CONFIG.SPINE_X - 10.8;
+      const srX = CORRIDOR_CONFIG.SPINE_X + side * 10.8;
+      const facingRight = side < 0;
       const built = isFlagship
         ? buildTejgaonFlagshipShowroom(textures)
-        : buildNiloyHeroShowroom(textures, true);
+        : buildNiloyHeroShowroom(textures, facingRight);
       built.group.position.set(srX, 0, worldZ);
       g.add(built.group);
       displayBikes.push(...built.displayBikes);
@@ -1939,14 +2081,14 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         id,
         labelBn,
         padMinX: srX - 3.6,
-        padMaxX: srX + 3.4,
+        padMaxX: srX + 3.6,
         padMinZ: worldZ - padHalfLen,
         padMaxZ: worldZ + padHalfLen,
       });
       solidBuildings.push({
         id: `Bld_${id}`,
-        minX: isFlagship ? srX - 17.8 : srX - 13.3,
-        maxX: srX - 3.4,
+        minX: facingRight ? srX - (isFlagship ? 17.8 : 13.3) : srX + 3.4,
+        maxX: facingRight ? srX - 3.4 : srX + (isFlagship ? 17.8 : 13.3),
         minZ: worldZ - (isFlagship ? 17.5 : 9.5),
         maxZ: worldZ + (isFlagship ? 17.5 : 9.5),
       });
@@ -1973,11 +2115,12 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       registerChunk(`fuel_${id}`, CORRIDOR_CONFIG.SPINE_X, worldZ, 60, g);
     };
 
-    addSpineShowroom('tejgaon_showroom', 'তেজগাঁও নিলয় হিরো ফ্ল্যাগশিপ শোরুম', CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z, true);
+    for (const sr of SPINE_SHOWROOM_SPECS) {
+      addSpineShowroom(sr.id, sr.labelBn, sr.z, sr.side, sr.isFlagship ?? false);
+    }
     addSpineFuel('tejgaon_pump', 'তেজগাঁও হিরো তেল পাম্প', CORRIDOR_CONFIG.TEJGAON_PUMP_Z);
     addSpineFuel('banani_pump', 'বনানী হিরো তেল পাম্প', CORRIDOR_CONFIG.BANANI_PUMP_Z);
     addSpineFuel('uttara_pump', 'উত্তরা হিরো তেল পাম্প', CORRIDOR_CONFIG.UTTARA_PUMP_Z);
-    addSpineShowroom('uttara_showroom', 'উত্তরা নিলয় হিরো শোরুম', CORRIDOR_CONFIG.UTTARA_SHOWROOM_Z);
 
     // Real-world Mohakhali -> Uttara roadside landmarks (basic composite buildings + angled billboards)
     for (const lm of SPINE_LANDMARK_SPECS) {
@@ -2539,11 +2682,19 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     westRoad.position.set(0, 0.01, 11);
     g.add(westRoad);
 
-    // Outer landscaped service curbs
-    for (const sz of [-19.5, 19.5]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(actualLen, 0.14, 4.0), sidewalkMat);
-      curb.position.set(0, 0.05, sz);
-      g.add(curb);
+    // Outer landscaped service curbs (cut cleanly around both-sides Hero Showroom pads)
+    for (const side of [-1, 1] as const) {
+      const curbCutouts: [number, number][] = EXP300_SHOWROOM_SPECS
+        .filter((sr) => sr.side === side)
+        .map((sr) => [sr.x - 10.5, sr.x + 10.5]);
+      const curbSpans = subtractIntervals(xStart, segEnd, curbCutouts);
+      for (const [sa, sb] of curbSpans) {
+        const spanLen = sb - sa;
+        if (spanLen < 0.5) continue;
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(spanLen, 0.14, 4.0), sidewalkMat);
+        curb.position.set((sa + sb) * 0.5 - cx, 0.05, side * 19.5);
+        g.add(curb);
+      }
     }
 
     // Build Canal, Grass Banks, Guardrails, Lamps & Palms strictly on non-bridge sub-spans
@@ -2930,6 +3081,7 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         for (const side of [-1, 1] as const) {
           if (expPumpList.some((p) => p.side === side && Math.abs(bx - p.x) < 28)) continue;
           if (expLandmarkXs.some((s) => s.side === side && Math.abs(bx - s.x) < 24)) continue;
+          if (EXP300_SHOWROOM_SPECS.some((sr) => sr.side === side && Math.abs(bx - sr.x) < 26)) continue;
 
           const facadeIdx = Math.abs(Math.round(bx / 17) + (side > 0 ? 3 : 0));
           const signIdx = Math.abs(Math.round(bx / 26) * 3 + (side > 0 ? 9 : 4));
@@ -3015,36 +3167,60 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       g.add(stall);
     }
 
-    // Neela Market Hero Motors Showroom (South side at x = 1340)
-    const srBuilt = buildNiloyHeroShowroom(textures, false);
-    srBuilt.group.rotation.y = -Math.PI / 2;
-    srBuilt.group.position.set(CORRIDOR_CONFIG.NEELA_SHOWROOM_X, 0, CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.5);
-    g.add(srBuilt.group);
-    displayBikes.push(...srBuilt.displayBikes);
-    for (const st of srBuilt.attendants) {
-      staff.push({
-        rig: st.rig,
-        worldX: CORRIDOR_CONFIG.NEELA_SHOWROOM_X + st.localZ,
-        baseZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 22.5 - st.localX,
-        baseYaw: st.baseYaw - Math.PI / 2,
-        idx: staff.length,
+    // Helper for 300ft Expressway Hero Showrooms (North side=-1 facing South, South side=+1 facing North)
+    const addExp300Showroom = (
+      spec: { id: string; labelBn: string; x: number; side: -1 | 1 },
+      targetGroup: THREE.Group
+    ) => {
+      const srZ = CORRIDOR_CONFIG.EXPRESSWAY_Z + spec.side * 22.5;
+      const srBuilt = buildNiloyHeroShowroom(textures, spec.side === -1);
+      srBuilt.group.rotation.y = -Math.PI / 2;
+      srBuilt.group.position.set(spec.x, 0, srZ);
+      targetGroup.add(srBuilt.group);
+      displayBikes.push(...srBuilt.displayBikes);
+      for (const st of srBuilt.attendants) {
+        staff.push({
+          rig: st.rig,
+          worldX: spec.x - st.localZ,
+          baseZ: srZ + st.localX,
+          baseYaw: st.baseYaw - Math.PI / 2,
+          idx: staff.length,
+        });
+      }
+      showrooms.push({
+        id: spec.id,
+        labelBn: spec.labelBn,
+        padMinX: spec.x - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+        padMaxX: spec.x + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+        padMinZ:
+          spec.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 14.5 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 23.0,
+        padMaxZ:
+          spec.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 23.0 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 14.5,
       });
+      solidBuildings.push({
+        id: `Bld_${spec.id}`,
+        minX: spec.x - 9.5,
+        maxX: spec.x + 9.5,
+        minZ:
+          spec.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 25.5 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 35.5,
+        maxZ:
+          spec.side === 1 ? CORRIDOR_CONFIG.EXPRESSWAY_Z + 35.5 : CORRIDOR_CONFIG.EXPRESSWAY_Z - 25.5,
+      });
+    };
+
+    // Neela Market Hero Motors Showroom (South side at x = 1340)
+    const neelaSr = EXP300_SHOWROOM_SPECS.find((sr) => sr.id === 'neela_market_showroom')!;
+    addExp300Showroom(neelaSr, g);
+
+    // Periodic Hero Showrooms along BOTH sides of the entire 300ft Purbachal Expressway
+    const srInnerG = new THREE.Group();
+    const srOuterG = new THREE.Group();
+    for (const sr of EXP300_SHOWROOM_SPECS) {
+      if (sr.id === 'neela_market_showroom') continue;
+      addExp300Showroom(sr, sr.x < 2400 ? srInnerG : srOuterG);
     }
-    showrooms.push({
-      id: 'neela_market_showroom',
-      labelBn: 'নীলা মার্কেট হিরো শোরুম (৩০০ ফিট)',
-      padMinX: CORRIDOR_CONFIG.NEELA_SHOWROOM_X - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
-      padMaxX: CORRIDOR_CONFIG.NEELA_SHOWROOM_X + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
-      padMinZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 14.5,
-      padMaxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 23.0,
-    });
-    solidBuildings.push({
-      id: 'Bld_neela_showroom',
-      minX: CORRIDOR_CONFIG.NEELA_SHOWROOM_X - 9.5,
-      maxX: CORRIDOR_CONFIG.NEELA_SHOWROOM_X + 9.5,
-      minZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 25.5,
-      maxZ: CORRIDOR_CONFIG.EXPRESSWAY_Z + 35.5,
-    });
+    registerChunk('exp300_showrooms_inner', 1450, CORRIDOR_CONFIG.EXPRESSWAY_Z, 950, srInnerG);
+    registerChunk('exp300_showrooms_outer', 3780, CORRIDOR_CONFIG.EXPRESSWAY_Z, 1500, srOuterG);
 
     // Bikers Rest Room at Neela Market (South side at x = 1420)
     const restRoom = buildBikersRestRoom(textures);

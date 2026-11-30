@@ -51,6 +51,7 @@ export interface ProceduralTextureSet {
   heroTank: THREE.CanvasTexture;
   heroTankXtreme: THREE.CanvasTexture;
   heroTankKarizma: THREE.CanvasTexture;
+  heroRiderTshirt: THREE.CanvasTexture;
   buildingFacades: THREE.CanvasTexture[];
   shopSigns: THREE.CanvasTexture[];
   roadSigns: THREE.CanvasTexture[];
@@ -2494,6 +2495,49 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ),
   ];
 
+  const heroRiderTshirt = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext('2d')!;
+    // Crisp dark motorsport base with Hero Crimson racing panels
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(0, 0, 256, 56);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 56, 256, 10);
+    // Side athletic stripes
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(0, 66, 24, 190);
+    ctx.fillRect(232, 66, 24, 190);
+    // Iconic Hero Geometric 'H' Emblem
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(96, 80, 22, 58);
+    ctx.fillRect(138, 80, 22, 58);
+    ctx.beginPath();
+    ctx.moveTo(96, 106);
+    ctx.lineTo(160, 96);
+    ctx.lineTo(160, 116);
+    ctx.lineTo(96, 126);
+    ctx.closePath();
+    ctx.fill();
+    // Bold "Hero" Wordmark clearly visible behind rider
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 48px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Hero', 128, 174);
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 18px "Chakra Petch", sans-serif';
+    ctx.fillText('NILOY MOTORS • DHAKA', 128, 214);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return track(tex);
+  })();
+
   return {
     road: roadTex,
     cityRoad: cityRoadTex,
@@ -2537,6 +2581,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     heroTank,
     heroTankXtreme,
     heroTankKarizma,
+    heroRiderTshirt,
     buildingFacades,
     shopSigns,
     roadSigns,

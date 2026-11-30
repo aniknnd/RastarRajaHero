@@ -477,12 +477,84 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       padMaxZ: -48 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
     },
     {
+      id: 'arterial_east_48_showroom',
+      labelBn: 'নিলয় হিরো মেইন রিটার্ন শোরুম',
+      padMinX: 7.2,
+      padMaxX: 12.8,
+      padMinZ: -48 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -48 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'downtown_west_showroom',
+      labelBn: 'নিলয় হিরো ধানমন্ডি/পশ্চিম শোরুম',
+      padMinX: -45.8,
+      padMaxX: -38.8,
+      padMinZ: -120 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -120 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
       id: 'downtown_east_showroom',
-      labelBn: 'নিলয় হিরো গুলশান শোরুম',
+      labelBn: 'নিলয় হিরো ফার্মগেট/গুলশান শোরুম',
       padMinX: 38.8,
       padMaxX: 45.8,
       padMinZ: -120 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
       padMaxZ: -120 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'arterial_east_360_showroom',
+      labelBn: 'কারওয়ান বাজার মেট্রো পূর্ব হিরো শোরুম',
+      padMinX: 7.2,
+      padMaxX: 12.8,
+      padMinZ: -360 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -360 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'shahbag_showroom',
+      labelBn: 'শাহবাগ মেট্রো হিরো শোরুম',
+      padMinX: -12.8,
+      padMaxX: -7.2,
+      padMinZ: -440 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -440 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'shahbag_east_showroom',
+      labelBn: 'শাহবাগ পূর্ব রিটার্ন হিরো শোরুম',
+      padMinX: 7.2,
+      padMaxX: 12.8,
+      padMinZ: -458 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -458 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'motijheel_showroom',
+      labelBn: 'মতিঝিল মেট্রো হিরো শোরুম',
+      padMinX: -12.8,
+      padMaxX: -7.2,
+      padMinZ: -600 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -600 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'motijheel_east_showroom',
+      labelBn: 'মতিঝিল পূর্ব রিটার্ন হিরো শোরুম',
+      padMinX: 7.2,
+      padMaxX: 12.8,
+      padMinZ: -618 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -618 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'downtown_west_600_showroom',
+      labelBn: 'পুরানা পল্টন পশ্চিম হিরো শোরুম',
+      padMinX: -45.8,
+      padMaxX: -38.8,
+      padMinZ: -600 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -600 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+    },
+    {
+      id: 'downtown_east_600_showroom',
+      labelBn: 'কাকরাইল/দিলকুশা পূর্ব হিরো শোরুম',
+      padMinX: 38.8,
+      padMaxX: 45.8,
+      padMinZ: -600 - GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
+      padMaxZ: -600 + GAME_CONFIG.SHOWROOM_PAD_HALF_LENGTH,
     },
   ];
   const showroomDisplayBikes: THREE.Object3D[] = [];
@@ -581,9 +653,20 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     const zMaxSafe = hasStartGoli ? 35.2 : 40;
 
     for (const side of [-1, 1]) {
-      const hasShowroomBay = i === 0 && side === -1;
+      const bayShowroom = showrooms.find((sr) => {
+        const srCenterX = (sr.padMinX + sr.padMaxX) * 0.5;
+        const srZ = (sr.padMinZ + sr.padMaxZ) * 0.5;
+        const onSide = side < 0 ? srCenterX < 0 : srCenterX > 0;
+        return Math.abs(srCenterX) < 20 && onSide && srZ <= blockStartZ && srZ > blockEndZ;
+      });
+      const hasShowroomBay = bayShowroom !== undefined;
       const hasMidGap = intersectionZ !== undefined || (i === 4 && side === -1) || hasShowroomBay;
-      const midCenter = hasShowroomBay ? (showrooms[0].padMinZ + showrooms[0].padMaxZ) * 0.5 - baseZ : 0; // -8 for block 0 showroom
+      const midCenter =
+        intersectionZ !== undefined
+          ? 0
+          : bayShowroom
+            ? (bayShowroom.padMinZ + bayShowroom.padMaxZ) * 0.5 - baseZ
+            : 0;
       const midGapHalf = intersectionZ !== undefined ? 9.5 : 11.6;
       const swCenterX = side * (GAME_CONFIG.ARTERY_HALF_WIDTH + 1.6);
 
@@ -791,14 +874,17 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       }
     }
 
-    // Niloy Hero Showrooms inside this block (Arterial Flagship + Downtown East)
+    // Niloy Hero Showrooms inside this block (Arterial Both Sides + Downtown West/East)
     for (const sr of showrooms) {
       const srZ = (sr.padMinZ + sr.padMaxZ) * 0.5;
       if (srZ <= blockStartZ && srZ > blockEndZ) {
         const localZ = srZ - baseZ;
-        const isEast = sr.id === 'downtown_east_showroom';
-        const built = buildNiloyHeroShowroom(textures, !isEast);
-        const srX = isEast ? 44.2 : -10.2;
+        const isDowntownEast = sr.padMinX > 25;
+        const isDowntownWest = sr.padMaxX < -25;
+        const isArterialEast = sr.padMinX > 0 && sr.padMaxX < 20;
+        const facingRight = !(isDowntownEast || isArterialEast);
+        const built = buildNiloyHeroShowroom(textures, facingRight);
+        const srX = isDowntownEast ? 44.2 : isDowntownWest ? -44.2 : isArterialEast ? 10.2 : -10.2;
         built.group.position.set(srX, 0, localZ);
         g.add(built.group);
         showroomDisplayBikes.push(...built.displayBikes);
@@ -814,8 +900,8 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
 
         solidBuildings.push({
           id: `Bld_showroom_${sr.id}`,
-          minX: isEast ? srX + 3.4 : srX - 13.3,
-          maxX: isEast ? srX + 13.3 : srX - 3.4,
+          minX: facingRight ? srX - 13.3 : srX + 3.4,
+          maxX: facingRight ? srX - 3.4 : srX + 13.3,
           minZ: srZ - 9.5,
           maxZ: srZ + 9.5,
         });
@@ -833,7 +919,15 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       // Column 1: Inner Road-facing blocks (x = ±21, width 12 -> ±15..±27)
       for (const side of [-1, 1]) {
         const nearArterialPump = side === -1 && Math.abs(worldSlotZ - fuelStations[0].nozzleZ) < 18;
-        const nearArterialShowroom = side === -1 && Math.abs(worldSlotZ - ((showrooms[0].padMinZ + showrooms[0].padMaxZ) * 0.5)) < 18;
+        const nearArterialShowroom = showrooms.some((sr) => {
+          const srCenterX = (sr.padMinX + sr.padMaxX) * 0.5;
+          const onSide = side < 0 ? srCenterX < 0 : srCenterX > 0;
+          return (
+            Math.abs(srCenterX) < 20 &&
+            onSide &&
+            Math.abs(worldSlotZ - (sr.padMinZ + sr.padMaxZ) * 0.5) < 18
+          );
+        });
         if (nearArterialPump || nearArterialShowroom) continue;
 
         const w = 12;
@@ -860,8 +954,11 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       for (const side of [-1, 1]) {
         const nearWestPump = side === -1 && Math.abs(worldSlotZ - fuelStations[1].nozzleZ) < 18;
         const nearEastPump = side === 1 && Math.abs(worldSlotZ - fuelStations[2].nozzleZ) < 18;
-        const nearEastShowroom = side === 1 && Math.abs(worldSlotZ - ((showrooms[1].padMinZ + showrooms[1].padMaxZ) * 0.5)) < 18;
-        if (nearWestPump || nearEastPump || nearEastShowroom) continue;
+        const nearDowntownShowroom = showrooms.some((sr) => {
+          const isSideMatch = side < 0 ? sr.padMaxX < -25 : sr.padMinX > 25;
+          return isSideMatch && Math.abs(worldSlotZ - (sr.padMinZ + sr.padMaxZ) * 0.5) < 18;
+        });
+        if (nearWestPump || nearEastPump || nearDowntownShowroom) continue;
 
         const w = 12;
         const h = 11 + ((i * 5 + slotIdx * 4 + (side > 0 ? 2 : 0)) % 12);
@@ -1239,7 +1336,10 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
         if (fs.id === 'arterial_pump' && z >= fs.padMinZ && z <= fs.padMaxZ && x < 0) return false;
       }
       for (const sr of showrooms) {
-        if (sr.id === 'arterial_showroom' && z >= sr.padMinZ && z <= sr.padMaxZ && x < 0) return false;
+        const srCenterX = (sr.padMinX + sr.padMaxX) * 0.5;
+        if (Math.abs(srCenterX) >= 20) continue;
+        const onSide = x < 0 ? srCenterX < 0 : srCenterX > 0;
+        if (onSide && z >= sr.padMinZ && z <= sr.padMaxZ) return false;
       }
       return true;
     }

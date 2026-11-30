@@ -16,6 +16,7 @@ const AUDIO_PATHS = {
   smash1: `${import.meta.env.BASE_URL}assets/aistudio/smash_6ba140df.mp3`,
   smash2: `${import.meta.env.BASE_URL}assets/aistudio/smash2_93873c2b.mp3`,
   smash3: `${import.meta.env.BASE_URL}assets/aistudio/smash3_f2919cb0.mp3`,
+  policeComing: `${import.meta.env.BASE_URL}assets/aistudio/police_coming_sound_7d87293b.mp3`,
 } as const;
 
 export type MusicMode = 'menu' | 'play' | 'none';
@@ -63,8 +64,25 @@ export class GameAudio {
   private masterGain: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
+  private engineLfo: OscillatorNode | null = null;
+  private engineLfoGain: GainNode | null = null;
+  private engineAmpLfoGain: GainNode | null = null;
+  private enginePulseGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
+  private engineRpmSmoothed = 0.15;
+
+  private sirenOsc: OscillatorNode | null = null;
+  private sirenLfo: OscillatorNode | null = null;
+  private sirenGain: GainNode | null = null;
+  private sirenActive = false;
+  private sirenProximity = 0.7;
+
+  private heliNoiseSource: AudioBufferSourceNode | null = null;
+  private heliSubOsc: OscillatorNode | null = null;
+  private heliRotorLfo: OscillatorNode | null = null;
+  private heliGain: GainNode | null = null;
+  private heliSoundActive = false;
 
   private menuMusic: HTMLAudioElement | null = null;
   private menuFadeTimer: ReturnType<typeof setInterval> | null = null;
@@ -256,8 +274,11 @@ export class GameAudio {
 
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.value = 320;
-          filter.Q.value = 2.4;
+          filter.frequency.value = 360;
+          filter.Q.value = 2.6;
+
+          const enginePulseGain = ctx.createGain();
+          enginePulseGain.gain.value = 0.92;
 
           const engineGain = ctx.createGain();
           engineGain.gain.value = 0.0;
@@ -268,15 +289,114 @@ export class GameAudio {
 
           const osc2 = ctx.createOscillator();
           osc2.type = 'triangle';
-          osc2.frequency.value = 108;
+          osc2.frequency.value = 27;
+
+          const engineLfo = ctx.createOscillator();
+          engineLfo.type = 'sine';
+          engineLfo.frequency.value = 14;
+          const engineLfoGain = ctx.createGain();
+          engineLfoGain.gain.value = 36;
+          engineLfo.connect(engineLfoGain);
+          engineLfoGain.connect(filter.frequency);
+
+          const engineAmpLfoGain = ctx.createGain();
+          engineAmpLfoGain.gain.value = 0.05;
+          engineLfo.connect(engineAmpLfoGain);
+          engineAmpLfoGain.connect(enginePulseGain.gain);
 
           osc1.connect(filter);
           osc2.connect(filter);
-          filter.connect(engineGain);
+          filter.connect(enginePulseGain);
+          enginePulseGain.connect(engineGain);
           engineGain.connect(master);
 
           osc1.start();
           osc2.start();
+          engineLfo.start();
+
+          // Continuous Police Wail Siren (activated once wantedLevel > 0)
+          const sirenOsc = ctx.createOscillator();
+          sirenOsc.type = 'triangle';
+          sirenOsc.frequency.value = 760;
+
+          const sirenLfo = ctx.createOscillator();
+          sirenLfo.type = 'sine';
+          sirenLfo.frequency.value = 1.55;
+          const sirenLfoGain = ctx.createGain();
+          sirenLfoGain.gain.value = 225;
+          sirenLfo.connect(sirenLfoGain);
+          sirenLfoGain.connect(sirenOsc.frequency);
+
+          const sirenFilter = ctx.createBiquadFilter();
+          sirenFilter.type = 'bandpass';
+          sirenFilter.frequency.value = 960;
+          sirenFilter.Q.value = 1.0;
+
+          const sirenGain = ctx.createGain();
+          sirenGain.gain.value = 0;
+
+          sirenOsc.connect(sirenFilter);
+          sirenFilter.connect(sirenGain);
+          sirenGain.connect(master);
+          sirenOsc.start();
+          sirenLfo.start();
+
+          // Continuous Helicopter Rotor Chop ("WHOP-WHOP-WHOP-WHOP" overhead!)
+          const heliLen = Math.floor(ctx.sampleRate * 2.0);
+          const heliBuf = ctx.createBuffer(1, heliLen, ctx.sampleRate);
+          const heliData = heliBuf.getChannelData(0);
+          let lastOut = 0;
+          for (let i = 0; i < heliLen; i++) {
+            const white = Math.random() * 2 - 1;
+            lastOut = (lastOut + 0.1 * white) / 1.1; // rich rotor air rush
+            heliData[i] = Math.max(-1, Math.min(1, lastOut * 4.2));
+          }
+
+          const heliNoise = ctx.createBufferSource();
+          heliNoise.buffer = heliBuf;
+          heliNoise.loop = true;
+
+          const heliSubOsc = ctx.createOscillator();
+          heliSubOsc.type = 'sawtooth';
+          heliSubOsc.frequency.value = 48;
+          const heliSubGain = ctx.createGain();
+          heliSubGain.gain.value = 0.58;
+
+          const heliFilter = ctx.createBiquadFilter();
+          heliFilter.type = 'lowpass';
+          heliFilter.frequency.value = 340;
+          heliFilter.Q.value = 2.4;
+
+          const heliPulseGain = ctx.createGain();
+          heliPulseGain.gain.value = 0.72;
+
+          const heliRotorLfo = ctx.createOscillator();
+          heliRotorLfo.type = 'sine';
+          heliRotorLfo.frequency.value = 11.4; // crisp heavy rotor blade chops/sec
+
+          const heliGainLfoDepth = ctx.createGain();
+          heliGainLfoDepth.gain.value = 0.65;
+          heliRotorLfo.connect(heliGainLfoDepth);
+          heliGainLfoDepth.connect(heliPulseGain.gain);
+
+          const heliFilterLfoDepth = ctx.createGain();
+          heliFilterLfoDepth.gain.value = 310;
+          heliRotorLfo.connect(heliFilterLfoDepth);
+          heliFilterLfoDepth.connect(heliFilter.frequency);
+
+          const heliGain = ctx.createGain();
+          heliGain.gain.value = 0;
+
+          heliNoise.connect(heliFilter);
+          heliSubOsc.connect(heliSubGain);
+          heliSubGain.connect(heliFilter);
+          heliFilter.connect(heliPulseGain);
+          heliPulseGain.connect(heliGain);
+          heliGain.connect(master);
+
+          heliNoise.start();
+          heliSubOsc.start();
+          heliRotorLfo.start();
 
           this.ctx = ctx;
           this.masterGain = master;
@@ -285,8 +405,19 @@ export class GameAudio {
           this.hatNoiseBuffer = hatBuf;
           this.engineOsc = osc1;
           this.engineSubOsc = osc2;
+          this.engineLfo = engineLfo;
+          this.engineLfoGain = engineLfoGain;
+          this.engineAmpLfoGain = engineAmpLfoGain;
+          this.enginePulseGain = enginePulseGain;
           this.engineFilter = filter;
           this.engineGain = engineGain;
+          this.sirenOsc = sirenOsc;
+          this.sirenLfo = sirenLfo;
+          this.sirenGain = sirenGain;
+          this.heliNoiseSource = heliNoise;
+          this.heliSubOsc = heliSubOsc;
+          this.heliRotorLfo = heliRotorLfo;
+          this.heliGain = heliGain;
           this.initialized = true;
         }
       } catch {
@@ -295,10 +426,12 @@ export class GameAudio {
     } else if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().then(() => {
         this.syncMusicPlayback();
+        this.syncLoopingSfx();
       }).catch(() => {});
     }
 
     this.syncMusicPlayback();
+    this.syncLoopingSfx();
   }
 
   /** Pause music when backgrounded; resume AudioContext + music when visible again. */
@@ -309,14 +442,17 @@ export class GameAudio {
         this.menuMusic.pause();
       }
       this.syncMusicBusGain();
+      this.syncLoopingSfx();
       return;
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().then(() => {
         this.syncMusicPlayback();
+        this.syncLoopingSfx();
       }).catch(() => {});
     }
     this.syncMusicPlayback();
+    this.syncLoopingSfx();
   };
 
   public setMusicMode(mode: MusicMode): void {
@@ -666,6 +802,7 @@ export class GameAudio {
       this.activeSfxClip = null;
       this.finishActiveSfx?.();
     }
+    this.syncLoopingSfx();
   }
 
   public setMusicMuted(mute: boolean): void {
@@ -686,27 +823,100 @@ export class GameAudio {
     return this.musicMuted;
   }
 
-  public updateEngine(speedKmh: number, isBoosting: boolean, active: boolean, tier: 1 | 2 | 3 = 1): void {
+  private syncLoopingSfx(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const canPlayLoop = this.unlocked && !this.sfxMuted && !this.tabHidden;
+
+    if (this.sirenGain) {
+      const targetSiren = canPlayLoop && this.sirenActive ? 0.11 + this.sirenProximity * 0.16 : 0;
+      this.sirenGain.gain.setTargetAtTime(targetSiren, now, 0.12);
+    }
+    if (this.heliGain) {
+      const targetHeli = canPlayLoop && this.heliSoundActive ? 0.95 : 0;
+      this.heliGain.gain.setTargetAtTime(targetHeli, now, 0.16);
+    }
+  }
+
+  public setPoliceSirenActive(active: boolean, proximityNorm = 0.7): void {
+    this.sirenActive = active;
+    this.sirenProximity = Math.max(0, Math.min(1, proximityNorm));
+    this.syncLoopingSfx();
+  }
+
+  public setHelicopterSoundActive(active: boolean): void {
+    if (this.heliSoundActive === active) return;
+    this.heliSoundActive = active;
+    this.syncLoopingSfx();
+  }
+
+  public updateEngine(
+    speedKmh: number,
+    isBoosting: boolean,
+    active: boolean,
+    tier: 1 | 2 | 3 = 1,
+    throttleActive = false
+  ): void {
     if (!this.ctx || !this.engineOsc || !this.engineSubOsc || !this.engineFilter || !this.engineGain) {
       return;
     }
     const now = this.ctx.currentTime;
-    if (!active) {
+    if (!active || this.tabHidden) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
       return;
     }
 
     const absSpeed = Math.abs(speedKmh);
-    const norm = Math.min(absSpeed / 180, 1);
-    const tierShift = tier === 3 ? 1.24 : tier === 2 ? 1.12 : 1.0;
-    const baseFreq = (42 + norm * 124 + (isBoosting ? 26 : 0)) * tierShift;
-    const cutoff = (210 + norm * 920 + (isBoosting ? 460 : 0)) * tierShift;
-    const gain = 0.05 + norm * 0.09 + (isBoosting ? 0.035 : 0);
+    const tierTopKmh = tier === 3 ? 250 : tier === 2 ? 180 : 125;
+    const normSpeed = Math.min(1.1, absSpeed / tierTopKmh);
 
-    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
-    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * (tier === 3 ? 1.5 : 1.98), now, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(cutoff, now, 0.05);
-    this.engineGain.gain.setTargetAtTime(gain, now, 0.06);
+    // Smooth 5-speed motorcycle gearbox scaled to each bike's top speed (125 / 180 / 250 km/h)
+    let gearFrac = 0;
+    let gearIdx = 0;
+    if (normSpeed < 0.2) {
+      gearIdx = 0;
+      gearFrac = normSpeed / 0.2;
+    } else if (normSpeed < 0.4) {
+      gearIdx = 1;
+      gearFrac = 0.28 + ((normSpeed - 0.2) / 0.2) * 0.72;
+    } else if (normSpeed < 0.62) {
+      gearIdx = 2;
+      gearFrac = 0.32 + ((normSpeed - 0.4) / 0.22) * 0.68;
+    } else if (normSpeed < 0.82) {
+      gearIdx = 3;
+      gearFrac = 0.35 + ((normSpeed - 0.62) / 0.2) * 0.65;
+    } else {
+      gearIdx = 4;
+      gearFrac = 0.4 + Math.min(1, (normSpeed - 0.82) / 0.25) * 0.6;
+    }
+
+    const throttleSurge = throttleActive ? 0.16 : absSpeed > 6 ? -0.14 : 0.0;
+    const boostSurge = isBoosting ? 0.18 : 0;
+    const targetRpm = Math.max(
+      0.1,
+      Math.min(1.3, gearFrac * 0.8 + gearIdx * 0.06 + throttleSurge + boostSurge)
+    );
+
+    // Smooth responsive rise/fall without shaky wobble
+    const blend = targetRpm > this.engineRpmSmoothed ? 0.24 : 0.14;
+    this.engineRpmSmoothed += (targetRpm - this.engineRpmSmoothed) * blend;
+
+    const tierShift = tier === 3 ? 1.24 : tier === 2 ? 1.12 : 1.0;
+    const baseFreq = (42 + this.engineRpmSmoothed * 124 + (isBoosting ? 18 : 0)) * tierShift;
+    const cutoff = (240 + this.engineRpmSmoothed * 1380 + (throttleActive ? 220 : 0) + (isBoosting ? 360 : 0)) * tierShift;
+    const gain = 0.21 + this.engineRpmSmoothed * 0.22 + (throttleActive ? 0.045 : 0) + (isBoosting ? 0.05 : 0);
+
+    this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.04);
+    // Warm sub-octave bass underneath without rapid shaking
+    this.engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.04);
+    this.engineFilter.frequency.setTargetAtTime(cutoff, now, 0.045);
+    this.engineGain.gain.setTargetAtTime(gain, now, 0.05);
+    if (this.engineLfo && this.engineLfoGain && this.engineAmpLfoGain && this.enginePulseGain) {
+      this.engineLfo.frequency.setTargetAtTime(14 + this.engineRpmSmoothed * 16, now, 0.08);
+      this.engineLfoGain.gain.setTargetAtTime(28 + this.engineRpmSmoothed * 55, now, 0.08);
+      this.engineAmpLfoGain.gain.setTargetAtTime(0.04 + Math.min(1, normSpeed) * 0.04, now, 0.08);
+      this.enginePulseGain.gain.setTargetAtTime(0.92, now, 0.08);
+    }
   }
 
   public playHorn(pitchScale = 1, isAmbient = false): void {
@@ -873,6 +1083,42 @@ export class GameAudio {
     }, 30);
   }
 
+  public playPoliceSirenPulse(proximityNorm = 0.6): void {
+    if (this.sfxMuted || !this.unlocked || proximityNorm <= 0.05) return;
+    if (!this.sfxGapOk('policeSiren', 2400)) return;
+    const vol = 0.035 + Math.min(1, Math.max(0, proximityNorm)) * 0.055;
+    this.playProceduralSfx('policeSiren', 0.56, (sfxGain, now) => {
+      const ctx = this.ctx;
+      if (!ctx) return;
+      const o = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1650, now);
+
+      o.frequency.setValueAtTime(660, now);
+      o.frequency.linearRampToValueAtTime(920, now + 0.24);
+      o.frequency.linearRampToValueAtTime(680, now + 0.52);
+
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.04);
+      g.gain.setValueAtTime(vol, now + 0.44);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+
+      o.connect(filter);
+      filter.connect(g);
+      g.connect(sfxGain);
+      o.start(now);
+      o.stop(now + 0.56);
+    }, 18, 800);
+  }
+
+  public playPoliceComing(): void {
+    if (!this.sfxGapOk('policeComing', 9000)) return;
+    this.playMp3Clip(AUDIO_PATHS.policeComing, 0.42, 92, 6000);
+  }
+
   public playRefuelTick(fuelPercent: number): void {
     const perfNow = performance.now();
     if (perfNow - this.lastRefuelBeep < 900) return;
@@ -986,6 +1232,12 @@ export class GameAudio {
     try {
       this.engineOsc?.stop();
       this.engineSubOsc?.stop();
+      this.engineLfo?.stop();
+      this.sirenOsc?.stop();
+      this.sirenLfo?.stop();
+      this.heliNoiseSource?.stop();
+      this.heliSubOsc?.stop();
+      this.heliRotorLfo?.stop();
       void this.ctx?.close();
     } catch {
       // Ignore

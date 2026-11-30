@@ -5,14 +5,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHUD } from './components/GameHUD';
-import { TouchControls } from './components/TouchControls';
 import { HeroRastarEngine } from './game/engine';
 import {
   GameState,
   type BikeTierId,
   type EnvironmentPresetId,
   type HudSnapshot,
-  type InputState,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -46,6 +44,12 @@ const INITIAL_HUD: HudSnapshot = {
   ruleBreakCount: 0,
   collectiblesCount: 0,
   angryMobCount: 0,
+  wantedLevel: 0,
+  policeCount: 0,
+  policeNearestMeters: 999,
+  policeCooldownNorm: 0,
+  policeRemainingSec: 1200,
+  policeCaptureMaxSec: 1200,
   activeViolation: null,
   funnyMessage: null,
   latestPopup: null,
@@ -83,7 +87,6 @@ export default function App() {
   const [muted, setMuted] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
-  const [showTouchControls, setShowTouchControls] = useState(true);
   const [motionActive, setMotionActive] = useState(false);
   const [motionSensitivity, setMotionSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -155,19 +158,6 @@ export default function App() {
     if (!engineRef.current) return;
     const next = engineRef.current.toggleMusicMute();
     setMusicMuted(next);
-  }, []);
-
-  const handleToggleTouchControls = useCallback(() => {
-    setShowTouchControls((prev) => {
-      if (prev) {
-        engineRef.current?.releaseAllTouchControls();
-      }
-      return !prev;
-    });
-  }, []);
-
-  const handleTouchControl = useCallback((control: keyof InputState, pressed: boolean) => {
-    engineRef.current?.setTouchControl(control, pressed);
   }, []);
 
   const handleToggleMotion = useCallback(async () => {
@@ -308,7 +298,6 @@ export default function App() {
         muted={muted}
         sfxMuted={sfxMuted}
         musicMuted={musicMuted}
-        showTouchControls={showTouchControls}
         motionActive={isMotionMode}
         motionStatus={hud.motionStatus}
         isFullscreen={isFullscreen}
@@ -317,7 +306,6 @@ export default function App() {
         onToggleMute={handleToggleMute}
         onToggleSfxMute={handleToggleSfxMute}
         onToggleMusicMute={handleToggleMusicMute}
-        onToggleTouchControls={handleToggleTouchControls}
         onToggleMotion={handleToggleMotion}
         onRecalibrateMotion={handleRecalibrateMotion}
         motionSensitivity={motionSensitivity}
@@ -330,13 +318,6 @@ export default function App() {
         onTogglePause={handlePause}
         onResumeGame={handleResume}
         onToggleFullscreen={handleToggleFullscreen}
-      />
-
-      {/* Lower-center multi-touch driving cluster — switches to single BRAKE button in Motion mode */}
-      <TouchControls
-        visible={hud.gameState === GameState.PLAYING && (showTouchControls || isMotionMode)}
-        motionOnlyBrake={isMotionMode}
-        onControlChange={handleTouchControl}
       />
     </main>
   );
