@@ -30,6 +30,8 @@ export type MusicDynamicState = {
 
 const SFX_MUTE_STORAGE_KEY = 'dta_sfx_muted';
 const MUSIC_MUTE_STORAGE_KEY = 'dta_music_muted';
+const MASTER_SFX_GAIN = 0.2;
+const MENU_MUSIC_VOLUME = 0.12;
 
 function loadMutePref(key: string): boolean {
   try {
@@ -129,7 +131,7 @@ export class GameAudio {
 
       for (const path of Object.values(AUDIO_PATHS)) {
         if (path === AUDIO_PATHS.musicMenu) continue;
-        this.sfxCache.set(path, this.createTrack(path, false, 0.78));
+        this.sfxCache.set(path, this.createTrack(path, false, 0.28));
       }
 
       // Retry AudioContext.resume() when the tab becomes visible again — mobile
@@ -229,7 +231,7 @@ export class GameAudio {
         if (AudioCtx) {
           const ctx = new AudioCtx();
           const master = ctx.createGain();
-          master.gain.value = this.sfxMuted ? 0 : 0.42;
+          master.gain.value = this.sfxMuted ? 0 : MASTER_SFX_GAIN;
           master.connect(ctx.destination);
 
           // Separate music bus so SFX mute & Music mute are 100% independent,
@@ -417,7 +419,7 @@ export class GameAudio {
 
     // Duck smoothly whenever a voice/smash MP3 clip is playing so speech stays clear
     const duckFactor = this.activeSfxClip ? 0.3 : 1.0;
-    const baseGain = 0.11 + this.musicIntensity * 0.045;
+    const baseGain = 0.065 + this.musicIntensity * 0.025;
     this.musicGain.gain.setTargetAtTime(baseGain * duckFactor, this.ctx.currentTime, 0.12);
   }
 
@@ -597,10 +599,10 @@ export class GameAudio {
         if (this.menuMusic.paused) {
           this.menuMusic.volume = 0;
           void this.menuMusic.play().then(() => {
-            this.fadeMenuVolume(0.26, 650, false);
+            this.fadeMenuVolume(MENU_MUSIC_VOLUME, 650, false);
           }).catch(() => {});
         } else {
-          this.fadeMenuVolume(0.26, 350, false);
+          this.fadeMenuVolume(MENU_MUSIC_VOLUME, 350, false);
         }
       } else if (!this.menuMusic.paused) {
         this.fadeMenuVolume(0, 420, true);
@@ -615,7 +617,7 @@ export class GameAudio {
     this.syncMusicBusGain();
   }
 
-  private playMp3Clip(path: string, volume = 0.82, priority = 60, maxWaitMs = 6000): void {
+  private playMp3Clip(path: string, volume = 0.3, priority = 60, maxWaitMs = 6000): void {
     const base = this.sfxCache.get(path);
     if (!base) return;
 
@@ -656,7 +658,7 @@ export class GameAudio {
     this.sfxMuted = mute;
     saveMutePref(SFX_MUTE_STORAGE_KEY, mute);
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.42, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(mute ? 0 : MASTER_SFX_GAIN, this.ctx.currentTime, 0.04);
     }
     if (mute) {
       this.sfxQueue = [];
@@ -699,7 +701,7 @@ export class GameAudio {
     const tierShift = tier === 3 ? 1.24 : tier === 2 ? 1.12 : 1.0;
     const baseFreq = (42 + norm * 124 + (isBoosting ? 26 : 0)) * tierShift;
     const cutoff = (210 + norm * 920 + (isBoosting ? 460 : 0)) * tierShift;
-    const gain = 0.07 + norm * 0.12 + (isBoosting ? 0.05 : 0);
+    const gain = 0.05 + norm * 0.09 + (isBoosting ? 0.035 : 0);
 
     this.engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.05);
     this.engineSubOsc.frequency.setTargetAtTime(baseFreq * (tier === 3 ? 1.5 : 1.98), now, 0.05);
@@ -797,7 +799,7 @@ export class GameAudio {
     const smashClips = [AUDIO_PATHS.smash2, AUDIO_PATHS.smash1, AUDIO_PATHS.smash3];
     const clip = smashClips[this.smashIndex % smashClips.length];
     this.smashIndex += 1;
-    this.playMp3Clip(clip, 0.85, 75, 8000);
+    this.playMp3Clip(clip, 0.3, 75, 8000);
   }
 
   public playAccidentAnnouncement(): void {
@@ -808,7 +810,7 @@ export class GameAudio {
     if (nowMs - this.lastAnnouncementMs < 9500) return;
     this.lastAnnouncementMs = nowMs;
     this.announcementPlayedThisRide = true;
-    this.playMp3Clip(AUDIO_PATHS.accidentAnnouncement, 0.92, 85, 8000);
+    this.playMp3Clip(AUDIO_PATHS.accidentAnnouncement, 0.34, 85, 8000);
   }
 
   /** Call when a new ride starts so one-shot sounds (accident announcement) can play again. */
@@ -820,11 +822,11 @@ export class GameAudio {
 
   public playBigCrash(): void {
     this.setMusicMode('none');
-    this.playMp3Clip(AUDIO_PATHS.bigCrash, 0.95, 100, 8000);
+    this.playMp3Clip(AUDIO_PATHS.bigCrash, 0.36, 100, 8000);
   }
 
   public playSlap(): void {
-    this.playMp3Clip(AUDIO_PATHS.slapReact, 0.95, 90, 8000);
+    this.playMp3Clip(AUDIO_PATHS.slapReact, 0.34, 90, 8000);
   }
 
   public playThud(): void {
@@ -849,7 +851,7 @@ export class GameAudio {
 
   public playPedHit(): void {
     if (!this.shouldPlayImpactSound()) return;
-    this.playMp3Clip(AUDIO_PATHS.pedHit, 0.88, 85, 6000);
+    this.playMp3Clip(AUDIO_PATHS.pedHit, 0.32, 85, 6000);
   }
 
   public playViolation(): void {
@@ -898,7 +900,7 @@ export class GameAudio {
    */
   public playFuelVoice(): void {
     if (!this.sfxGapOk('fuelVoice', 4000)) return;
-    this.playMp3Clip(AUDIO_PATHS.fuelVoice, 0.95, 70, 8000);
+    this.playMp3Clip(AUDIO_PATHS.fuelVoice, 0.34, 70, 8000);
   }
 
   public playTankFull(): void {
@@ -954,7 +956,7 @@ export class GameAudio {
 
   public playGameOver(): void {
     this.setMusicMode('none');
-    this.playMp3Clip(AUDIO_PATHS.gameOver, 0.92, 100, 8000);
+    this.playMp3Clip(AUDIO_PATHS.gameOver, 0.34, 100, 8000);
   }
 
   public dispose(): void {
