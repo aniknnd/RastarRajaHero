@@ -5,12 +5,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHUD } from './components/GameHUD';
+import { TouchControls } from './components/TouchControls';
 import { HeroRastarEngine } from './game/engine';
 import {
   GameState,
   type BikeTierId,
   type EnvironmentPresetId,
   type HudSnapshot,
+  type InputState,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -285,12 +287,34 @@ export default function App() {
     }
   }, []);
 
+  const handleTouchControlChange = useCallback((control: keyof InputState, pressed: boolean) => {
+    engineRef.current?.setTouchControl(control, pressed);
+  }, []);
+
+  const handleTouchSteerAnalogChange = useCallback((steer: number) => {
+    engineRef.current?.setTouchSteerAnalog(steer);
+  }, []);
+
+  const handleReleaseAllTouchControls = useCallback(() => {
+    engineRef.current?.releaseAllTouchControls();
+  }, []);
+
   const isMotionMode = motionActive || hud.motionStatus === 'active' || hud.motionStatus === 'waiting';
 
   return (
     <main ref={shellRef} className="relative w-screen h-screen overflow-hidden bg-amber-950 select-none">
       {/* Isolated WebGL viewport container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
+
+      {/* Pro Multi-Touch Ride Surface & Corner Action Controls */}
+      <TouchControls
+        visible={hud.gameState === GameState.PLAYING}
+        speedKmh={hud.speedKmh}
+        motionOnlyBrake={isMotionMode}
+        onControlChange={handleTouchControlChange}
+        onSteerAnalogChange={handleTouchSteerAnalogChange}
+        onReleaseAll={handleReleaseAllTouchControls}
+      />
 
       {/* Full-viewport Game Shell HUD */}
       <GameHUD

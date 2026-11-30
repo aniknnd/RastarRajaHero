@@ -498,6 +498,7 @@ export class HeroRastarEngine {
   };
   private keyboardInput: InputState = { ...this.input };
   private touchInput: InputState = { ...this.input };
+  private touchSteerAnalog = 0;
   private commaSteer = false;
   private periodSteer = false;
   private motion = new MotionController();
@@ -2187,7 +2188,14 @@ export class HeroRastarEngine {
     this.syncCombinedInput();
   }
 
+  /** Sets continuous multi-touch steering in [-1, 1] (+1 left, -1 right, 0 straight). */
+  public setTouchSteerAnalog(steer: number): void {
+    this.audio.unlock();
+    this.touchSteerAnalog = THREE.MathUtils.clamp(steer, -1, 1);
+  }
+
   public releaseAllTouchControls(): void {
+    this.touchSteerAnalog = 0;
     this.touchInput = {
       accelerate: false,
       brake: false,
@@ -2945,14 +2953,14 @@ export class HeroRastarEngine {
 
     // 2. Smoothed Speed-Scaled Steering (smooth ramp-in, crisp center on release, flips in reverse)
     const keySteer = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0); // +1 left (+Yaw CCW), -1 right
-    // Motion / tilt steering only takes over when no key or touch steer is held,
-    // so the on-screen buttons always win when both are available.
+    const touchAnalog = Math.abs(this.touchSteerAnalog) > 0.01 ? this.touchSteerAnalog : 0;
+    // Priority: Keyboard / button steer > Multi-touch analog steer > Motion / tilt steer.
     const speedNormPre = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) / bikeSpec.maxBoostMps, 0, 1);
     const motionSteer = this.motion.getSteer(dt, speedNormPre);
-    const rawSteer = keySteer !== 0 ? keySteer : motionSteer;
-    // Smooth ramp-in so button taps build up gently (no snappy jolt), while releasing
-    // the button still re-centers reasonably fast so you never fight a lingering lean.
-    const steerRate = rawSteer !== 0 ? 4.6 : 12.0;
+    const rawSteer = keySteer !== 0 ? keySteer : touchAnalog !== 0 ? touchAnalog : motionSteer;
+    // Smooth ramp-in so button taps build up gently (no snappy jolt), crisp response
+    // for multi-touch analog steering, and fast re-centering on release.
+    const steerRate = rawSteer === 0 ? 12.0 : touchAnalog !== 0 && keySteer === 0 ? 8.5 : 4.6;
     this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, steerRate, dt);
     // Gentle expo (v^1.1): keeps the mid-range usable while softening the initial
     // bite of a button press so steering feels smooth rather than twitchy.
