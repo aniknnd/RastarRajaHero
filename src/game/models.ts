@@ -11,6 +11,7 @@ export interface HeroBikeRig {
   exhaustTip: THREE.Object3D;
   fuelPortTip: THREE.Object3D;
   brakeLightMat: THREE.MeshStandardMaterial;
+  headlightLensMat: THREE.MeshStandardMaterial;
   boostFlame: THREE.Mesh;
 }
 
@@ -465,18 +466,36 @@ export function buildHeroMotorcycle(
   windscreen.rotation.x = -0.65;
   frontFork.add(windscreen);
 
-  const headlightLens = new THREE.Mesh(
-    new THREE.BoxGeometry(isKarizma ? 0.28 : 0.2, 0.13, 0.05),
-    new THREE.MeshStandardMaterial({
-      color: isKarizma ? 0xd1fae5 : 0xfef9c3,
-      emissive: isKarizma ? 0x6ee7b7 : isXtreme ? 0xfef08a : 0xfef08a,
-      emissiveIntensity: isKarizma ? 2.6 : 2.1,
-      roughness: 0.1,
-    })
+  const headlightBezel = new THREE.Mesh(
+    new THREE.BoxGeometry(isKarizma ? 0.31 : 0.23, 0.155, 0.045),
+    new THREE.MeshStandardMaterial({ color: 0x0b0f16, roughness: 0.28, metalness: 0.72 })
   );
-  headlightLens.position.set(0, 0.93, -0.82);
+  headlightBezel.position.set(0, 0.93, -0.805);
+  headlightBezel.rotation.x = 0.2;
+  frontFork.add(headlightBezel);
+
+  const headlightLensMat = new THREE.MeshStandardMaterial({
+    color: isKarizma ? 0xf1f7ff : isXtreme ? 0xfff8eb : 0xfff4d6,
+    emissive: isKarizma ? 0xdbeafe : isXtreme ? 0xffefd2 : 0xffe4a8,
+    emissiveIntensity: 0.75,
+    roughness: 0.08,
+    metalness: 0.12,
+  });
+  const headlightLens = new THREE.Mesh(
+    new THREE.BoxGeometry(isKarizma ? 0.25 : 0.18, 0.105, 0.035),
+    headlightLensMat
+  );
+  headlightLens.position.set(0, 0.93, -0.825);
   headlightLens.rotation.x = 0.2;
   frontFork.add(headlightLens);
+
+  const drlBar = new THREE.Mesh(
+    new THREE.BoxGeometry(isKarizma ? 0.29 : 0.21, 0.02, 0.03),
+    headlightLensMat
+  );
+  drlBar.position.set(0, 1.0, -0.81);
+  drlBar.rotation.x = 0.2;
+  frontFork.add(drlBar);
 
   const blinkerMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.9 });
   for (const sx of [-0.18, 0.18]) {
@@ -591,6 +610,7 @@ export function buildHeroMotorcycle(
     exhaustTip,
     fuelPortTip,
     brakeLightMat,
+    headlightLensMat,
     boostFlame,
   };
 }
@@ -619,15 +639,34 @@ export function buildMetroRailViaductSegment(
   const pal = (offset: number) =>
     BOISHAKHI_PALETTE[((blockIdx + offset) % BOISHAKHI_PALETTE.length + BOISHAKHI_PALETTE.length) % BOISHAKHI_PALETTE.length];
   const paintMat = (offset: number): THREE.MeshStandardMaterial =>
-    new THREE.MeshStandardMaterial({ color: pal(offset), roughness: 0.62, metalness: 0.04 });
+    new THREE.MeshStandardMaterial({
+      color: pal(offset),
+      map: textures.concreteWall,
+      bumpMap: textures.concreteWallBump,
+      bumpScale: 0.035,
+      roughness: 0.64,
+      metalness: 0.05,
+    });
 
   // Warm cream deck + deep teal pier bases keep the riot of colour grounded.
-  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72 });
+  const creamMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    map: textures.concreteWall,
+    bumpMap: textures.concreteWallBump,
+    bumpScale: 0.03,
+    roughness: 0.72,
+  });
   const girderMat = paintMat(0);
   const deckMat = creamMat;
   const parapetMat = paintMat(1);
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x115e59, roughness: 0.78 });
-  const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.85, roughness: 0.3 });
+  const baseMat = new THREE.MeshStandardMaterial({
+    color: 0x115e59,
+    map: textures.concreteWall,
+    bumpMap: textures.concreteWallBump,
+    bumpScale: 0.035,
+    roughness: 0.78,
+  });
+  const railSteelMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.85, roughness: 0.28 });
   const bannerMat = new THREE.MeshBasicMaterial({ map: textures.metroBanner });
   const pillarSignMat = new THREE.MeshBasicMaterial({ map: textures.pillarSign });
 
@@ -2907,18 +2946,37 @@ export function buildExpresswayBuilding(
   isResort = false
 ): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.55, metalness: 0.15 });
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: isResort ? 0x0ea5e9 : 0x38bdf8,
-    roughness: 0.12,
-    metalness: 0.25,
-    clearcoat: 0.9,
-    emissive: isResort ? 0x0369a1 : 0x0c4a6e,
-    emissiveIntensity: 0.55,
+  const pbr = facadeTex.userData?.pbr as
+    | { roughnessMap?: THREE.Texture; bumpMap?: THREE.Texture; emissiveMap?: THREE.Texture }
+    | undefined;
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: facadeTex,
+    roughnessMap: pbr?.roughnessMap,
+    bumpMap: pbr?.bumpMap,
+    bumpScale: 0.05,
+    emissiveMap: pbr?.emissiveMap,
+    emissive: pbr?.emissiveMap ? 0xffe8c2 : 0x000000,
+    emissiveIntensity: pbr?.emissiveMap ? 0.04 : 0,
+    roughness: 0.84,
+    metalness: 0.04,
+    envMapIntensity: 0.95,
   });
+  wallMat.userData.dynamicWindowGlow = Boolean(pbr?.emissiveMap);
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: isResort ? 0x263844 : 0x1a2634,
+    roughness: 0.12,
+    metalness: 0.22,
+    clearcoat: 0.92,
+    envMapIntensity: 1.45,
+    emissive: isResort ? 0xc28540 : 0x8ea4b8,
+    emissiveIntensity: 0.06,
+  });
+  glassMat.userData.dynamicGlassGlow = true;
+
   const podiumMat = new THREE.MeshStandardMaterial({
-    color: isResort ? 0x78350f : 0x1e293b,
-    roughness: 0.65,
+    color: isResort ? 0x6b3a1f : 0x222933,
+    roughness: 0.68,
   });
 
   // Main Tower or Resort Pavilion
@@ -2928,7 +2986,7 @@ export function buildExpresswayBuilding(
   body.receiveShadow = true;
   g.add(body);
 
-  // Illuminated GTA-style vertical glass curtain band
+  // Realistic tinted architectural glass curtain band
   const glassStrip = new THREE.Mesh(
     new THREE.BoxGeometry(width * 0.68, height * 0.78, depth + 0.18),
     glassMat
@@ -2941,13 +2999,16 @@ export function buildExpresswayBuilding(
   crown.position.y = height + 0.35;
   g.add(crown);
 
+  const roofGlowMat = new THREE.MeshStandardMaterial({
+    color: isResort ? 0xd99b4e : 0x475569,
+    emissive: isResort ? 0xd98a3c : 0x7dd3fc,
+    emissiveIntensity: 0.15,
+    roughness: 0.35,
+  });
+  roofGlowMat.userData.dynamicLampGlow = true;
   const roofGlow = new THREE.Mesh(
     new THREE.BoxGeometry(width + 0.9, 0.18, depth + 0.9),
-    new THREE.MeshStandardMaterial({
-      color: isResort ? 0xf59e0b : 0x38bdf8,
-      emissive: isResort ? 0xd97706 : 0x0284c7,
-      emissiveIntensity: 1.1,
-    })
+    roofGlowMat
   );
   roofGlow.position.y = height + 0.75;
   g.add(roofGlow);
@@ -2992,20 +3053,22 @@ export function buildFlyoverLampPost(side: -1 | 1, accentTheme: 'sky' | 'gold' =
   const lamp = new THREE.Group();
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.28 });
   const flangeMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 });
-  const accentHex = accentTheme === 'gold' ? 0xf59e0b : 0x38bdf8;
-  const accentEmissive = accentTheme === 'gold' ? 0xd97706 : 0x0284c7;
+  const accentHex = accentTheme === 'gold' ? 0xd99b38 : 0x6495b8;
+  const accentEmissive = accentTheme === 'gold' ? 0xd97706 : 0x38bdf8;
   const accentGlowMat = new THREE.MeshStandardMaterial({
     color: accentHex,
     emissive: accentEmissive,
-    emissiveIntensity: 1.5,
+    emissiveIntensity: 0.25,
     roughness: 0.25,
   });
+  accentGlowMat.userData.dynamicLampGlow = true;
   const headMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.3 });
   const ledMat = new THREE.MeshStandardMaterial({
-    color: 0xfef9c3,
-    emissive: 0xfde047,
-    emissiveIntensity: 2.0,
+    color: 0xe8e4d8,
+    emissive: 0xffe6a3,
+    emissiveIntensity: 0.3,
   });
+  ledMat.userData.dynamicLampGlow = true;
 
   const inward = -side;
 
@@ -3050,7 +3113,14 @@ export function buildFlyoverLampPost(side: -1 | 1, accentTheme: 'sky' | 'gold' =
 
   const ledLens = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.08, 0.32), ledMat);
   ledLens.position.set(inward * 2.15, 6.04, 0);
+  ledLens.userData.isRoadLampHead = true;
   lamp.add(ledLens);
+
+  const poolAnchor = new THREE.Object3D();
+  poolAnchor.position.set(inward * 2.15, -0.30, 0);
+  poolAnchor.userData.isRoadLampPoolAnchor = true;
+  poolAnchor.userData.poolRadius = 5.6;
+  lamp.add(poolAnchor);
 
   return lamp;
 }
@@ -3084,16 +3154,18 @@ export function buildRoadsideLampPost(options: RoadsideLampOptions = {}): THREE.
   const accentRingMat = new THREE.MeshStandardMaterial({
     color: accentHex,
     emissive: accentHex,
-    emissiveIntensity: 1.25,
-    roughness: 0.25,
+    emissiveIntensity: 0.22,
+    roughness: 0.28,
   });
+  accentRingMat.userData.dynamicLampGlow = true;
   const headMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.75, roughness: 0.28 });
   const ledMat = new THREE.MeshStandardMaterial({
-    color: 0xfef9c3,
-    emissive: 0xfde047,
-    emissiveIntensity: 1.9,
+    color: 0xe8e4d8,
+    emissive: 0xffe6a3,
+    emissiveIntensity: 0.3,
     roughness: 0.18,
   });
+  ledMat.userData.dynamicLampGlow = true;
 
   // 1. Cast-iron stepped octagonal pedestal & bolted anchor flange (grounded at y = 0)
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.42, 8), baseMat);
@@ -3169,7 +3241,14 @@ export function buildRoadsideLampPost(options: RoadsideLampOptions = {}): THREE.
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.07, 0.3), ledMat);
     lens.position.set(headX + armDir * 0.02, headY - 0.05, 0);
     lens.rotation.z = -armDir * 0.08;
+    lens.userData.isRoadLampHead = true;
     lamp.add(lens);
+
+    const poolAnchor = new THREE.Object3D();
+    poolAnchor.position.set(headX + armDir * 0.65, 0.045, 0);
+    poolAnchor.userData.isRoadLampPoolAnchor = true;
+    poolAnchor.userData.poolRadius = dualArm ? 7.6 : 6.4;
+    lamp.add(poolAnchor);
   }
 
   // 4. Optional Framed Double-Sided Lamp-Post Banner with mast clamps & top LED hood
@@ -3398,24 +3477,26 @@ export function buildAirportComplex(textures: ProceduralTextureSet): {
   const group = new THREE.Group();
   const solidBuildings: { id: string; minX: number; maxX: number; minZ: number; maxZ: number }[] = [];
 
-  const concourseMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.48, metalness: 0.16 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.38, metalness: 0.4 });
+  const concourseMat = new THREE.MeshStandardMaterial({ color: 0xd8d5ce, roughness: 0.58, metalness: 0.12 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x222b36, roughness: 0.42, metalness: 0.35 });
   const canopyMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0284c7,
-    roughness: 0.24,
-    metalness: 0.32,
-    clearcoat: 0.7,
+    color: 0x264c6b,
+    roughness: 0.28,
+    metalness: 0.28,
+    clearcoat: 0.65,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
-    roughness: 0.16,
-    metalness: 0.28,
-    clearcoat: 0.85,
-    emissive: 0x0c4a6e,
-    emissiveIntensity: 0.5,
+    color: 0x1c2b38,
+    roughness: 0.14,
+    metalness: 0.24,
+    clearcoat: 0.88,
+    envMapIntensity: 1.4,
+    emissive: 0x8ea4b8,
+    emissiveIntensity: 0.06,
   });
-  const plazaMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
-  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.92 });
+  glassMat.userData.dynamicGlassGlow = true;
+  const plazaMat = new THREE.MeshStandardMaterial({ color: 0x333840, roughness: 0.88 });
+  const lawnMat = new THREE.MeshStandardMaterial({ color: 0x385426, roughness: 0.92 });
   const runwayMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const taxiYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
@@ -3738,16 +3819,34 @@ export function buildRoadsideLandmarkScene(
   style: LandmarkStyle
 ): { group: THREE.Group; halfW: number; halfD: number; centerOffsetX: number } {
   const g = new THREE.Group();
-  const trimSlate = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.45 });
+  const trimSlate = new THREE.MeshStandardMaterial({ color: 0x232b36, roughness: 0.46, metalness: 0.38 });
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
+    color: 0x1a2634,
     roughness: 0.14,
-    metalness: 0.25,
-    emissive: 0x0c4a6e,
-    emissiveIntensity: 0.45,
+    metalness: 0.22,
+    clearcoat: 0.88,
+    envMapIntensity: 1.4,
+    emissive: 0x8ea4b8,
+    emissiveIntensity: 0.06,
   });
-  const wallFacadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.72, metalness: 0.06 });
-  const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.76, metalness: 0.04 });
+  glassMat.userData.dynamicGlassGlow = true;
+  const pbr = facadeTex.userData?.pbr as
+    | { roughnessMap?: THREE.Texture; bumpMap?: THREE.Texture; emissiveMap?: THREE.Texture }
+    | undefined;
+  const wallFacadeMat = new THREE.MeshStandardMaterial({
+    map: facadeTex,
+    roughnessMap: pbr?.roughnessMap,
+    bumpMap: pbr?.bumpMap,
+    bumpScale: 0.05,
+    emissiveMap: pbr?.emissiveMap,
+    emissive: pbr?.emissiveMap ? 0xffe8c2 : 0x000000,
+    emissiveIntensity: pbr?.emissiveMap ? 0.04 : 0,
+    roughness: 0.86,
+    metalness: 0.04,
+    envMapIntensity: 0.95,
+  });
+  wallFacadeMat.userData.dynamicWindowGlow = Boolean(pbr?.emissiveMap);
+  const creamWallMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.78, metalness: 0.04 });
   const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.34 });
 
   // Place building compound cleanly behind sidewalk (outer road curb is at ±10.4, sidewalk ends ±13.6)
@@ -3763,7 +3862,7 @@ export function buildRoadsideLandmarkScene(
     centerOffsetX = side * 28.5;
     const bowlWall = new THREE.Mesh(
       new THREE.BoxGeometry(21, 10.5, 64),
-      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 })
+      new THREE.MeshStandardMaterial({ color: 0x2f4f30, roughness: 0.84 })
     );
     bowlWall.position.set(centerOffsetX, 5.25, 0);
     bowlWall.castShadow = true;
@@ -3779,7 +3878,12 @@ export function buildRoadsideLandmarkScene(
     g.add(roofHood);
 
     // Corner stadium floodlight masts
-    const lampGlow = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+    const lampGlow = new THREE.MeshStandardMaterial({
+      color: 0xe5e7eb,
+      emissive: 0xfff0c2,
+      emissiveIntensity: 0.25,
+    });
+    lampGlow.userData.dynamicLampGlow = true;
     for (const fz of [-27, 27]) {
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 25, 8), postMat);
       mast.position.set(centerOffsetX - side * 7.5, 12.5, fz);
@@ -3835,7 +3939,7 @@ export function buildRoadsideLandmarkScene(
     centerOffsetX = side * 27.0;
     const hall = new THREE.Mesh(
       new THREE.BoxGeometry(17, 9.5, 54),
-      new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.65, metalness: 0.08 })
+      new THREE.MeshStandardMaterial({ color: 0x244f3c, roughness: 0.72, metalness: 0.06 })
     );
     hall.position.set(centerOffsetX, 4.75, 0);
     hall.castShadow = true;
@@ -3860,14 +3964,14 @@ export function buildRoadsideLandmarkScene(
 
     const greenBand = new THREE.Mesh(
       new THREE.BoxGeometry(18.3, 1.4, 44.3),
-      new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.45 })
+      new THREE.MeshStandardMaterial({ color: 0x1f5944, roughness: 0.52 })
     );
     greenBand.position.set(centerOffsetX, 15.2, 0);
     g.add(greenBand);
 
     const redRibbon = new THREE.Mesh(
       new THREE.BoxGeometry(18.4, 0.55, 44.4),
-      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 })
+      new THREE.MeshStandardMaterial({ color: 0xb5342b, roughness: 0.45 })
     );
     redRibbon.position.set(centerOffsetX, 14.1, 0);
     g.add(redRibbon);
@@ -3878,7 +3982,7 @@ export function buildRoadsideLandmarkScene(
     centerOffsetX = side * 27.0;
     const plant = new THREE.Mesh(
       new THREE.BoxGeometry(17, 10.5, 36),
-      new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.78 })
+      new THREE.MeshStandardMaterial({ color: 0x7c342b, roughness: 0.82 })
     );
     plant.position.set(centerOffsetX, 5.25, 0);
     plant.castShadow = true;

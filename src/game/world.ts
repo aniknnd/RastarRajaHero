@@ -19,7 +19,13 @@ import {
   type TrafficLightRig,
 } from './models';
 import type { ProceduralTextureSet } from './textures';
-import { CORRIDOR_CONFIG, GAME_CONFIG, NITOL_NILOY_SIGNS, type TrafficLightPhase } from './types';
+import {
+  CORRIDOR_CONFIG,
+  GAME_CONFIG,
+  NITOL_NILOY_SIGNS,
+  type EnvironmentPresetId,
+  type TrafficLightPhase,
+} from './types';
 
 export type { RestRoomNode };
 
@@ -80,6 +86,12 @@ export interface CityLane {
   isSignalizedEw?: boolean;
 }
 
+export interface LampLightNode {
+  x: number;
+  y: number;
+  z: number;
+}
+
 export interface DhakaWorld {
   root: THREE.Group;
   groundPlane: THREE.Mesh;
@@ -92,7 +104,9 @@ export interface DhakaWorld {
   showrooms: ShowroomNode[];
   restRooms: RestRoomNode[];
   cityLanes: CityLane[];
+  lampLightNodes: LampLightNode[];
   updateAroundPlayer: (playerZ: number, elapsedSec: number, playerX?: number, forceSalute?: boolean) => void;
+  applyThemeVisuals: (preset: EnvironmentPresetId) => void;
   isOnArterySidewalk: (x: number, z: number) => boolean;
 }
 
@@ -215,14 +229,14 @@ function createKrishnachuraTree(scale = 1, isFlame = true): THREE.Group {
   trunk.castShadow = true;
   tree.add(trunk);
 
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.75 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5224, roughness: 0.86 });
   const bloomMat = new THREE.MeshStandardMaterial({
-    color: isFlame ? 0xef4444 : 0x22c55e,
-    roughness: 0.7,
+    color: isFlame ? 0xb83c28 : 0x3b612b,
+    roughness: 0.82,
   });
   const goldBloomMat = new THREE.MeshStandardMaterial({
-    color: isFlame ? 0xf97316 : 0x4ade80,
-    roughness: 0.7,
+    color: isFlame ? 0xd16628 : 0x4b7438,
+    roughness: 0.82,
   });
 
   const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 * scale, 0), leafMat);
@@ -240,13 +254,13 @@ function createPalmTree(scale = 1): THREE.Group {
   const tree = new THREE.Group();
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, 4.6 * scale, 7),
-    new THREE.MeshStandardMaterial({ color: 0x78553a, roughness: 0.9 })
+    new THREE.MeshStandardMaterial({ color: 0x6b4d34, roughness: 0.92 })
   );
   trunk.position.y = 2.3 * scale;
   trunk.castShadow = true;
   tree.add(trunk);
 
-  const frondMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.72 });
+  const frondMat = new THREE.MeshStandardMaterial({ color: 0x2e5424, roughness: 0.85 });
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2;
     const frond = new THREE.Mesh(new THREE.BoxGeometry(0.38 * scale, 0.08 * scale, 2.0 * scale), frondMat);
@@ -302,40 +316,111 @@ function createAccidentSloganHoarding(tex: THREE.CanvasTexture, yaw = 0.25): THR
 export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
   const root = new THREE.Group();
 
-  // Lush green Dhaka urban verge ground centered dynamically under the rider
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.94, metalness: 0.0 });
+  // Natural tropical urban verge ground centered dynamically under the rider
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: textures.groundGrass,
+    bumpMap: textures.groundGrassBump,
+    bumpScale: 0.08,
+    color: 0xffffff,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
   const groundPlane = new THREE.Mesh(new THREE.PlaneGeometry(820, 820), groundMat);
   groundPlane.rotation.x = -Math.PI / 2;
   groundPlane.position.y = -0.05;
   groundPlane.receiveShadow = true;
   root.add(groundPlane);
 
-  const roadMat = new THREE.MeshStandardMaterial({ map: textures.road, roughness: 0.86, metalness: 0.04 });
-  const cityRoadMat = new THREE.MeshStandardMaterial({ map: textures.cityRoad, roughness: 0.87, metalness: 0.03 });
-  const cityAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x333842, roughness: 0.88 });
-  const goliAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x3f4451, roughness: 0.9 });
-  const sidewalkMat = new THREE.MeshStandardMaterial({ map: textures.sidewalk, roughness: 0.82 });
-  const medianMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.7 });
-  const medianDarkMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.72 });
-  const perimeterWallMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.75 });
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: textures.road,
+    roughnessMap: textures.roadRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.035,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.65,
+  });
+  const cityRoadMat = new THREE.MeshStandardMaterial({
+    map: textures.cityRoad,
+    roughnessMap: textures.cityRoadRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.03,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.62,
+  });
+  const cityAsphaltMat = new THREE.MeshStandardMaterial({
+    map: textures.plainAsphalt,
+    roughnessMap: textures.plainAsphaltRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.03,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.6,
+  });
+  const goliAsphaltMat = new THREE.MeshStandardMaterial({
+    map: textures.plainAsphalt,
+    roughnessMap: textures.plainAsphaltRoughness,
+    color: 0xd0d4dc,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.55,
+  });
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: textures.sidewalk,
+    bumpMap: textures.sidewalkBump,
+    bumpScale: 0.045,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  const medianMat = new THREE.MeshStandardMaterial({ color: 0xd4a82a, roughness: 0.68 });
+  const medianDarkMat = new THREE.MeshStandardMaterial({ color: 0x2f5425, roughness: 0.8 });
+  const perimeterWallMat = new THREE.MeshStandardMaterial({
+    map: textures.concreteWall,
+    bumpMap: textures.concreteWallBump,
+    bumpScale: 0.03,
+    color: 0x4b635b,
+    roughness: 0.82,
+    metalness: 0.0,
+  });
   const buildingMats: DowntownBuildingMats = {
     facadeMats: textures.buildingFacades.map(
-      (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.05 })
+      (tex, idx) =>
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughnessMap: textures.buildingFacadeRoughness[idx],
+          bumpMap: textures.buildingFacadeBump[idx],
+          bumpScale: 0.055,
+          emissiveMap: textures.buildingFacadeEmissive[idx],
+          emissive: 0xffe8c2,
+          emissiveIntensity: 0.04,
+          roughness: 0.85,
+          metalness: 0.04,
+          envMapIntensity: 0.95,
+        })
     ),
     signMats: textures.shopSigns.map((tex) => new THREE.MeshBasicMaterial({ map: tex })),
-    parapetMat: new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 }),
-    tankMat: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
-    frameMat: new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.7, roughness: 0.4 }),
+    parapetMat: new THREE.MeshStandardMaterial({
+      map: textures.concreteWall,
+      bumpMap: textures.concreteWallBump,
+      bumpScale: 0.03,
+      color: 0xe3ded4,
+      roughness: 0.84,
+    }),
+    tankMat: new THREE.MeshStandardMaterial({ color: 0x161f2a, roughness: 0.52 }),
+    frameMat: new THREE.MeshStandardMaterial({ color: 0x252d38, metalness: 0.65, roughness: 0.42 }),
     shopGlassMat: new THREE.MeshStandardMaterial({
-      color: 0xfef3c7,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.45,
-      roughness: 0.25,
+      color: 0x1e293b,
+      emissive: 0xeab364,
+      emissiveIntensity: 0.06,
+      roughness: 0.16,
+      metalness: 0.18,
+      envMapIntensity: 1.35,
     }),
     medCrossMat: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-    awningRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }),
-    awningTealMat: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.55 }),
-    awningGoldMat: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 }),
+    awningRedMat: new THREE.MeshStandardMaterial({ color: 0xb5342b, roughness: 0.6 }),
+    awningTealMat: new THREE.MeshStandardMaterial({ color: 0x1f6b53, roughness: 0.6 }),
+    awningGoldMat: new THREE.MeshStandardMaterial({ color: 0xc28326, roughness: 0.6 }),
   };
   const metroTrain = buildMetroTrain(textures);
   metroTrain.position.set(-1.35, 7.55, -80);
@@ -976,8 +1061,81 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
   showroomDisplayBikes.push(...expanded.displayBikes);
   showroomStaff.push(...expanded.staff);
 
+  const dynamicWindowMats = new Set<THREE.MeshStandardMaterial>(buildingMats.facadeMats);
+  for (const m of expanded.dynamicFacadeMats) dynamicWindowMats.add(m);
+  const dynamicGlassMats = new Set<THREE.MeshStandardMaterial>();
+  const dynamicLampMats = new Set<THREE.MeshStandardMaterial>();
+  const lampHeadTargets: THREE.Object3D[] = [];
+  const lampPoolAnchors: THREE.Object3D[] = [];
+
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    if (obj.userData?.isRoadLampHead) {
+      lampHeadTargets.push(obj);
+    }
+    if (obj.userData?.isRoadLampPoolAnchor) {
+      lampPoolAnchors.push(obj);
+    }
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+      if (mat.userData?.dynamicWindowGlow) dynamicWindowMats.add(mat);
+      if (mat.userData?.dynamicGlassGlow) dynamicGlassMats.add(mat);
+      if (mat.userData?.dynamicLampGlow) dynamicLampMats.add(mat);
+    }
+  });
+
+  const lampLightNodes: LampLightNode[] = [];
+  const unitPoolGeo = new THREE.PlaneGeometry(1, 1);
+  unitPoolGeo.rotateX(-Math.PI / 2);
+  const roadLampPoolMat = new THREE.MeshBasicMaterial({
+    map: textures.roadLampPool,
+    color: 0xffd596,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const roadLampHaloMat = new THREE.SpriteMaterial({
+    map: textures.roadLampHalo,
+    color: 0xffe4b2,
+    transparent: true,
+    opacity: 0.78,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const tmpLampWorldPos = new THREE.Vector3();
+  for (const head of lampHeadTargets) {
+    tmpLampWorldPos.setFromMatrixPosition(head.matrixWorld);
+    lampLightNodes.push({
+      x: tmpLampWorldPos.x,
+      y: tmpLampWorldPos.y,
+      z: tmpLampWorldPos.z,
+    });
+    const halo = new THREE.Sprite(roadLampHaloMat);
+    halo.position.set(0, -0.05, 0);
+    halo.scale.set(2.8, 2.8, 1);
+    head.add(halo);
+  }
+
+  for (const anchor of lampPoolAnchors) {
+    const r = typeof anchor.userData.poolRadius === 'number' ? anchor.userData.poolRadius : 6.4;
+    const pool = new THREE.Mesh(unitPoolGeo, roadLampPoolMat);
+    pool.scale.set(r * 2, 1, r * 2);
+    pool.renderOrder = 1;
+    anchor.add(pool);
+  }
+
   const updateAroundPlayer = (playerZ: number, elapsedSec: number, playerX = -3.25, forceSalute = false) => {
     groundPlane.position.set(playerX, -0.05, playerZ);
+    // Gentle Leonida canal flow & shimmer
+    textures.canalWater.offset.y = (elapsedSec * 0.045) % 1;
+    textures.canalBump.offset.y = (elapsedSec * 0.068) % 1;
 
     // Distance-based visibility culling across the entire 3.7km x 2.2km Dhaka corridor network
     for (const chunk of chunks) {
@@ -1108,6 +1266,37 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     return false;
   };
 
+  const applyThemeVisuals = (preset: EnvironmentPresetId) => {
+    const windowGlow =
+      preset === 'night' ? 1.15 : preset === 'sunset' ? 0.58 : preset === 'morning' ? 0.09 : 0.02;
+    const glassGlow =
+      preset === 'night' ? 0.28 : preset === 'sunset' ? 0.16 : preset === 'morning' ? 0.08 : 0.05;
+    const shopGlow =
+      preset === 'night' ? 0.95 : preset === 'sunset' ? 0.48 : preset === 'morning' ? 0.12 : 0.06;
+    const lampGlow =
+      preset === 'night' ? 2.2 : preset === 'sunset' ? 1.25 : preset === 'morning' ? 0.25 : 0.14;
+
+    for (const mat of dynamicWindowMats) {
+      mat.emissiveIntensity = windowGlow;
+    }
+    for (const mat of dynamicGlassMats) {
+      mat.emissiveIntensity = glassGlow;
+    }
+    for (const mat of dynamicLampMats) {
+      mat.emissiveIntensity = lampGlow;
+    }
+    buildingMats.shopGlassMat.emissiveIntensity = shopGlow;
+    for (const mat of expanded.dynamicShopGlassMats) {
+      mat.emissiveIntensity = shopGlow;
+    }
+
+    const lampsLit = preset === 'night' || preset === 'sunset';
+    roadLampPoolMat.visible = lampsLit;
+    roadLampPoolMat.opacity = preset === 'night' ? 0.44 : preset === 'sunset' ? 0.16 : 0;
+    roadLampHaloMat.visible = lampsLit;
+    roadLampHaloMat.opacity = preset === 'night' ? 0.78 : preset === 'sunset' ? 0.42 : 0;
+  };
+
   return {
     root,
     groundPlane,
@@ -1120,7 +1309,9 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     showrooms,
     restRooms,
     cityLanes,
+    lampLightNodes,
     updateAroundPlayer,
+    applyThemeVisuals,
     isOnArterySidewalk,
   };
 }

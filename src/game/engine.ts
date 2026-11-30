@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { GameAudio } from './audio';
 import {
   clampToDrivableCorridors,
@@ -229,11 +232,14 @@ function pickArteryLaneForKind(kind: VehicleKind): number {
 
 interface EnvironmentThemeConfig {
   skyTop: string;
+  skyUpperMid: string;
   skyMid: string;
   skyHorizon: string;
+  skyLowerBounce: string;
   sunDisc: string;
   sunHalo: string;
-  cloudTint: string;
+  cloudTop: string;
+  cloudLit: string;
   starAlpha: number;
   fogHex: number;
   fogDensity: number;
@@ -248,101 +254,118 @@ interface EnvironmentThemeConfig {
   groundHex: number;
   exposure: number;
   envIntensity: number;
+  bloomStrength: number;
   headlightIntensity: number;
 }
 
 const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
   morning: {
-    skyTop: '#0284c7',
-    skyMid: '#7dd3fc',
-    skyHorizon: '#fde7c5',
-    sunDisc: '#fffbeb',
-    sunHalo: 'rgba(254, 240, 138, 0.55)',
-    cloudTint: 'rgba(255, 250, 240, 0.72)',
+    skyTop: '#2f6ea8',
+    skyUpperMid: '#68a6d8',
+    skyMid: '#b4d3e6',
+    skyHorizon: '#dfe4e2',
+    skyLowerBounce: '#6a7462',
+    sunDisc: '#fffdf2',
+    sunHalo: 'rgba(255, 240, 195, 0.44)',
+    cloudTop: 'rgba(232, 238, 245, 0.72)',
+    cloudLit: 'rgba(255, 250, 240, 0.90)',
     starAlpha: 0,
-    fogHex: 0xdbeafe,
-    fogDensity: 0.00105,
-    hemiSkyHex: 0xcbeafe,
-    hemiGroundHex: 0x4d7c0f,
-    hemiIntensity: 1.08,
-    sunHex: 0xffe8ba,
-    sunIntensity: 2.3,
-    sunOffset: [38, 28, -24],
-    rimHex: 0xbae6fd,
-    rimIntensity: 0.55,
-    groundHex: 0x4d7c0f,
-    exposure: 1.08,
-    envIntensity: 0.95,
+    fogHex: 0xdfe4e2,
+    fogDensity: 0.00062,
+    hemiSkyHex: 0xb8d4ec,
+    hemiGroundHex: 0x3a4232,
+    hemiIntensity: 0.78,
+    sunHex: 0xffe8c2,
+    sunIntensity: 2.45,
+    sunOffset: [42, 24, -26],
+    rimHex: 0x93c5fd,
+    rimIntensity: 0.35,
+    groundHex: 0xc2ccb8,
+    exposure: 0.98,
+    envIntensity: 0.75,
+    bloomStrength: 0.12,
     headlightIntensity: 0,
   },
   afternoon: {
-    skyTop: '#0369a1',
-    skyMid: '#38bdf8',
-    skyHorizon: '#e0f2fe',
+    skyTop: '#1a5ca3',
+    skyUpperMid: '#478fd0',
+    skyMid: '#98c4e6',
+    skyHorizon: '#d4e2ec',
+    skyLowerBounce: '#5c6e54',
     sunDisc: '#ffffff',
-    sunHalo: 'rgba(254, 249, 195, 0.45)',
-    cloudTint: 'rgba(255, 255, 255, 0.82)',
+    sunHalo: 'rgba(255, 250, 224, 0.36)',
+    cloudTop: 'rgba(220, 228, 238, 0.65)',
+    cloudLit: 'rgba(255, 255, 255, 0.92)',
     starAlpha: 0,
-    fogHex: 0xc8e8fb,
-    fogDensity: 0.00102,
-    hemiSkyHex: 0xdbeafe,
-    hemiGroundHex: 0x65a30d,
-    hemiIntensity: 1.15,
-    sunHex: 0xfff6dc,
-    sunIntensity: 2.55,
+    fogHex: 0xd4e2ec,
+    fogDensity: 0.00056,
+    hemiSkyHex: 0xc2dcf2,
+    hemiGroundHex: 0x424a38,
+    hemiIntensity: 0.84,
+    sunHex: 0xfff6e5,
+    sunIntensity: 2.75,
     sunOffset: [26, 52, 18],
-    rimHex: 0xfef08a,
-    rimIntensity: 0.52,
-    groundHex: 0x4d7c0f,
-    exposure: 1.12,
-    envIntensity: 1.05,
+    rimHex: 0xdbeafe,
+    rimIntensity: 0.28,
+    groundHex: 0xc8d2bc,
+    exposure: 0.96,
+    envIntensity: 0.78,
+    bloomStrength: 0.08,
     headlightIntensity: 0,
   },
   sunset: {
-    skyTop: '#2e1065',
-    skyMid: '#be185d',
-    skyHorizon: '#fb923c',
-    sunDisc: '#fef08a',
-    sunHalo: 'rgba(249, 115, 22, 0.65)',
-    cloudTint: 'rgba(251, 146, 60, 0.48)',
-    starAlpha: 0.25,
-    fogHex: 0xf97316,
-    fogDensity: 0.00112,
-    hemiSkyHex: 0xf472b6,
-    hemiGroundHex: 0x451a03,
-    hemiIntensity: 1.12,
-    sunHex: 0xff8a3d,
-    sunIntensity: 2.75,
-    sunOffset: [42, 17, -34],
-    rimHex: 0xe879f9,
-    rimIntensity: 0.95,
-    groundHex: 0x3f6212,
-    exposure: 1.18,
-    envIntensity: 1.18,
-    headlightIntensity: 1.9,
+    skyTop: '#1d3b66',
+    skyUpperMid: '#3a5d8a',
+    skyMid: '#7d859e',
+    skyHorizon: '#d6b094',
+    skyLowerBounce: '#42493b',
+    sunDisc: '#fff5d8',
+    sunHalo: 'rgba(255, 198, 132, 0.48)',
+    cloudTop: 'rgba(78, 88, 110, 0.62)',
+    cloudLit: 'rgba(248, 198, 154, 0.80)',
+    starAlpha: 0.14,
+    fogHex: 0xd6b094,
+    fogDensity: 0.00046,
+    hemiSkyHex: 0x92afd4,
+    hemiGroundHex: 0x353b2c,
+    hemiIntensity: 0.62,
+    sunHex: 0xffc58a,
+    sunIntensity: 2.35,
+    sunOffset: [46, 17, -36],
+    rimHex: 0x89a8d4,
+    rimIntensity: 0.3,
+    groundHex: 0xaab896,
+    exposure: 0.96,
+    envIntensity: 0.72,
+    bloomStrength: 0.15,
+    headlightIntensity: 16,
   },
   night: {
-    skyTop: '#020617',
-    skyMid: '#1e1b4b',
-    skyHorizon: '#312e81',
-    sunDisc: '#e2e8f0',
-    sunHalo: 'rgba(147, 197, 253, 0.35)',
-    cloudTint: 'rgba(99, 102, 241, 0.24)',
-    starAlpha: 0.9,
-    fogHex: 0x0f172a,
-    fogDensity: 0.00128,
-    hemiSkyHex: 0x4338ca,
-    hemiGroundHex: 0x0f172a,
-    hemiIntensity: 0.82,
-    sunHex: 0x93c5fd,
-    sunIntensity: 0.98,
+    skyTop: '#02050c',
+    skyUpperMid: '#060c18',
+    skyMid: '#0b1426',
+    skyHorizon: '#101a2d',
+    skyLowerBounce: '#06090f',
+    sunDisc: '#e6eef8',
+    sunHalo: 'rgba(130, 165, 215, 0.24)',
+    cloudTop: 'rgba(10, 16, 28, 0.80)',
+    cloudLit: 'rgba(42, 58, 86, 0.28)',
+    starAlpha: 0.92,
+    fogHex: 0x101a2d,
+    fogDensity: 0.00055,
+    hemiSkyHex: 0x32486e,
+    hemiGroundHex: 0x080c12,
+    hemiIntensity: 0.28,
+    sunHex: 0xb0c8e8,
+    sunIntensity: 0.58,
     sunOffset: [22, 42, -22],
-    rimHex: 0xf472b6,
-    rimIntensity: 0.88,
-    groundHex: 0x1e293b,
-    exposure: 1.24,
-    envIntensity: 1.12,
-    headlightIntensity: 4.8,
+    rimHex: 0x475e82,
+    rimIntensity: 0.2,
+    groundHex: 0x465442,
+    exposure: 1.0,
+    envIntensity: 0.4,
+    bloomStrength: 0.28,
+    headlightIntensity: 44,
   },
 };
 
@@ -360,9 +383,23 @@ export class HeroRastarEngine {
   private skyCanvas: HTMLCanvasElement;
   private skyCtx: CanvasRenderingContext2D;
   private skyTex: THREE.CanvasTexture;
+  private pmremGenerator: THREE.PMREMGenerator;
+  private envTargets = new Map<EnvironmentPresetId, THREE.WebGLRenderTarget>();
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private outputPass: OutputPass | null = null;
   private bikeHeadlightGroup: THREE.Group;
   private bikeHeadlightSpot: THREE.SpotLight;
+  private bikeHeadlightCoreSpot: THREE.SpotLight;
   private bikeHeadlightCone: THREE.Mesh;
+  private bikeHeadlightSprite: THREE.Sprite;
+  private headlightProjTex: THREE.CanvasTexture;
+  private headlightBeamTex: THREE.CanvasTexture;
+  private headlightFlareTex: THREE.CanvasTexture;
+  private roadLightPool: THREE.PointLight[] = [];
+  private roadLightBestDist: number[] = new Array(8).fill(Infinity);
+  private roadLightBestIdx: number[] = new Array(8).fill(-1);
+  private roadLightBaseIntensity = 0;
   private environmentPreset: EnvironmentPresetId = 'sunset';
   private motionSensitivity: 'low' | 'medium' | 'high' = 'medium';
   private sunOffset = new THREE.Vector3(42, 17, -34);
@@ -528,27 +565,45 @@ export class HeroRastarEngine {
 
     this.environmentPreset = this.loadEnvironmentPreset();
     this.scene = new THREE.Scene();
-    const skyColor = new THREE.Color(0xf97316);
+    const skyColor = new THREE.Color(0xf48466);
     this.scene.background = skyColor;
     // Lighter haze + long view range: keeps upcoming roads, flyovers & U-turns crisp well ahead.
-    this.scene.fog = new THREE.FogExp2(0xf97316, 0.00112);
+    this.scene.fog = new THREE.FogExp2(0xf48466, 0.00096);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
 
-    const aspect = (container.clientWidth || window.innerWidth) / Math.max(container.clientHeight || window.innerHeight, 1);
+    const initW = container.clientWidth || window.innerWidth;
+    const initH = Math.max(container.clientHeight || window.innerHeight, 1);
+    const aspect = initW / initH;
     this.camera = new THREE.PerspectiveCamera(60, aspect, 0.2, 540);
 
-    // Dynamic GTA-6 Gradient SkyDome
+    // Hardware post-processing pipeline (HDR MSAA RenderTarget -> Subtle Bloom -> ACES Output)
+    if (!this.isSoftwareGl) {
+      const pr = this.renderer.getPixelRatio();
+      const maxSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
+      const rt = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(initW * pr)), Math.max(1, Math.floor(initH * pr)), {
+        type: THREE.HalfFloatType,
+        samples: maxSamples,
+      });
+      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(initW, initH);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.18, 0.45, 0.94);
+      this.composer.addPass(this.bloomPass);
+      this.outputPass = new OutputPass();
+      this.composer.addPass(this.outputPass);
+    }
+
+    // Dynamic High-Res GTA 6 Leonida Gradient SkyDome
     this.skyCanvas = document.createElement('canvas');
-    this.skyCanvas.width = 512;
+    this.skyCanvas.width = 1024;
     this.skyCanvas.height = 512;
     this.skyCtx = this.skyCanvas.getContext('2d')!;
     this.skyTex = new THREE.CanvasTexture(this.skyCanvas);
     this.skyTex.colorSpace = THREE.SRGBColorSpace;
     this.skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(480, 28, 18),
+      new THREE.SphereGeometry(480, 32, 20),
       new THREE.MeshBasicMaterial({
         map: this.skyTex,
         side: THREE.BackSide,
@@ -594,28 +649,124 @@ export class HeroRastarEngine {
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.scene.add(this.heroRig.group);
 
-    // Active Hero Bike Headlight (illuminates Dhaka roads & 300ft in Sunset & Night)
+    // Active Realistic Motorcycle Headlight (asymmetric low-beam projection + core high-beam + soft optical mist & lens flare)
+    const projCanvas = document.createElement('canvas');
+    projCanvas.width = 256;
+    projCanvas.height = 256;
+    const pCtx = projCanvas.getContext('2d')!;
+    pCtx.fillStyle = '#000000';
+    pCtx.fillRect(0, 0, 256, 256);
+    pCtx.save();
+    pCtx.translate(128, 146);
+    pCtx.scale(1.35, 0.68);
+    const wideProj = pCtx.createRadialGradient(0, 0, 8, 0, 0, 88);
+    wideProj.addColorStop(0, 'rgba(255, 252, 240, 1.0)');
+    wideProj.addColorStop(0.42, 'rgba(255, 244, 218, 0.78)');
+    wideProj.addColorStop(0.75, 'rgba(255, 232, 190, 0.24)');
+    wideProj.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    pCtx.fillStyle = wideProj;
+    pCtx.beginPath();
+    pCtx.arc(0, 0, 88, 0, Math.PI * 2);
+    pCtx.fill();
+    pCtx.restore();
+    // Soft low-beam upper cutoff gradient so light stays cleanly on the road & bumpers
+    const cutoff = pCtx.createLinearGradient(0, 56, 0, 118);
+    cutoff.addColorStop(0, 'rgba(0, 0, 0, 1)');
+    cutoff.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    pCtx.fillStyle = cutoff;
+    pCtx.fillRect(0, 0, 256, 118);
+    this.headlightProjTex = new THREE.CanvasTexture(projCanvas);
+    this.headlightProjTex.colorSpace = THREE.SRGBColorSpace;
+
+    const beamCanvas = document.createElement('canvas');
+    beamCanvas.width = 64;
+    beamCanvas.height = 128;
+    const bCtx = beamCanvas.getContext('2d')!;
+    const beamGrad = bCtx.createLinearGradient(0, 0, 0, 128);
+    beamGrad.addColorStop(0.0, 'rgba(255, 250, 238, 0)');
+    beamGrad.addColorStop(0.06, 'rgba(255, 248, 232, 0.42)');
+    beamGrad.addColorStop(0.32, 'rgba(255, 244, 222, 0.16)');
+    beamGrad.addColorStop(0.68, 'rgba(255, 238, 205, 0.04)');
+    beamGrad.addColorStop(0.92, 'rgba(255, 235, 195, 0)');
+    beamGrad.addColorStop(1.0, 'rgba(255, 235, 195, 0)');
+    bCtx.fillStyle = beamGrad;
+    bCtx.fillRect(0, 0, 64, 128);
+    this.headlightBeamTex = new THREE.CanvasTexture(beamCanvas);
+    this.headlightBeamTex.colorSpace = THREE.SRGBColorSpace;
+
+    const flareCanvas = document.createElement('canvas');
+    flareCanvas.width = 64;
+    flareCanvas.height = 64;
+    const fCtx = flareCanvas.getContext('2d')!;
+    const flareGrad = fCtx.createRadialGradient(32, 32, 2, 32, 32, 32);
+    flareGrad.addColorStop(0.0, 'rgba(255, 253, 245, 0.95)');
+    flareGrad.addColorStop(0.28, 'rgba(255, 244, 214, 0.45)');
+    flareGrad.addColorStop(0.65, 'rgba(255, 234, 190, 0.10)');
+    flareGrad.addColorStop(1.0, 'rgba(255, 234, 190, 0)');
+    fCtx.fillStyle = flareGrad;
+    fCtx.fillRect(0, 0, 64, 64);
+    this.headlightFlareTex = new THREE.CanvasTexture(flareCanvas);
+    this.headlightFlareTex.colorSpace = THREE.SRGBColorSpace;
+
     this.bikeHeadlightGroup = new THREE.Group();
-    this.bikeHeadlightSpot = new THREE.SpotLight(0xfef9c3, 2.0, 58, Math.PI / 5, 0.55, 1.4);
-    this.bikeHeadlightSpot.position.set(0, 0.72, -0.58);
-    this.bikeHeadlightSpot.target.position.set(0, 0.05, -18);
-    const coneGeo = new THREE.ConeGeometry(2.6, 13, 14, 1, true);
-    coneGeo.translate(0, -6.5, 0);
+    this.bikeHeadlightSpot = new THREE.SpotLight(0xfff4d8, 0, 88, Math.PI / 4.4, 0.78, 1.0);
+    this.bikeHeadlightSpot.map = this.headlightProjTex;
+    this.bikeHeadlightSpot.position.set(0, 0.93, -0.84);
+    this.bikeHeadlightSpot.target.position.set(0, 0.0, -24);
+
+    this.bikeHeadlightCoreSpot = new THREE.SpotLight(0xffffff, 0, 96, Math.PI / 9.5, 0.85, 1.0);
+    this.bikeHeadlightCoreSpot.position.set(0, 0.93, -0.85);
+    this.bikeHeadlightCoreSpot.target.position.set(0, 0.12, -36);
+
+    const coneGeo = new THREE.ConeGeometry(1.1, 7.2, 20, 1, true);
+    coneGeo.translate(0, -3.6, 0);
     coneGeo.rotateX(Math.PI / 2);
     this.bikeHeadlightCone = new THREE.Mesh(
       coneGeo,
       new THREE.MeshBasicMaterial({
-        color: 0xfef08a,
+        map: this.headlightBeamTex,
+        color: 0xfff6e3,
         transparent: true,
         opacity: 0.14,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
       })
     );
-    this.bikeHeadlightCone.position.set(0, 0.72, -0.62);
-    this.bikeHeadlightGroup.add(this.bikeHeadlightSpot, this.bikeHeadlightSpot.target, this.bikeHeadlightCone);
-    this.heroRig.group.add(this.bikeHeadlightGroup);
+    this.bikeHeadlightCone.position.set(0, 0.93, -0.84);
+    this.bikeHeadlightCone.rotation.x = -0.06;
+
+    this.bikeHeadlightSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.headlightFlareTex,
+        color: 0xfff8e7,
+        transparent: true,
+        opacity: 0.45,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.bikeHeadlightSprite.position.set(0, 0.93, -0.86);
+    this.bikeHeadlightSprite.scale.set(0.64, 0.42, 1);
+
+    this.bikeHeadlightGroup.add(
+      this.bikeHeadlightSpot,
+      this.bikeHeadlightSpot.target,
+      this.bikeHeadlightCoreSpot,
+      this.bikeHeadlightCoreSpot.target,
+      this.bikeHeadlightCone,
+      this.bikeHeadlightSprite
+    );
+    this.heroRig.frontFork.add(this.bikeHeadlightGroup);
+    this.syncHeadlightForBike();
+
+    for (let i = 0; i < 8; i++) {
+      const pl = new THREE.PointLight(0xffd28e, 0, 34, 1.35);
+      pl.castShadow = false;
+      pl.visible = false;
+      this.scene.add(pl);
+      this.roadLightPool.push(pl);
+    }
 
     this.applyEnvironmentTheme(this.environmentPreset);
 
@@ -775,9 +926,22 @@ export class HeroRastarEngine {
     return THREE.MathUtils.clamp((this.fuelAmount / cap) * 100, 0, 100);
   }
 
+  private syncHeadlightForBike(): void {
+    const beamHex =
+      this.equippedBikeId === 'karizma_210'
+        ? 0xf2f7ff
+        : this.equippedBikeId === 'xtreme_160r'
+          ? 0xfff8eb
+          : 0xfff0cc;
+    this.bikeHeadlightSpot.color.setHex(beamHex);
+    this.bikeHeadlightCoreSpot.color.setHex(this.equippedBikeId === 'karizma_210' ? 0xffffff : 0xfff7e2);
+    (this.bikeHeadlightCone.material as THREE.MeshBasicMaterial).color.setHex(beamHex);
+    (this.bikeHeadlightSprite.material as THREE.SpriteMaterial).color.setHex(beamHex);
+  }
+
   private equipBikeModel(bikeId: BikeTierId): void {
-    if (this.bikeHeadlightGroup.parent === this.heroRig.group) {
-      this.heroRig.group.remove(this.bikeHeadlightGroup);
+    if (this.bikeHeadlightGroup.parent) {
+      this.bikeHeadlightGroup.parent.remove(this.bikeHeadlightGroup);
     }
     if (this.heroRig.group.parent) {
       this.scene.remove(this.heroRig.group);
@@ -795,7 +959,9 @@ export class HeroRastarEngine {
     this.heroRig = buildHeroMotorcycle(this.textures, bikeId);
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
-    this.heroRig.group.add(this.bikeHeadlightGroup);
+    this.heroRig.frontFork.add(this.bikeHeadlightGroup);
+    this.syncHeadlightForBike();
+    this.applyEnvironmentTheme(this.environmentPreset);
     this.scene.add(this.heroRig.group);
   }
 
@@ -867,10 +1033,123 @@ export class HeroRastarEngine {
 
     const headOn = cfg.headlightIntensity > 0;
     this.bikeHeadlightSpot.intensity = cfg.headlightIntensity;
+    this.bikeHeadlightCoreSpot.intensity = headOn ? cfg.headlightIntensity * 1.25 : 0;
     this.bikeHeadlightCone.visible = headOn;
-    (this.bikeHeadlightCone.material as THREE.MeshBasicMaterial).opacity = preset === 'night' ? 0.19 : 0.1;
+    (this.bikeHeadlightCone.material as THREE.MeshBasicMaterial).opacity = preset === 'night' ? 0.14 : 0.055;
+    (this.bikeHeadlightSprite.material as THREE.SpriteMaterial).opacity =
+      preset === 'night' ? 0.56 : preset === 'sunset' ? 0.34 : 0.1;
+    this.heroRig.headlightLensMat.emissiveIntensity =
+      preset === 'night' ? 2.8 : preset === 'sunset' ? 1.85 : 0.65;
 
+    if (this.bloomPass) {
+      this.bloomPass.strength = cfg.bloomStrength;
+    }
+
+    this.roadLightBaseIntensity = preset === 'night' ? 38 : preset === 'sunset' ? 14 : 0;
+    this.updateRoadLights();
+
+    this.world.applyThemeVisuals(preset);
     this.redrawSkyDome(cfg, preset);
+    this.updateSkyEnvironmentIBL(cfg, preset);
+  }
+
+  private updateRoadLights(): void {
+    const baseIntensity = this.roadLightBaseIntensity;
+    if (baseIntensity <= 0) {
+      for (let i = 0; i < this.roadLightPool.length; i++) {
+        const pl = this.roadLightPool[i];
+        pl.intensity = 0;
+        pl.visible = false;
+      }
+      return;
+    }
+
+    const nodes = this.world.lampLightNodes;
+    const count = this.roadLightPool.length;
+    const bestDist = this.roadLightBestDist;
+    const bestIdx = this.roadLightBestIdx;
+    for (let k = 0; k < count; k++) {
+      bestDist[k] = Infinity;
+      bestIdx[k] = -1;
+    }
+
+    const focusX = this.playerX - Math.sin(this.playerYaw) * 14;
+    const focusY = this.playerY + 6.0;
+    const focusZ = this.playerZ - Math.cos(this.playerYaw) * 14;
+
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const dx = n.x - focusX;
+      const dz = n.z - focusZ;
+      if (dx > 95 || dx < -95 || dz > 95 || dz < -95) continue;
+      const dy = n.y - focusY;
+      const d2 = dx * dx + dz * dz + dy * dy * 3.0;
+      if (d2 >= bestDist[count - 1]) continue;
+
+      let insertAt = count - 1;
+      while (insertAt > 0 && d2 < bestDist[insertAt - 1]) {
+        bestDist[insertAt] = bestDist[insertAt - 1];
+        bestIdx[insertAt] = bestIdx[insertAt - 1];
+        insertAt--;
+      }
+      bestDist[insertAt] = d2;
+      bestIdx[insertAt] = i;
+    }
+
+    for (let k = 0; k < count; k++) {
+      const idx = bestIdx[k];
+      const pl = this.roadLightPool[k];
+      if (idx >= 0) {
+        const node = nodes[idx];
+        pl.visible = true;
+        pl.position.set(node.x, node.y - 0.45, node.z);
+        const fade = THREE.MathUtils.clamp(1 - Math.max(0, Math.sqrt(bestDist[k]) - 72) / 23, 0, 1);
+        pl.intensity = baseIntensity * fade;
+      } else {
+        pl.visible = false;
+        pl.intensity = 0;
+      }
+    }
+  }
+
+  private updateSkyEnvironmentIBL(cfg: EnvironmentThemeConfig, preset: EnvironmentPresetId): void {
+    let cached = this.envTargets.get(preset);
+    if (!cached) {
+      const probeScene = new THREE.Scene();
+      const skyProbeGeo = new THREE.SphereGeometry(20, 24, 16);
+      const skyProbeMat = new THREE.MeshBasicMaterial({
+        map: this.skyTex,
+        side: THREE.BackSide,
+      });
+      const skyProbe = new THREE.Mesh(skyProbeGeo, skyProbeMat);
+      probeScene.add(skyProbe);
+
+      // Ground bounce disc + bright directional key card for crisp vehicle/water speculars
+      const groundGeo = new THREE.CircleGeometry(18, 24);
+      groundGeo.rotateX(-Math.PI / 2);
+      const groundMat = new THREE.MeshBasicMaterial({ color: cfg.hemiGroundHex });
+      const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.position.y = -2.2;
+      probeScene.add(groundMesh);
+
+      const sunCardGeo = new THREE.CircleGeometry(2.6, 16);
+      const sunCardMat = new THREE.MeshBasicMaterial({ color: cfg.sunHex });
+      const sunCard = new THREE.Mesh(sunCardGeo, sunCardMat);
+      sunCard.position.set(cfg.sunOffset[0], cfg.sunOffset[1], cfg.sunOffset[2]).normalize().multiplyScalar(12);
+      sunCard.lookAt(0, 0, 0);
+      probeScene.add(sunCard);
+
+      cached = this.pmremGenerator.fromScene(probeScene, 0.035);
+      this.envTargets.set(preset, cached);
+
+      skyProbeGeo.dispose();
+      skyProbeMat.dispose();
+      groundGeo.dispose();
+      groundMat.dispose();
+      sunCardGeo.dispose();
+      sunCardMat.dispose();
+    }
+    this.scene.environment = cached.texture;
   }
 
   private redrawSkyDome(cfg: EnvironmentThemeConfig, preset: EnvironmentPresetId): void {
@@ -880,49 +1159,100 @@ export class HeroRastarEngine {
 
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0.0, cfg.skyTop);
-    grad.addColorStop(0.32, cfg.skyMid);
-    grad.addColorStop(0.54, cfg.skyHorizon);
-    grad.addColorStop(1.0, cfg.skyHorizon);
+    grad.addColorStop(0.2, cfg.skyUpperMid);
+    grad.addColorStop(0.38, cfg.skyMid);
+    grad.addColorStop(0.5, cfg.skyHorizon);
+    grad.addColorStop(0.6, cfg.skyLowerBounce);
+    grad.addColorStop(1.0, cfg.skyLowerBounce);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
     if (cfg.starAlpha > 0) {
-      ctx.fillStyle = `rgba(255, 255, 255, ${cfg.starAlpha})`;
-      for (let i = 0; i < 120; i++) {
-        const sx = (i * 173 + 29) % w;
-        const sy = (i * 97 + 17) % Math.floor(h * 0.36);
-        const r = i % 5 === 0 ? 1.8 : 1.0;
+      for (let i = 0; i < 240; i++) {
+        const sx = (i * 251 + 43) % w;
+        const sy = (i * 113 + 19) % Math.floor(h * 0.38);
+        const r = i % 7 === 0 ? 2.2 : i % 3 === 0 ? 1.5 : 1.0;
+        const alpha = cfg.starAlpha * (0.45 + ((i * 37) % 55) / 100);
+        ctx.fillStyle = i % 9 === 0 ? `rgba(253, 224, 71, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
         ctx.fillRect(sx, sy, r, r);
       }
     }
 
-    // Glowing Sun / Moon Disc + Atmospheric Halo in Northern Horizon
-    const discX = w * 0.56;
-    const discY = preset === 'afternoon' ? h * 0.22 : preset === 'morning' ? h * 0.34 : preset === 'sunset' ? h * 0.44 : h * 0.26;
-    const haloR = preset === 'sunset' ? 115 : 85;
-    const halo = ctx.createRadialGradient(discX, discY, 8, discX, discY, haloR);
-    halo.addColorStop(0, cfg.sunDisc);
-    halo.addColorStop(0.28, cfg.sunHalo);
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(discX - haloR, discY - haloR, haloR * 2, haloR * 2);
+    // Align glowing Sun / Moon Disc directly with cfg.sunOffset spherical angle
+    const [ox, oy, oz] = cfg.sunOffset;
+    const oLen = Math.hypot(ox, oy, oz) || 1;
+    let phi = Math.atan2(oz, -ox);
+    if (phi < 0) phi += Math.PI * 2;
+    const theta = Math.acos(THREE.MathUtils.clamp(oy / oLen, -1, 1));
+    const baseDiscX = (phi / (Math.PI * 2)) * w;
+    const discY = (theta / Math.PI) * h;
 
-    ctx.fillStyle = cfg.sunDisc;
-    ctx.beginPath();
-    ctx.arc(discX, discY, preset === 'sunset' ? 24 : 16, 0, Math.PI * 2);
-    ctx.fill();
+    const wideHaloR = preset === 'sunset' ? 280 : 190;
+    const haloR = preset === 'sunset' ? 120 : 84;
+    const discR = preset === 'sunset' ? 28 : 19;
 
-    // Soft Leonida-style Tropical Cloud Streaks
-    ctx.fillStyle = cfg.cloudTint;
-    for (let i = 0; i < 14; i++) {
-      const cx = ((i * 118 + 40) % (w - 80)) + 40;
-      const cy = h * (0.22 + (i % 5) * 0.055);
-      const cw = 72 + (i % 4) * 34;
-      const ch = 12 + (i % 3) * 6;
+    for (const dxOff of [-w, 0, w]) {
+      const discX = baseDiscX + dxOff;
+      if (discX + wideHaloR < 0 || discX - wideHaloR > w) continue;
+
+      const wideHalo = ctx.createRadialGradient(discX, discY, 14, discX, discY, wideHaloR);
+      wideHalo.addColorStop(0, cfg.sunHalo);
+      wideHalo.addColorStop(0.35, cfg.sunHalo);
+      wideHalo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = wideHalo;
+      ctx.fillRect(discX - wideHaloR, discY - wideHaloR, wideHaloR * 2, wideHaloR * 2);
+
+      const halo = ctx.createRadialGradient(discX, discY, 8, discX, discY, haloR);
+      halo.addColorStop(0, cfg.sunDisc);
+      halo.addColorStop(0.32, cfg.sunHalo);
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(discX - haloR, discY - haloR, haloR * 2, haloR * 2);
+
+      ctx.fillStyle = cfg.sunDisc;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2);
+      ctx.arc(discX, discY, discR, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Volumetric-style GTA 6 Tropical Cumulus Banks (dark top + warm golden/pink sunlit underside)
+    const drawCumulusCluster = (cx: number, cy: number, scaleX: number, scaleY: number) => {
+      const puffs = 5;
+      for (let p = 0; p < puffs; p++) {
+        const px = cx + (p - 2) * 34 * scaleX;
+        const py = cy - Math.sin((p / (puffs - 1)) * Math.PI) * 18 * scaleY;
+        const rx = (46 + (p % 2) * 16) * scaleX;
+        const ry = (18 + (p % 3) * 8) * scaleY;
+
+        ctx.fillStyle = cfg.cloudTop;
+        ctx.beginPath();
+        ctx.ellipse(px, py - ry * 0.25, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = cfg.cloudLit;
+        ctx.beginPath();
+        ctx.ellipse(px, py + ry * 0.28, rx * 0.92, ry * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    for (let i = 0; i < 12; i++) {
+      const cx = ((i * 192 + 60) % (w - 100)) + 50;
+      const cy = h * (0.24 + (i % 4) * 0.058);
+      drawCumulusCluster(cx, cy, 0.85 + (i % 3) * 0.35, 0.72 + (i % 2) * 0.32);
+    }
+
+    // High-altitude wispy tropical cirrus streaks catching twilight light
+    ctx.fillStyle = cfg.cloudLit;
+    for (let i = 0; i < 18; i++) {
+      const cx = ((i * 138 + 30) % (w - 140)) + 70;
+      const cy = h * (0.14 + (i % 6) * 0.045);
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 90 + (i % 4) * 35, 5 + (i % 3) * 3, -0.05, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
 
     this.skyTex.needsUpdate = true;
   }
@@ -1940,10 +2270,18 @@ export class HeroRastarEngine {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(this.container.clientHeight || window.innerHeight, 1);
+    const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(pr);
+    if (this.composer) {
+      this.composer.setPixelRatio(pr);
+      this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.resolution.set(w, h);
+    }
   };
 
   private startLoop(): void {
@@ -1955,8 +2293,13 @@ export class HeroRastarEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
       this.update(dt);
+      this.updateRoadLights();
       this.skyDome.position.copy(this.camera.position);
-      this.renderer.render(this.scene, this.camera);
+      if (this.composer) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
 
       if (this.isSoftwareGl) {
         this.afterDraw(tick);
@@ -4403,7 +4746,16 @@ export class HeroRastarEngine {
     this.motion.disable();
     this.audio.dispose();
     this.skyTex.dispose();
+    this.headlightProjTex.dispose();
+    this.headlightBeamTex.dispose();
+    this.headlightFlareTex.dispose();
     this.textures.dispose();
+    this.envTargets.forEach((rt) => rt.dispose());
+    this.envTargets.clear();
+    this.pmremGenerator.dispose();
+    if (this.bloomPass) this.bloomPass.dispose();
+    if (this.outputPass) this.outputPass.dispose();
+    if (this.composer) this.composer.dispose();
 
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -4413,6 +4765,8 @@ export class HeroRastarEngine {
         } else {
           obj.material.dispose();
         }
+      } else if (obj instanceof THREE.Sprite) {
+        obj.material.dispose();
       }
     });
 

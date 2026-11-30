@@ -122,6 +122,8 @@ export interface ExpandedCorridorsResult {
   solidBuildings: CorridorSolidBox[];
   intersections: CorridorIntersection[];
   displayBikes: THREE.Object3D[];
+  dynamicFacadeMats: THREE.MeshStandardMaterial[];
+  dynamicShopGlassMats: THREE.MeshStandardMaterial[];
   staff: {
     rig: ShowroomAttendantRig;
     worldX: number;
@@ -829,7 +831,7 @@ function makePalm(scale = 1): THREE.Group {
   );
   trunk.position.y = 2.2 * scale;
   tree.add(trunk);
-  const frondMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.72 });
+  const frondMat = new THREE.MeshStandardMaterial({ color: 0x2e5424, roughness: 0.85 });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const frond = new THREE.Mesh(new THREE.BoxGeometry(0.35 * scale, 0.08 * scale, 1.9 * scale), frondMat);
@@ -867,26 +869,61 @@ function buildBashundharaTownship(textures: ProceduralTextureSet): {
   };
   const jitter = (a: number, b: number) => a + rnd() * (b - a);
 
-  // Materials tuned for high visibility.
-  const roadMat = new THREE.MeshStandardMaterial({ map: textures.cityRoad, roughness: 0.88, metalness: 0.03 });
-  const paveMat = new THREE.MeshStandardMaterial({ map: textures.sidewalk, roughness: 0.85 });
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x2f8f3a, roughness: 0.95 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8dfcf, roughness: 0.86 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5, metalness: 0.22 });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    roughness: 0.16,
-    metalness: 0.28,
-    emissive: 0x0c4a6e,
-    emissiveIntensity: 0.55,
+  // Materials tuned for realistic daylight/dusk/night outdoor PBR response.
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: textures.cityRoad,
+    roughnessMap: textures.cityRoadRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.03,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.65,
   });
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.7, roughness: 0.4 });
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 0.92 });
-  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.86 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.4, metalness: 0.3 });
-  const gateMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const paveMat = new THREE.MeshStandardMaterial({
+    map: textures.sidewalk,
+    bumpMap: textures.sidewalkBump,
+    bumpScale: 0.04,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  const grassMat = new THREE.MeshStandardMaterial({
+    map: textures.turfGrass,
+    bumpMap: textures.turfGrassBump,
+    bumpScale: 0.06,
+    color: 0xd8e0cc,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: textures.concreteWall,
+    bumpMap: textures.concreteWallBump,
+    bumpScale: 0.03,
+    color: 0xe8e2d6,
+    roughness: 0.86,
+    metalness: 0.0,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x243447, roughness: 0.48, metalness: 0.28 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x1a2634,
+    roughness: 0.14,
+    metalness: 0.22,
+    envMapIntensity: 1.4,
+    emissive: 0x8ea4b8,
+    emissiveIntensity: 0.06,
+  });
+  glassMat.userData.dynamicGlassGlow = true;
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.3,
+  });
+  glowMat.userData.dynamicLampGlow = true;
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.36 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 });
+  const canopyMat = new THREE.MeshStandardMaterial({ color: 0x2d5024, roughness: 0.88 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0xd4a736, roughness: 0.42, metalness: 0.32 });
+  const gateMat = new THREE.MeshStandardMaterial({ color: 0x18202c, roughness: 0.44, metalness: 0.34 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.68 });
 
   const addFlat = (w: number, d: number, mat: THREE.Material, x: number, z: number, y = 0.018) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
@@ -944,13 +981,23 @@ function buildBashundharaTownship(textures: ProceduralTextureSet): {
     id: string
   ) => {
     const t = new THREE.Group();
+    const fIdx = facadeIdx % textures.buildingFacades.length;
+    const towerMat = new THREE.MeshStandardMaterial({
+      map: textures.buildingFacades[fIdx],
+      roughnessMap: textures.buildingFacadeRoughness[fIdx],
+      bumpMap: textures.buildingFacadeBump[fIdx],
+      bumpScale: 0.05,
+      emissiveMap: textures.buildingFacadeEmissive[fIdx],
+      emissive: 0xffe8c2,
+      emissiveIntensity: 0.04,
+      roughness: 0.84,
+      metalness: 0.04,
+      envMapIntensity: 0.95,
+    });
+    towerMat.userData.dynamicWindowGlow = true;
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(w, h, d),
-      new THREE.MeshStandardMaterial({
-        map: textures.buildingFacades[facadeIdx % textures.buildingFacades.length],
-        roughness: 0.62,
-        metalness: 0.1,
-      })
+      towerMat
     );
     body.position.y = h * 0.5;
     body.castShadow = true;
@@ -1176,39 +1223,112 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
   const displayBikes: THREE.Object3D[] = [];
   const staff: ExpandedCorridorsResult['staff'] = [];
 
-  const roadMat = new THREE.MeshStandardMaterial({ map: textures.road, roughness: 0.85, metalness: 0.04 });
-  const expressMat = new THREE.MeshStandardMaterial({ map: textures.expresswayRoad, roughness: 0.82, metalness: 0.04 });
-  const plainAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x292e36, roughness: 0.86 });
-  const uturnLoopMat = new THREE.MeshStandardMaterial({ map: textures.uturnLoopRoad, roughness: 0.82 });
+  const roadMat = new THREE.MeshStandardMaterial({
+    map: textures.road,
+    roughnessMap: textures.roadRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.035,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.65,
+  });
+  const expressMat = new THREE.MeshStandardMaterial({
+    map: textures.expresswayRoad,
+    roughnessMap: textures.expresswayRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.035,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.65,
+  });
+  const plainAsphaltMat = new THREE.MeshStandardMaterial({
+    map: textures.plainAsphalt,
+    roughnessMap: textures.plainAsphaltRoughness,
+    bumpMap: textures.roadBump,
+    bumpScale: 0.03,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.6,
+  });
+  const uturnLoopMat = new THREE.MeshStandardMaterial({
+    map: textures.uturnLoopRoad,
+    roughnessMap: textures.plainAsphaltRoughness,
+    roughness: 0.86,
+    metalness: 0.0,
+    envMapIntensity: 0.6,
+  });
   const turnArrowMat = new THREE.MeshBasicMaterial({ map: textures.turnPavementArrow });
-  const bridgeCrossMat = new THREE.MeshStandardMaterial({ map: textures.bridgeCrossRoad, roughness: 0.84 });
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.75 });
-  const sidewalkMat = new THREE.MeshStandardMaterial({ map: textures.sidewalk, roughness: 0.82 });
-  const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.65, roughness: 0.35 });
-  const chevronRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 });
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.92 });
+  const bridgeCrossMat = new THREE.MeshStandardMaterial({
+    map: textures.bridgeCrossRoad,
+    roughnessMap: textures.plainAsphaltRoughness,
+    roughness: 0.86,
+    metalness: 0.0,
+    envMapIntensity: 0.6,
+  });
+  const concreteMat = new THREE.MeshStandardMaterial({
+    map: textures.concreteWall,
+    bumpMap: textures.concreteWallBump,
+    bumpScale: 0.035,
+    color: 0xe5dfd6,
+    roughness: 0.82,
+    metalness: 0.0,
+  });
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: textures.sidewalk,
+    bumpMap: textures.sidewalkBump,
+    bumpScale: 0.045,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x8f98a3, metalness: 0.62, roughness: 0.36, envMapIntensity: 0.9 });
+  const chevronRedMat = new THREE.MeshStandardMaterial({ color: 0xb8332a, roughness: 0.58 });
+  const grassMat = new THREE.MeshStandardMaterial({
+    map: textures.turfGrass,
+    bumpMap: textures.turfGrassBump,
+    bumpScale: 0.06,
+    color: 0xd8e0cc,
+    roughness: 0.94,
+    metalness: 0.0,
+  });
   const canalMat = new THREE.MeshStandardMaterial({
     map: textures.canalWater,
-    roughness: 0.16,
-    metalness: 0.45,
+    bumpMap: textures.canalBump,
+    bumpScale: 0.09,
+    roughness: 0.14,
+    metalness: 0.25,
+    envMapIntensity: 1.25,
   });
-  const medianMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
+  const medianMat = new THREE.MeshStandardMaterial({ color: 0xd4a82a, roughness: 0.65 });
   const buildingMats: CorridorBuildingMats = {
     facadeMats: textures.buildingFacades.map(
-      (tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.05 })
+      (tex, idx) =>
+        new THREE.MeshStandardMaterial({
+          map: tex,
+          roughnessMap: textures.buildingFacadeRoughness[idx],
+          bumpMap: textures.buildingFacadeBump[idx],
+          bumpScale: 0.055,
+          emissiveMap: textures.buildingFacadeEmissive[idx],
+          emissive: 0xffe8c2,
+          emissiveIntensity: 0.04,
+          roughness: 0.85,
+          metalness: 0.04,
+          envMapIntensity: 0.95,
+        })
     ),
     signMats: textures.shopSigns.map((tex) => new THREE.MeshBasicMaterial({ map: tex })),
-    parapetMat: new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.8 }),
+    parapetMat: concreteMat,
     shopGlassMat: new THREE.MeshStandardMaterial({
-      color: 0xfef3c7,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 0.45,
-      roughness: 0.25,
+      color: 0x1e293b,
+      emissive: 0xeab364,
+      emissiveIntensity: 0.06,
+      roughness: 0.16,
+      metalness: 0.18,
+      envMapIntensity: 1.35,
     }),
     medCrossMat: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
-    awningRedMat: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 }),
-    awningTealMat: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.55 }),
-    awningGoldMat: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.55 }),
+    awningRedMat: new THREE.MeshStandardMaterial({ color: 0xb5342b, roughness: 0.6 }),
+    awningTealMat: new THREE.MeshStandardMaterial({ color: 0x1f6b53, roughness: 0.6 }),
+    awningGoldMat: new THREE.MeshStandardMaterial({ color: 0xc28326, roughness: 0.6 }),
   };
 
   const makeFlatPlane = (w: number, h: number, mat: THREE.Material, yaw = 0): THREE.Mesh => {
@@ -1300,6 +1420,36 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
         const curbRail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, blockLen), railMat);
         curbRail.position.set(side * (GAME_CONFIG.ARTERY_HALF_WIDTH + 3.15), 0.28, 0);
         g.add(curbRail);
+      }
+    }
+
+    if (b < 15 && !metroPump) {
+      for (const lz of [-20, 20]) {
+        for (const side of [-1, 1] as const) {
+          if (side === 1 && b === 13 && lz === -20) continue;
+          if (side === 1 && b === 14 && lz === 20) continue;
+          const lamp = buildRoadsideLampPost({
+            side,
+            height: 6.0,
+            armReach: 1.85,
+            accentHex: 0xf59e0b,
+          });
+          lamp.position.set(side * (GAME_CONFIG.ARTERY_HALF_WIDTH + 1.1), 0, lz);
+          g.add(lamp);
+        }
+      }
+    } else if (b === 15) {
+      for (const lz of [-12, 22]) {
+        for (const side of [-1, 1] as const) {
+          const lamp = buildRoadsideLampPost({
+            side,
+            height: 6.2,
+            armReach: 2.1,
+            accentHex: 0xf59e0b,
+          });
+          lamp.position.set(side * 25.5, 0, lz);
+          g.add(lamp);
+        }
       }
     }
 
@@ -2420,18 +2570,30 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
 
       for (let wx = sa + 18; wx <= sb - 12; wx += 32) {
         const lx = wx - cx;
-        const lamp = buildRoadsideLampPost({
-          dualArm: true,
+        const westLamp = buildRoadsideLampPost({
+          side: -1,
           height: 7.2,
           armReach: 2.35,
           accentHex: 0x38bdf8,
         });
-        lamp.position.set(lx, 0, 3.4);
-        lamp.rotation.y = Math.PI / 2;
-        g.add(lamp);
+        westLamp.position.set(lx, 0, 3.4);
+        westLamp.rotation.y = -Math.PI / 2;
+        g.add(westLamp);
+
+        if (wx + 16 <= sb - 6) {
+          const eastLamp = buildRoadsideLampPost({
+            side: 1,
+            height: 7.2,
+            armReach: 2.35,
+            accentHex: 0x38bdf8,
+          });
+          eastLamp.position.set(lx + 16, 0, -3.4);
+          eastLamp.rotation.y = -Math.PI / 2;
+          g.add(eastLamp);
+        }
 
         const palm = makePalm(1.05);
-        palm.position.set(lx + 10, 0.25, -3.4);
+        palm.position.set(lx + 8, 0.25, -3.4);
         g.add(palm);
       }
     }
@@ -2961,6 +3123,8 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
     solidBuildings,
     intersections,
     displayBikes,
+    dynamicFacadeMats: buildingMats.facadeMats,
+    dynamicShopGlassMats: [buildingMats.shopGlassMat],
     staff,
   };
 }

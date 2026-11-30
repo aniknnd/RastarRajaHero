@@ -128,7 +128,26 @@ export interface ProceduralTextureSet {
     azampur: THREE.CanvasTexture;
     houseBuilding: THREE.CanvasTexture;
   };
+  groundGrass: THREE.CanvasTexture;
+  groundGrassBump: THREE.CanvasTexture;
+  turfGrass: THREE.CanvasTexture;
+  turfGrassBump: THREE.CanvasTexture;
+  plainAsphalt: THREE.CanvasTexture;
+  plainAsphaltRoughness: THREE.CanvasTexture;
+  roadRoughness: THREE.CanvasTexture;
+  roadBump: THREE.CanvasTexture;
+  cityRoadRoughness: THREE.CanvasTexture;
+  expresswayRoughness: THREE.CanvasTexture;
+  sidewalkBump: THREE.CanvasTexture;
+  concreteWall: THREE.CanvasTexture;
+  concreteWallBump: THREE.CanvasTexture;
+  canalBump: THREE.CanvasTexture;
+  buildingFacadeRoughness: THREE.CanvasTexture[];
+  buildingFacadeBump: THREE.CanvasTexture[];
+  buildingFacadeEmissive: THREE.CanvasTexture[];
   contactShadow: THREE.CanvasTexture;
+  roadLampPool: THREE.CanvasTexture;
+  roadLampHalo: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -152,6 +171,24 @@ function finalizeColorTexture(
   if (repeatX !== 1 || repeatY !== 1) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function finalizeDataTexture(
+  canvas: HTMLCanvasElement,
+  anisotropy: number,
+  repeatX = 1,
+  repeatY = 1
+): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = anisotropy;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  if (repeatX !== 1 || repeatY !== 1) {
     tex.repeat.set(repeatX, repeatY);
   }
   tex.needsUpdate = true;
@@ -200,94 +237,308 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return t;
   };
 
-  // 1. Road asphalt
-  const roadTex = (() => {
-    const [c, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#2d3138';
-    ctx.fillRect(0, 0, 512, 512);
+  // Deterministic PRNG helper for photoreal procedural micro-detail
+  const makeRng = (seedInit: number) => {
+    let s = seedInit >>> 0;
+    return () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  };
 
-    for (let i = 0; i < 4200; i++) {
-      const x = (i * 73) % 512;
-      const y = (i * 197 + Math.floor(i / 7) * 13) % 512;
-      const v = 40 + ((i * 29) % 24);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      ctx.fillRect(x, y, 2, 2);
+  // Shared helper: draw realistic sun-baked Leonida/Dhaka asphalt grain, cracks, and damp wheel-rut roughness/bump
+  const paintAsphaltBase = (
+    ctx: CanvasRenderingContext2D,
+    roughCtx: CanvasRenderingContext2D | null,
+    bumpCtx: CanvasRenderingContext2D | null,
+    w: number,
+    h: number,
+    seed: number,
+    rutXs: number[],
+    rutWidth: number
+  ) => {
+    const rng = makeRng(seed);
+    ctx.fillStyle = '#2d3035';
+    ctx.fillRect(0, 0, w, h);
+    if (roughCtx) {
+      roughCtx.fillStyle = '#e0e0e0'; // base weathered aggregate roughness (~0.88)
+      roughCtx.fillRect(0, 0, w, h);
+    }
+    if (bumpCtx) {
+      bumpCtx.fillStyle = '#808080';
+      bumpCtx.fillRect(0, 0, w, h);
     }
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(16, 0, 10, 512);
-    ctx.fillRect(486, 0, 10, 512);
-
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(236, 0, 6, 512);
-    ctx.fillRect(270, 0, 6, 512);
-
-    ctx.fillStyle = '#f1f5f9';
-    for (let y = 16; y < 512; y += 64) {
-      ctx.fillRect(126, y, 8, 36);
-      ctx.fillRect(378, y, 8, 36);
+    // Subtle longitudinal paving machine seam bands
+    for (let x = 0; x < w; x += Math.max(32, Math.floor(w / 8))) {
+      ctx.fillStyle = 'rgba(255,255,255,0.015)';
+      ctx.fillRect(x, 0, Math.floor(w / 16), h);
     }
 
-    ctx.fillStyle = 'rgba(18, 20, 24, 0.22)';
-    ctx.fillRect(68, 0, 26, 512);
-    ctx.fillRect(182, 0, 26, 512);
-    ctx.fillRect(310, 0, 26, 512);
-    ctx.fillRect(422, 0, 26, 512);
+    // Micro mineral aggregate speckles (natural grey stone & dark bitumen)
+    const count = Math.floor((w * h) / 14);
+    for (let i = 0; i < count; i++) {
+      const x = Math.floor(rng() * w);
+      const y = Math.floor(rng() * h);
+      const tone = rng();
+      const sz = tone > 0.85 ? 2 : 1;
+      if (tone > 0.72) {
+        const v = 60 + Math.floor(rng() * 20);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        if (bumpCtx) {
+          bumpCtx.fillStyle = '#9a9a9a';
+          bumpCtx.fillRect(x, y, sz, sz);
+        }
+      } else {
+        const v = 30 + Math.floor(rng() * 16);
+        ctx.fillStyle = `rgb(${v},${v + 1},${v + 2})`;
+        if (bumpCtx) {
+          bumpCtx.fillStyle = '#686868';
+          bumpCtx.fillRect(x, y, sz, sz);
+        }
+      }
+      ctx.fillRect(x, y, sz, sz);
+    }
 
-    return track(finalizeColorTexture(c, aniso, 1, 16));
-  })();
+    // Fine tarred asphalt hairline cracks
+    ctx.strokeStyle = 'rgba(14, 15, 18, 0.45)';
+    ctx.lineWidth = 1.3;
+    for (let cIdx = 0; cIdx < 5; cIdx++) {
+      let cx = rng() * w;
+      let cy = rng() * h;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      for (let step = 0; step < 6; step++) {
+        cx += (rng() - 0.5) * 32;
+        cy += 18 + rng() * 26;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
+
+    // Subtle tire-worn wheel tracks (realistic sheen, ~0.58 roughness)
+    for (const rx of rutXs) {
+      const rutGrad = ctx.createLinearGradient(rx - rutWidth, 0, rx + rutWidth, 0);
+      rutGrad.addColorStop(0, 'rgba(14, 15, 18, 0)');
+      rutGrad.addColorStop(0.5, 'rgba(14, 15, 18, 0.25)');
+      rutGrad.addColorStop(1, 'rgba(14, 15, 18, 0)');
+      ctx.fillStyle = rutGrad;
+      ctx.fillRect(rx - rutWidth, 0, rutWidth * 2, h);
+
+      if (roughCtx) {
+        const rGrad = roughCtx.createLinearGradient(rx - rutWidth, 0, rx + rutWidth, 0);
+        rGrad.addColorStop(0, 'rgba(145, 145, 145, 0)');
+        rGrad.addColorStop(0.5, 'rgba(145, 145, 145, 0.8)');
+        rGrad.addColorStop(1, 'rgba(145, 145, 145, 0)');
+        roughCtx.fillStyle = rGrad;
+        roughCtx.fillRect(rx - rutWidth, 0, rutWidth * 2, h);
+      }
+    }
+
+    // Subtle worn bitumen patches (no mirror-like wet puddles everywhere)
+    if (roughCtx) {
+      for (let p = 0; p < 7; p++) {
+        const px = rng() * w;
+        const py = rng() * h;
+        const prx = 16 + rng() * 28;
+        const pry = 32 + rng() * 68;
+        const pGrad = roughCtx.createRadialGradient(px, py, 2, px, py, Math.max(prx, pry));
+        pGrad.addColorStop(0, 'rgba(128, 128, 128, 0.72)');
+        pGrad.addColorStop(0.7, 'rgba(170, 170, 170, 0.35)');
+        pGrad.addColorStop(1, 'rgba(220, 220, 220, 0)');
+        roughCtx.save();
+        roughCtx.translate(px, py);
+        roughCtx.scale(prx / Math.max(prx, pry), pry / Math.max(prx, pry));
+        roughCtx.translate(-px, -py);
+        roughCtx.fillStyle = pGrad;
+        roughCtx.beginPath();
+        roughCtx.arc(px, py, Math.max(prx, pry), 0, Math.PI * 2);
+        roughCtx.fill();
+        roughCtx.restore();
+      }
+    }
+  };
+
+  // 1. Road asphalt + paired roughness & bump maps
+  const [roadCanvas, roadCtx] = makeCanvas(512, 512);
+  const [roadRoughCanvas, roadRoughCtx] = makeCanvas(512, 512);
+  const [roadBumpCanvas, roadBumpCtx] = makeCanvas(512, 512);
+  paintAsphaltBase(roadCtx, roadRoughCtx, roadBumpCtx, 512, 512, 1011, [74, 186, 326, 438], 28);
+
+  // Subtle asphalt shoulder wear + crisp sun-warmed lane markings
+  roadCtx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+  roadCtx.fillRect(16, 0, 10, 512);
+  roadCtx.fillRect(486, 0, 10, 512);
+  roadCtx.fillStyle = '#fbbf24';
+  roadCtx.fillRect(236, 0, 6, 512);
+  roadCtx.fillRect(270, 0, 6, 512);
+  roadCtx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  for (let y = 16; y < 512; y += 64) {
+    roadCtx.fillRect(126, y, 8, 36);
+    roadCtx.fillRect(378, y, 8, 36);
+  }
+  // Thermoplastic road markings sit slightly smoother & proud on bump
+  roadRoughCtx.fillStyle = '#9e9e9e';
+  roadRoughCtx.fillRect(16, 0, 10, 512);
+  roadRoughCtx.fillRect(486, 0, 10, 512);
+  roadRoughCtx.fillRect(236, 0, 6, 512);
+  roadRoughCtx.fillRect(270, 0, 6, 512);
+
+  const roadTex = track(finalizeColorTexture(roadCanvas, aniso, 1, 16));
+  const roadRoughness = track(finalizeDataTexture(roadRoughCanvas, aniso, 1, 16));
+  const roadBump = track(finalizeDataTexture(roadBumpCanvas, aniso, 1, 16));
 
   // 1b. Side Avenue / Cross Street 2-lane Dhaka Asphalt
-  const cityRoadTex = (() => {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#333842';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1200; i++) {
-      const x = (i * 53) % 256;
-      const y = (i * 113) % 256;
-      const v = 46 + ((i * 19) % 18);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      ctx.fillRect(x, y, 2, 2);
-    }
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(6, 0, 6, 256);
-    ctx.fillRect(244, 0, 6, 256);
-    ctx.fillStyle = '#facc15';
-    for (let y = 12; y < 256; y += 64) {
-      ctx.fillRect(124, y, 8, 36);
-    }
-    return track(finalizeColorTexture(c, aniso, 1, 10));
-  })();
+  const [cityRoadCanvas, cityRoadCtx] = makeCanvas(256, 256);
+  const [cityRoughCanvas, cityRoughCtx] = makeCanvas(256, 256);
+  paintAsphaltBase(cityRoadCtx, cityRoughCtx, null, 256, 256, 2022, [64, 192], 24);
+  cityRoadCtx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+  cityRoadCtx.fillRect(6, 0, 6, 256);
+  cityRoadCtx.fillRect(244, 0, 6, 256);
+  cityRoadCtx.fillStyle = '#fbbf24';
+  for (let y = 12; y < 256; y += 64) {
+    cityRoadCtx.fillRect(124, y, 8, 36);
+  }
+  const cityRoadTex = track(finalizeColorTexture(cityRoadCanvas, aniso, 1, 10));
+  const cityRoadRoughness = track(finalizeDataTexture(cityRoughCanvas, aniso, 1, 10));
+
+  // 1c. Plain unmarked GTA asphalt for flyover ramps, slips & cross-streets
+  const [plainAsphaltCanvas, plainAsphaltCtx] = makeCanvas(256, 256);
+  const [plainRoughCanvas, plainRoughCtx] = makeCanvas(256, 256);
+  paintAsphaltBase(plainAsphaltCtx, plainRoughCtx, null, 256, 256, 3033, [64, 192], 32);
+  const plainAsphalt = track(finalizeColorTexture(plainAsphaltCanvas, aniso, 2, 12));
+  const plainAsphaltRoughness = track(finalizeDataTexture(plainRoughCanvas, aniso, 2, 12));
 
   // 2. Zebra crossing
   const zebraTex = (() => {
     const [c, ctx] = makeCanvas(512, 128);
-    ctx.fillStyle = '#2d3138';
-    ctx.fillRect(0, 0, 512, 128);
-    ctx.fillStyle = '#f8fafc';
+    paintAsphaltBase(c.getContext('2d')!, null, null, 512, 128, 4044, [110, 256, 400], 30);
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
     for (let x = 20; x < 490; x += 44) {
       ctx.fillRect(x, 12, 25, 104);
+      ctx.fillStyle = 'rgba(30, 34, 42, 0.14)';
+      ctx.fillRect(x + 4, 24, 17, 18);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
     }
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 3. Sidewalk tiles
-  const sidewalkTex = (() => {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(0, 0, 256, 256);
+  // 3. Weathered Urban Concrete & Stone Sidewalk Pavers + Bump
+  const [sidewalkCanvas, sidewalkCtx] = makeCanvas(256, 256);
+  const [sidewalkBumpCanvas, sidewalkBumpCtx] = makeCanvas(256, 256);
+  {
+    const rng = makeRng(5055);
+    sidewalkCtx.fillStyle = '#6f6b64'; // mortar joint base
+    sidewalkCtx.fillRect(0, 0, 256, 256);
+    sidewalkBumpCtx.fillStyle = '#4a4a4a';
+    sidewalkBumpCtx.fillRect(0, 0, 256, 256);
+
+    const paverPalette = ['#a6a096', '#9d978e', '#afa99f', '#969087', '#a39d93'];
     for (let y = 0; y < 256; y += 32) {
       for (let x = 0; x < 256; x += 32) {
-        ctx.fillStyle = ((x + y) / 32) % 2 === 0 ? '#b91c1c' : '#94a3b8';
-        ctx.fillRect(x + 2, y + 2, 28, 28);
+        const pCol = paverPalette[Math.floor(rng() * paverPalette.length)];
+        sidewalkCtx.fillStyle = pCol;
+        sidewalkCtx.fillRect(x + 2, y + 2, 28, 28);
+        for (let k = 0; k < 14; k++) {
+          const sx = x + 3 + Math.floor(rng() * 26);
+          const sy = y + 3 + Math.floor(rng() * 26);
+          sidewalkCtx.fillStyle = rng() > 0.5 ? 'rgba(255,252,246,0.12)' : 'rgba(42,38,34,0.14)';
+          sidewalkCtx.fillRect(sx, sy, 2, 2);
+        }
+        sidewalkBumpCtx.fillStyle = '#b8b8b8';
+        sidewalkBumpCtx.fillRect(x + 2, y + 2, 28, 28);
       }
     }
+    // Weathered amber/charcoal urban curb along left edge
     for (let y = 0; y < 256; y += 64) {
-      ctx.fillStyle = (y / 64) % 2 === 0 ? '#facc15' : '#111827';
-      ctx.fillRect(0, y, 22, 64);
+      sidewalkCtx.fillStyle = (y / 64) % 2 === 0 ? '#b88b2e' : '#2d3138';
+      sidewalkCtx.fillRect(0, y, 20, 64);
+      sidewalkCtx.fillStyle = 'rgba(0,0,0,0.22)';
+      sidewalkCtx.fillRect(16, y, 4, 64);
+      sidewalkBumpCtx.fillStyle = '#e0e0e0';
+      sidewalkBumpCtx.fillRect(0, y, 20, 62);
     }
-    return track(finalizeColorTexture(c, aniso, 1, 16));
-  })();
+  }
+  const sidewalkTex = track(finalizeColorTexture(sidewalkCanvas, aniso, 1, 16));
+  const sidewalkBump = track(finalizeDataTexture(sidewalkBumpCanvas, aniso, 1, 16));
+
+  // 3b. Natural Tropical Ground Turf + Earth Verge Texture + Bump
+  const [grassCanvas, grassCtx] = makeCanvas(512, 512);
+  const [grassBumpCanvas, grassBumpCtx] = makeCanvas(512, 512);
+  {
+    const rng = makeRng(6066);
+    grassCtx.fillStyle = '#3d5326';
+    grassCtx.fillRect(0, 0, 512, 512);
+    grassBumpCtx.fillStyle = '#787878';
+    grassBumpCtx.fillRect(0, 0, 512, 512);
+
+    // Organic soil & natural turf variation
+    for (let i = 0; i < 60; i++) {
+      const px = rng() * 512;
+      const py = rng() * 512;
+      const r = 24 + rng() * 54;
+      const g = grassCtx.createRadialGradient(px, py, 2, px, py, r);
+      g.addColorStop(0, rng() > 0.35 ? 'rgba(72, 98, 42, 0.34)' : 'rgba(92, 82, 52, 0.28)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      grassCtx.fillStyle = g;
+      grassCtx.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    // Fine grass blades
+    for (let i = 0; i < 6500; i++) {
+      const gx = rng() * 512;
+      const gy = rng() * 512;
+      grassCtx.fillStyle = rng() > 0.45 ? 'rgba(96, 124, 54, 0.3)' : 'rgba(34, 48, 20, 0.35)';
+      grassCtx.fillRect(gx, gy, 2, 3 + rng() * 3);
+      grassBumpCtx.fillStyle = rng() > 0.5 ? '#9c9c9c' : '#5e5e5e';
+      grassBumpCtx.fillRect(gx, gy, 2, 3);
+    }
+  }
+  const groundGrass = track(finalizeColorTexture(grassCanvas, aniso, 56, 56));
+  const groundGrassBump = track(finalizeDataTexture(grassBumpCanvas, aniso, 56, 56));
+  const turfGrass = track(finalizeColorTexture(grassCanvas, aniso, 5, 5));
+  const turfGrassBump = track(finalizeDataTexture(grassBumpCanvas, aniso, 5, 5));
+
+  // 3c. Architectural Poured Concrete Texture + Bump (flyovers, piers, viaducts)
+  const [concCanvas, concCtx] = makeCanvas(256, 256);
+  const [concBumpCanvas, concBumpCtx] = makeCanvas(256, 256);
+  {
+    const rng = makeRng(7077);
+    concCtx.fillStyle = '#cfc9bf';
+    concCtx.fillRect(0, 0, 256, 256);
+    concBumpCtx.fillStyle = '#808080';
+    concBumpCtx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2200; i++) {
+      const x = rng() * 256;
+      const y = rng() * 256;
+      concCtx.fillStyle = rng() > 0.5 ? 'rgba(255,252,245,0.12)' : 'rgba(72,66,58,0.11)';
+      concCtx.fillRect(x, y, 2, 2);
+      concBumpCtx.fillStyle = rng() > 0.5 ? '#949494' : '#6b6b6b';
+      concBumpCtx.fillRect(x, y, 2, 2);
+    }
+    // Formwork panel seams & tie holes
+    concCtx.strokeStyle = 'rgba(84, 78, 70, 0.25)';
+    concCtx.lineWidth = 2;
+    concBumpCtx.strokeStyle = '#4f4f4f';
+    concBumpCtx.lineWidth = 2;
+    for (let y = 0; y < 256; y += 64) {
+      concCtx.beginPath();
+      concCtx.moveTo(0, y);
+      concCtx.lineTo(256, y);
+      concCtx.stroke();
+      concBumpCtx.beginPath();
+      concBumpCtx.moveTo(0, y);
+      concBumpCtx.lineTo(256, y);
+      concBumpCtx.stroke();
+    }
+    for (let x = 0; x < 256; x += 128) {
+      concCtx.beginPath();
+      concCtx.moveTo(x, 0);
+      concCtx.lineTo(x, 256);
+      concCtx.stroke();
+    }
+  }
+  const concreteWall = track(finalizeColorTexture(concCanvas, aniso, 2, 2));
+  const concreteWallBump = track(finalizeDataTexture(concBumpCanvas, aniso, 2, 2));
 
   // 4. Fuel stopping pad
   const fuelPadTex = (() => {
@@ -1205,35 +1456,181 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 17. Vibrant Colorful Dhaka Building Facades
-  const facadeColors = [
-    { wall: '#f87171', trim: '#991b1b', win: '#1e293b', balcony: '#fef08a' },
-    { wall: '#38bdf8', trim: '#0369a1', win: '#0f172a', balcony: '#ffffff' },
-    { wall: '#fbbf24', trim: '#b45309', win: '#1f2937', balcony: '#fef3c7' },
-    { wall: '#34d399', trim: '#065f46', win: '#0f172a', balcony: '#ecfdf5' },
-    { wall: '#fb7185', trim: '#be123c', win: '#1e293b', balcony: '#ffe4e6' },
-    { wall: '#60a5fa', trim: '#1d4ed8', win: '#0f172a', balcony: '#fde047' },
-    { wall: '#fb923c', trim: '#c2410c', win: '#1f2937', balcony: '#ffedd5' },
-    { wall: '#f1f5f9', trim: '#0d9488', win: '#1e293b', balcony: '#f59e0b' },
+  // 17. Realistic Architectural Dhaka / Leonida Building Facades + Paired PBR Roughness / Bump / Emissive
+  const facadePalettes = [
+    // 0: Warm Sun-Bleached Limestone & Coral Stucco
+    { wallTop: '#cfc2b4', wallBot: '#b6a494', trim: '#e6dfd5', mullion: '#3a2f2d', balcony: '#dcd4c8', glassTower: false },
+    // 1: Modern Architectural Slate-Blue Glass Curtain Tower
+    { wallTop: '#334152', wallBot: '#242f3d', trim: '#7b8794', mullion: '#141a22', balcony: '#9aa5b1', glassTower: true },
+    // 2: Sandstone & Travertine Commercial Mid-Rise
+    { wallTop: '#cbb799', wallBot: '#b09a7a', trim: '#6e573e', mullion: '#382a1e', balcony: '#dfd3be', glassTower: false },
+    // 3: Muted Coastal Sage Concrete Apartment Block
+    { wallTop: '#9fb0a9', wallBot: '#81948d', trim: '#dfe5e2', mullion: '#26332f', balcony: '#d0d9d5', glassTower: false },
+    // 4: Weathered Brick & Dusty Terracotta High-Rise
+    { wallTop: '#b9887d', wallBot: '#98695f', trim: '#e4dad5', mullion: '#362321', balcony: '#d6c8c3', glassTower: false },
+    // 5: Charcoal Steel & Reflective Dark-Glass Office Tower
+    { wallTop: '#2c3542', wallBot: '#1d242e', trim: '#8b95a3', mullion: '#0f141b', balcony: '#94a3b8', glassTower: true },
+    // 6: Warm Earthy Ochre Plaster Residential Block
+    { wallTop: '#c49674', wallBot: '#a27656', trim: '#e6d8c5', mullion: '#382419', balcony: '#dccab4', glassTower: false },
+    // 7: Pale Travertine Concrete & Anodized Mullion Modernist
+    { wallTop: '#d6d1c7', wallBot: '#b8b1a4', trim: '#2d343e', mullion: '#181c22', balcony: '#c2bab0', glassTower: false },
   ];
-  const buildingFacades = facadeColors.map((pal) => {
-    const [c, ctx] = makeCanvas(256, 512);
-    ctx.fillStyle = pal.wall;
-    ctx.fillRect(0, 0, 256, 512);
-    for (let y = 0; y < 512; y += 85) {
+
+  const buildingFacades: THREE.CanvasTexture[] = [];
+  const buildingFacadeRoughness: THREE.CanvasTexture[] = [];
+  const buildingFacadeBump: THREE.CanvasTexture[] = [];
+  const buildingFacadeEmissive: THREE.CanvasTexture[] = [];
+
+  facadePalettes.forEach((pal, idx) => {
+    const [c, ctx] = makeCanvas(512, 1024);
+    const [rc, rCtx] = makeCanvas(512, 1024);
+    const [bc, bCtx] = makeCanvas(512, 1024);
+    const [ec, eCtx] = makeCanvas(512, 1024);
+    const rng = makeRng(8100 + idx * 317);
+
+    // Base architectural wall gradient + subtle realistic stucco/concrete weathering
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, 1024);
+    wallGrad.addColorStop(0, pal.wallTop);
+    wallGrad.addColorStop(1, pal.wallBot);
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, 512, 1024);
+
+    // Roughness base: matte stucco (0.86) vs satin aluminum cladding (0.50)
+    rCtx.fillStyle = pal.glassTower ? '#828282' : '#dedede';
+    rCtx.fillRect(0, 0, 512, 1024);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, 512, 1024);
+    eCtx.fillStyle = '#000000';
+    eCtx.fillRect(0, 0, 512, 1024);
+
+    // Subtle plaster / concrete grain
+    for (let i = 0; i < 4200; i++) {
+      const gx = rng() * 512;
+      const gy = rng() * 1024;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(20,16,18,0.055)';
+      ctx.fillRect(gx, gy, 3, 3);
+      bCtx.fillStyle = rng() > 0.5 ? '#8c8c8c' : '#747474';
+      bCtx.fillRect(gx, gy, 2, 2);
+    }
+
+    // Architectural floors (8 floors along 1024px height)
+    const floorH = 128;
+    for (let y = 0; y < 1024; y += floorH) {
+      // Concrete slab reveal / cornice band
       ctx.fillStyle = pal.trim;
-      ctx.fillRect(0, y, 256, 12);
-      for (let x = 18; x < 230; x += 58) {
-        ctx.fillStyle = pal.win;
-        ctx.fillRect(x, y + 20, 40, 44);
-        ctx.fillStyle = '#bae6fd';
-        ctx.fillRect(x + 4, y + 24, 14, 34);
-        ctx.fillRect(x + 22, y + 24, 14, 34);
-        ctx.fillStyle = pal.balcony;
-        ctx.fillRect(x - 4, y + 64, 48, 8);
+      ctx.fillRect(0, y, 512, 14);
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y + 14, 512, 5);
+      bCtx.fillStyle = '#d8d8d8';
+      bCtx.fillRect(0, y, 512, 14);
+      bCtx.fillStyle = '#525252';
+      bCtx.fillRect(0, y + 14, 512, 4);
+
+      if (pal.glassTower) {
+        // Curtain-wall dark tinted architectural glass (lets physical envMap handle sky reflection!)
+        for (let x = 22; x < 480; x += 96) {
+          const wW = 82;
+          const wH = 92;
+          const wY = y + 24;
+          const gGrad = ctx.createLinearGradient(x, wY, x, wY + wH);
+          gGrad.addColorStop(0, '#2a3848');
+          gGrad.addColorStop(0.5, '#1b2633');
+          gGrad.addColorStop(1, '#121922');
+          ctx.fillStyle = pal.mullion;
+          ctx.fillRect(x - 4, wY - 4, wW + 8, wH + 8);
+          ctx.fillStyle = gGrad;
+          ctx.fillRect(x, wY, wW, wH);
+
+          // Glossy glass specular roughness (~0.15)
+          rCtx.fillStyle = '#262626';
+          rCtx.fillRect(x, wY, wW, wH);
+          bCtx.fillStyle = '#585858';
+          bCtx.fillRect(x, wY, wW, wH);
+
+          // Split vertical mullion
+          ctx.fillStyle = pal.mullion;
+          ctx.fillRect(x + wW / 2 - 2, wY, 4, wH);
+          rCtx.fillStyle = '#8a8a8a';
+          rCtx.fillRect(x + wW / 2 - 2, wY, 4, wH);
+
+          // Natural warm interior office lighting (realistic tungsten/daylight bulbs, modulated by time of day)
+          const litRoll = rng();
+          if (litRoll > 0.44) {
+            const warmCol = litRoll > 0.72 ? '#ffcf86' : litRoll > 0.56 ? '#f5e2c8' : '#b7d4e8';
+            eCtx.fillStyle = warmCol;
+            eCtx.fillRect(x + 3, wY + 6, wW / 2 - 6, wH - 12);
+            if (rng() > 0.35) {
+              eCtx.fillRect(x + wW / 2 + 3, wY + 6, wW / 2 - 6, wH - 12);
+            }
+            eCtx.fillStyle = 'rgba(0,0,0,0.32)';
+            eCtx.fillRect(x + 2, wY + 6, wW - 4, Math.floor(wH * (0.2 + rng() * 0.25)));
+          }
+        }
+      } else {
+        // Residential / Commercial Bays with Recessed Dark Glass Windows & Concrete Balconies
+        for (let x = 28; x < 464; x += 116) {
+          const wW = 84;
+          const wH = 74;
+          const wY = y + 26;
+
+          ctx.fillStyle = pal.mullion;
+          ctx.fillRect(x - 4, wY - 4, wW + 8, wH + 8);
+          bCtx.fillStyle = '#484848';
+          bCtx.fillRect(x, wY, wW, wH);
+
+          // Realistic dark tinted apartment window glass
+          const paneGrad = ctx.createLinearGradient(x, wY, x, wY + wH);
+          paneGrad.addColorStop(0, '#1e2833');
+          paneGrad.addColorStop(0.55, '#151c24');
+          paneGrad.addColorStop(1, '#10151b');
+          ctx.fillStyle = paneGrad;
+          ctx.fillRect(x + 4, wY + 4, wW - 8, wH - 8);
+          ctx.fillStyle = pal.mullion;
+          ctx.fillRect(x + wW / 2 - 3, wY, 6, wH);
+          ctx.fillRect(x, wY + wH * 0.52, wW, 4);
+
+          // Glossy glass on roughness map
+          rCtx.fillStyle = '#2d2d2d';
+          rCtx.fillRect(x + 4, wY + 4, wW - 8, wH - 8);
+
+          // Warm indoor room lights (only visible at dusk/night)
+          const lit = rng();
+          if (lit > 0.42) {
+            const glowCol = lit > 0.72 ? '#ffca7a' : lit > 0.55 ? '#f4d9b8' : '#b8d4e3';
+            eCtx.fillStyle = glowCol;
+            eCtx.fillRect(x + 5, wY + 5, wW / 2 - 8, wH - 10);
+            if (rng() > 0.35) {
+              eCtx.fillRect(x + wW / 2 + 3, wY + 5, wW / 2 - 8, wH - 10);
+            }
+            eCtx.fillStyle = 'rgba(0,0,0,0.36)';
+            eCtx.fillRect(x + 4, wY + 4, wW - 8, 12);
+          }
+
+          // Balcony slab
+          ctx.fillStyle = pal.balcony;
+          ctx.fillRect(x - 8, wY + wH + 2, wW + 16, 14);
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.fillRect(x - 8, wY + wH + 14, wW + 16, 5);
+          bCtx.fillStyle = '#ececec';
+          bCtx.fillRect(x - 8, wY + wH + 2, wW + 16, 14);
+        }
       }
     }
-    return track(finalizeColorTexture(c, aniso));
+
+    const colorTex = track(finalizeColorTexture(c, aniso));
+    const roughTex = track(finalizeDataTexture(rc, aniso));
+    const bumpTex = track(finalizeDataTexture(bc, aniso));
+    const emissiveTex = track(finalizeColorTexture(ec, aniso));
+    colorTex.userData.pbr = {
+      roughnessMap: roughTex,
+      bumpMap: bumpTex,
+      emissiveMap: emissiveTex,
+    };
+
+    buildingFacades.push(colorTex);
+    buildingFacadeRoughness.push(roughTex);
+    buildingFacadeBump.push(bumpTex);
+    buildingFacadeEmissive.push(emissiveTex);
   });
 
   // 18. Dhaka Commercial, Hospital, Diagnostic & Shop Signs
@@ -1381,6 +1778,32 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return track(tex);
   })();
 
+  // 20b. Streetlamp ground light-pool decal & luminaire optical halo
+  const roadLampPool = (() => {
+    const [c, ctx] = makeCanvas(128, 128);
+    const grad = ctx.createRadialGradient(64, 64, 3, 64, 64, 62);
+    grad.addColorStop(0.0, 'rgba(255, 226, 170, 1.0)');
+    grad.addColorStop(0.24, 'rgba(255, 202, 124, 0.72)');
+    grad.addColorStop(0.54, 'rgba(255, 176, 88, 0.28)');
+    grad.addColorStop(0.82, 'rgba(255, 152, 64, 0.06)');
+    grad.addColorStop(1.0, 'rgba(255, 140, 50, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    return track(finalizeColorTexture(c, aniso));
+  })();
+
+  const roadLampHalo = (() => {
+    const [c, ctx] = makeCanvas(64, 64);
+    const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 31);
+    grad.addColorStop(0.0, 'rgba(255, 248, 224, 1.0)');
+    grad.addColorStop(0.2, 'rgba(255, 228, 170, 0.75)');
+    grad.addColorStop(0.5, 'rgba(255, 196, 115, 0.22)');
+    grad.addColorStop(1.0, 'rgba(255, 175, 90, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    return track(finalizeColorTexture(c, aniso));
+  })();
+
   // 21. Tejgaon Turnoff Billboard ("তেজগাঁও এই দিকে ➡")
   const tejgaonTurnBillboard = (() => {
     const [c, ctx] = makeCanvas(1024, 384);
@@ -1481,49 +1904,50 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 23. 300 Feet 3-Lane One-Way Expressway Asphalt (repeats cleanly along X)
-  const expresswayRoad = (() => {
-    const [c, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#292e36';
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 4000; i++) {
-      const x = (i * 71) % 512;
-      const y = (i * 193 + Math.floor(i / 5) * 11) % 512;
-      const v = 38 + ((i * 23) % 20);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 6})`;
-      ctx.fillRect(x, y, 2, 2);
-    }
-    // Crisp solid outer highway edges (yellow inner canal edge, white outer shoulder)
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(10, 0, 10, 512);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(492, 0, 10, 512);
-    // Two dashed lane dividers for 3 expressway lanes!
-    ctx.fillStyle = '#f1f5f9';
-    for (let y = 12; y < 512; y += 64) {
-      ctx.fillRect(170, y, 8, 36);
-      ctx.fillRect(334, y, 8, 36);
-    }
-    return track(finalizeColorTexture(c, aniso, 1, 24));
-  })();
+  // 23. 300 Feet 3-Lane One-Way Expressway Asphalt + Paired Roughness Map
+  const [expCanvas, expCtx] = makeCanvas(512, 512);
+  const [expRoughCanvas, expRoughCtx] = makeCanvas(512, 512);
+  paintAsphaltBase(expCtx, expRoughCtx, null, 512, 512, 9101, [90, 256, 422], 32);
+  expCtx.fillStyle = '#fbbf24';
+  expCtx.fillRect(10, 0, 10, 512);
+  expCtx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  expCtx.fillRect(492, 0, 10, 512);
+  for (let y = 12; y < 512; y += 64) {
+    expCtx.fillRect(170, y, 8, 36);
+    expCtx.fillRect(334, y, 8, 36);
+  }
+  const expresswayRoad = track(finalizeColorTexture(expCanvas, aniso, 1, 24));
+  const expresswayRoughness = track(finalizeDataTexture(expRoughCanvas, aniso, 1, 24));
 
-  // 24. 300 Feet Central Water Canal
-  const canalWater = (() => {
-    const [c, ctx] = makeCanvas(256, 512);
-    const grad = ctx.createLinearGradient(0, 0, 256, 0);
-    grad.addColorStop(0, '#0f766e');
-    grad.addColorStop(0.5, '#0284c7');
-    grad.addColorStop(1, '#0f766e');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 512);
-    for (let i = 0; i < 320; i++) {
-      const x = (i * 59) % 230 + 10;
-      const y = (i * 137) % 500;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(186,230,253,0.28)' : 'rgba(13,148,136,0.35)';
-      ctx.fillRect(x, y, 18 + (i % 24), 4);
+  // 24. 300 Feet Central Water Canal (Leonida/Miami Deep Turquoise-Indigo Water + Ripple Bump)
+  const [canalCanvas, canalCtx] = makeCanvas(256, 512);
+  const [canalBumpCanvas, canalBumpCtx] = makeCanvas(256, 512);
+  {
+    const rng = makeRng(9202);
+    const grad = canalCtx.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, '#09434b');
+    grad.addColorStop(0.28, '#0c6b78');
+    grad.addColorStop(0.5, '#0e8594');
+    grad.addColorStop(0.72, '#0c6b78');
+    grad.addColorStop(1, '#09434b');
+    canalCtx.fillStyle = grad;
+    canalCtx.fillRect(0, 0, 256, 512);
+
+    canalBumpCtx.fillStyle = '#808080';
+    canalBumpCtx.fillRect(0, 0, 256, 512);
+
+    for (let i = 0; i < 420; i++) {
+      const x = rng() * 224 + 8;
+      const y = rng() * 504;
+      const wW = 20 + rng() * 34;
+      canalCtx.fillStyle = i % 3 === 0 ? 'rgba(186, 230, 253, 0.24)' : i % 3 === 1 ? 'rgba(251, 146, 60, 0.12)' : 'rgba(6, 78, 89, 0.35)';
+      canalCtx.fillRect(x, y, wW, 3);
+      canalBumpCtx.fillStyle = i % 2 === 0 ? '#a8a8a8' : '#585858';
+      canalBumpCtx.fillRect(x, y, wW, 4);
     }
-    return track(finalizeColorTexture(c, aniso, 1, 30));
-  })();
+  }
+  const canalWater = track(finalizeColorTexture(canalCanvas, aniso, 1, 30));
+  const canalBump = track(finalizeDataTexture(canalBumpCanvas, aniso, 1, 30));
 
   // 25. Neela Market Sign
   const neelaMarketSign = (() => {
@@ -2325,6 +2749,25 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
       ),
     },
     contactShadow,
+    roadLampPool,
+    roadLampHalo,
+    groundGrass,
+    groundGrassBump,
+    turfGrass,
+    turfGrassBump,
+    plainAsphalt,
+    plainAsphaltRoughness,
+    roadRoughness,
+    roadBump,
+    cityRoadRoughness,
+    expresswayRoughness,
+    sidewalkBump,
+    concreteWall,
+    concreteWallBump,
+    canalBump,
+    buildingFacadeRoughness,
+    buildingFacadeBump,
+    buildingFacadeEmissive,
     dispose: () => {
       allTextures.forEach((t) => t.dispose());
       jokeSigns.forEach((t) => t.dispose());
