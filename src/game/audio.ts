@@ -1,6 +1,6 @@
 /**
  * Hybrid Audio Manager for DTA - Dhata Te Achi:
- * - Plays the 9 uploaded Bangla/arcade MP3s from /assets/aistudio/*
+ * - Plays uploaded Bangla/arcade MP3s from /assets/aistudio/*
  * - Layers procedural Web Audio engine synth, horns, near-miss chimes,
  *   wall thuds, refueling ticks, and crisp impact crunch underneath.
  */
@@ -17,6 +17,7 @@ const AUDIO_PATHS = {
   smash2: `${import.meta.env.BASE_URL}assets/aistudio/smash2_93873c2b.mp3`,
   smash3: `${import.meta.env.BASE_URL}assets/aistudio/smash3_f2919cb0.mp3`,
   policeComing: `${import.meta.env.BASE_URL}assets/aistudio/police_coming_sound_7d87293b.mp3`,
+  bikeHorn: `${import.meta.env.BASE_URL}assets/aistudio/bike_horn.mp3`,
 } as const;
 
 export type MusicMode = 'menu' | 'play' | 'none';
@@ -323,7 +324,7 @@ export class GameAudio {
           // Multi-formant acoustic muffler & exhaust pipe body
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
-          filter.frequency.value = 240;
+          filter.frequency.value = 340;
           filter.Q.value = 0.88;
 
           const lowPeakFilter = ctx.createBiquadFilter();
@@ -334,7 +335,7 @@ export class GameAudio {
 
           const peakFilter = ctx.createBiquadFilter();
           peakFilter.type = 'peaking';
-          peakFilter.frequency.value = 440;
+          peakFilter.frequency.value = 800;
           peakFilter.Q.value = 1.35;
           peakFilter.gain.value = 4.2;
 
@@ -392,7 +393,7 @@ export class GameAudio {
 
           const intakeFilter = ctx.createBiquadFilter();
           intakeFilter.type = 'lowpass';
-          intakeFilter.frequency.value = 240;
+          intakeFilter.frequency.value = 450;
           intakeFilter.Q.value = 1.15;
 
           const intakeGain = ctx.createGain();
@@ -1043,11 +1044,13 @@ export class GameAudio {
     const accelBlend = 1 - Math.exp(-9.5 * dt);
     this.engineAccelSmoothed += (instantAccel - this.engineAccelSmoothed) * accelBlend;
 
-    // Purely continuous, gearless speed-to-RPM response (zero discrete gear shifts)
-    const tierTopKmh = tier === 3 ? 265 : tier === 2 ? 190 : 132;
+    // Approximate a six-speed engine: revs build within each gear and fall on upshifts.
+    const tierTopKmh = tier === 3 ? 300 : tier === 2 ? 250 : 150;
     const speedRatio = Math.min(1.18, absSpeed / tierTopKmh);
-    const continuousCurve =
-      Math.pow(Math.min(1, speedRatio), 0.78) + Math.max(0, speedRatio - 1) * 0.95;
+    const gearPosition = speedRatio * 6;
+    const virtualGear = Math.min(5, Math.floor(gearPosition));
+    const gearProgress = Math.max(0, Math.min(1, gearPosition - virtualGear));
+    const roadRpm = gearProgress * 0.92;
 
     // Acceleration / deceleration load shapes rev-surge and exhaust throat dynamically
     const accelNorm = Math.max(-1, Math.min(1, this.engineAccelSmoothed / 52));
@@ -1057,28 +1060,28 @@ export class GameAudio {
       Math.min(1.4, Math.max(0, accelNorm) * 0.72 + (throttleActive ? 0.34 : 0) + (isBoosting ? 0.45 : 0))
     );
 
-    const throttleRev = throttleActive ? 0.075 : absSpeed > 8 ? -0.055 : 0.0;
-    const accelRev = Math.max(-0.07, Math.min(0.11, accelNorm * 0.095));
-    const boostRev = isBoosting ? 0.13 : 0;
+    const throttleRev = throttleActive ? 0.18 : absSpeed > 8 ? -0.045 : 0.0;
+    const accelRev = Math.max(-0.06, Math.min(0.12, accelNorm * 0.11));
+    const boostRev = isBoosting ? 0.12 : 0;
 
     const targetRpm = Math.max(
       0.04,
-      Math.min(1.34, 0.04 + continuousCurve * 0.98 + throttleRev + accelRev + boostRev)
+      Math.min(1.34, 0.04 + roadRpm + throttleRev + accelRev + boostRev)
     );
 
     const rpmRate = targetRpm > this.engineRpmSmoothed ? 10.5 : 7.2;
     this.engineRpmSmoothed += (targetRpm - this.engineRpmSmoothed) * (1 - Math.exp(-rpmRate * dt));
     const rpm = this.engineRpmSmoothed;
 
-    // Realistic 4-stroke racing motorcycle cylinder firing rates (32..165 Hz)
-    const idleHz = tier === 3 ? 39 : tier === 2 ? 36 : 33;
-    const sweepHz = tier === 3 ? 112 : tier === 2 ? 98 : 82;
+    // Tier-dependent exhaust pulse frequencies rise with engine RPM.
+    const idleHz = tier === 3 ? 42 : tier === 2 ? 38 : 33;
+    const sweepHz = tier === 3 ? 185 : tier === 2 ? 150 : 115;
     const baseFreq = idleHz + rpm * sweepHz + (isBoosting ? 12 : 0);
 
     // Exhaust muffler warmth & throat opening smoothly with RPM and positive load
     const tierFilterScale = tier === 3 ? 1.15 : tier === 2 ? 1.06 : 0.96;
     const cutoff =
-      (210 + rpm * 840 + positiveLoad * 240 - decelFactor * 140 + (isBoosting ? 240 : 0)) *
+      (300 + rpm * 1500 + positiveLoad * 700 - decelFactor * 220 + (isBoosting ? 420 : 0)) *
       tierFilterScale;
 
     // Audible, gutsy volume dynamics: quiet warm idle -> roaring full acceleration -> smooth drop on decel
@@ -1118,21 +1121,21 @@ export class GameAudio {
       this.engineLowPeakFilter.frequency.setTargetAtTime(140 + rpm * 135, now, 0.045);
     }
     if (this.enginePeakFilter) {
-      this.enginePeakFilter.frequency.setTargetAtTime((360 + rpm * 460) * tierFilterScale, now, 0.045);
+      this.enginePeakFilter.frequency.setTargetAtTime((480 + rpm * 950) * tierFilterScale, now, 0.045);
       this.enginePeakFilter.gain.setTargetAtTime(3.2 + positiveLoad * 2.8 - decelFactor * 1.2, now, 0.045);
     }
 
-    this.engineGain.gain.setTargetAtTime(gain, now, 0.04);
+    this.engineGain.gain.setTargetAtTime(Math.min(1.2, gain * 1.25), now, 0.04);
 
     if (this.engineIntakeFilter && this.engineIntakeGain) {
       this.engineIntakeFilter.frequency.setTargetAtTime(
-        180 + rpm * 420 + positiveLoad * 180 + (isBoosting ? 160 : 0),
+        350 + rpm * 1300 + positiveLoad * 700 + (isBoosting ? 350 : 0),
         now,
         0.045
       );
       const roarLevel = Math.max(
         0.03,
-        Math.min(0.42, 0.04 + rpm * 0.16 + positiveLoad * 0.14 - decelFactor * 0.05 + (isBoosting ? 0.08 : 0))
+        Math.min(0.3, 0.035 + rpm * 0.14 + positiveLoad * 0.09 - decelFactor * 0.035 + (isBoosting ? 0.06 : 0))
       );
       this.engineIntakeGain.gain.setTargetAtTime(roarLevel, now, 0.045);
     }
@@ -1148,95 +1151,39 @@ export class GameAudio {
   }
 
   public playHorn(pitchScale = 1, isAmbient = false): void {
-    if (isAmbient) {
-      // Traffic honks in the distance: keep them, but rare and varied,
-      // so the SAME honk never repeats like a loop.
-      if (!this.sfxGapOk('ambientHorn', this.ambientHornGapMs)) return;
-      this.ambientHornGapMs = 9000 + Math.random() * 9000; // next honk in 9-18s
-      pitchScale *= 0.82 + Math.random() * 0.42; // vary every honk
+    if (!isAmbient) {
+      this.playMp3Clip(AUDIO_PATHS.bikeHorn, 0.42, 45, 1000);
+      return;
     }
 
-    const duration = isAmbient ? 0.22 : 0.29;
-    this.playProceduralSfx('horn', duration, (sfxGain, now) => {
+    // Keep ambient traffic horns rare and varied; the player bike uses its own MP3.
+    if (!this.sfxGapOk('ambientHorn', this.ambientHornGapMs)) return;
+    this.ambientHornGapMs = 9000 + Math.random() * 9000;
+    pitchScale *= 0.82 + Math.random() * 0.42;
+
+    this.playProceduralSfx('horn', 0.22, (sfxGain, now) => {
       const ctx = this.ctx;
       if (!ctx) return;
 
-      if (isAmbient) {
-        // Distant traffic vehicles retain a lower, single brassy honk
-        const o1 = ctx.createOscillator();
-        const o2 = ctx.createOscillator();
-        const g = ctx.createGain();
-        o1.type = 'sawtooth';
-        o2.type = 'sawtooth';
-        o1.frequency.setValueAtTime(380 * pitchScale, now);
-        o2.frequency.setValueAtTime(478 * pitchScale, now);
-        g.gain.setValueAtTime(0.001, now);
-        g.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.11, now + 0.12);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-        o1.connect(g);
-        o2.connect(g);
-        g.connect(sfxGain);
-        o1.start(now);
-        o2.start(now);
-        o1.stop(now + 0.22);
-        o2.stop(now + 0.22);
-        return;
-      }
-
-      // Authentic single-diaphragm motorcycle disc horn ("peep-peep!"):
-      // Higher ~620 Hz nasal core + bright harmonic reed buzz through a resonant
-      // metallic bandpass filter, delivered in two snappy biker chirps.
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1420 * pitchScale, now);
-      bp.Q.setValueAtTime(1.65, now);
-
-      const presence = ctx.createBiquadFilter();
-      presence.type = 'peaking';
-      presence.frequency.setValueAtTime(2250, now);
-      presence.Q.setValueAtTime(2.0, now);
-      presence.gain.setValueAtTime(6.0, now);
-
+      const o1 = ctx.createOscillator();
+      const o2 = ctx.createOscillator();
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.001, now);
-      // First crisp chirp
-      g.gain.linearRampToValueAtTime(0.24, now + 0.008);
-      g.gain.setValueAtTime(0.22, now + 0.09);
-      g.gain.exponentialRampToValueAtTime(0.002, now + 0.118);
-      // Second crisp chirp
-      g.gain.setValueAtTime(0.002, now + 0.145);
-      g.gain.linearRampToValueAtTime(0.26, now + 0.155);
-      g.gain.setValueAtTime(0.23, now + 0.245);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.285);
-
-      const core = ctx.createOscillator();
-      core.type = 'square';
-      const baseF = 615 * pitchScale;
-      core.frequency.setValueAtTime(baseF * 0.92, now);
-      core.frequency.exponentialRampToValueAtTime(baseF, now + 0.018);
-      core.frequency.setValueAtTime(baseF * 0.94, now + 0.145);
-      core.frequency.exponentialRampToValueAtTime(baseF * 1.02, now + 0.165);
-
-      const reed = ctx.createOscillator();
-      reed.type = 'sawtooth';
-      reed.frequency.setValueAtTime(baseF * 2.01, now);
-
-      const reedGain = ctx.createGain();
-      reedGain.gain.setValueAtTime(0.45, now);
-
-      core.connect(bp);
-      reed.connect(reedGain);
-      reedGain.connect(bp);
-      bp.connect(presence);
-      presence.connect(g);
+      o1.type = 'sawtooth';
+      o2.type = 'sawtooth';
+      o1.frequency.setValueAtTime(380 * pitchScale, now);
+      o2.frequency.setValueAtTime(478 * pitchScale, now);
+      g.gain.exponentialRampToValueAtTime(0.14, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.11, now + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+      o1.connect(g);
+      o2.connect(g);
       g.connect(sfxGain);
-
-      core.start(now);
-      reed.start(now);
-      core.stop(now + 0.29);
-      reed.stop(now + 0.29);
-    }, isAmbient ? 10 : 30);
+      o1.start(now);
+      o2.start(now);
+      o1.stop(now + 0.22);
+      o2.stop(now + 0.22);
+    }, 10);
   }
 
   public playDing(combo = 1): void {

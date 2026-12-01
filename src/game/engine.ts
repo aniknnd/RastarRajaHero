@@ -3016,8 +3016,8 @@ export class HeroRastarEngine {
     this.wasBoosting = isBoosting;
 
     // 1. Progressive Longitudinal Speed Drive Model
-    // Starts around ~80 km/h on Tier 1 and climbs smoothly to the bike's true ceiling:
-    // Tier 1: 125 km/h (36.8 m/s), Tier 2: 180 km/h (52.95 m/s), Tier 3: 250 km/h (73.55 m/s).
+    // Starts around ~80 km/h on Tier 1 and climbs smoothly to each bike's true ceiling:
+    // Tier 1: 150 km/h, Tier 2: 250 km/h, Tier 3: 300 km/h.
     const speedUnlockT = THREE.MathUtils.clamp(
       Math.max(this.wrecksCount / 16, this.distanceMeters / 1200),
       0,
@@ -3025,7 +3025,7 @@ export class HeroRastarEngine {
     );
     const startNormalMps = bikeSpec.tier === 1 ? 23.55 : bikeSpec.tier === 2 ? 29.4 : 36.8;
     const progressiveNormalMps = THREE.MathUtils.lerp(startNormalMps, bikeSpec.maxNormalMps, speedUnlockT);
-    const progressiveBoostMps = THREE.MathUtils.lerp(startNormalMps + 4.5, bikeSpec.maxBoostMps * 1.12, speedUnlockT);
+    const progressiveBoostMps = THREE.MathUtils.lerp(startNormalMps + 4.5, bikeSpec.maxBoostMps, speedUnlockT);
 
     const maxFwdMps =
       !hasFuel && !hasFreeNitro
@@ -3102,16 +3102,16 @@ export class HeroRastarEngine {
       Math.sign(rawSteer) !== Math.sign(this.smoothedSteer);
 
     // Responsive, shake-free turn-in with instant counter-steer response on swipe reversals
-    const buttonTurnInRate = THREE.MathUtils.lerp(11.4, 8.2, speedNormPre);
+    const buttonTurnInRate = THREE.MathUtils.lerp(14.5, 11.0, speedNormPre);
     const steerRate =
       rawSteer === 0
         ? 16.5
         : usingMotionOnly
-          ? 17.5
+          ? 20.0
           : touchAnalog !== 0 && keySteer === 0
             ? isCounterSteering
-              ? 26.0
-              : 20.5
+              ? 30.0
+              : 25.0
             : isCounterSteering
               ? buttonTurnInRate * 1.45
               : buttonTurnInRate;
@@ -3120,7 +3120,7 @@ export class HeroRastarEngine {
       this.smoothedSteer = 0;
     }
     const sAbs = Math.abs(this.smoothedSteer);
-    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.04);
+    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 0.9);
 
     // 2b. Realistic Rear-Wheel Drift Initiation & Slip Physics (no camera shake on steering/drifting)
     const absSpeedPre = Math.abs(this.forwardSpeed);
@@ -3180,8 +3180,8 @@ export class HeroRastarEngine {
     const movingScale = THREE.MathUtils.smoothstep(absSpeed, 0.15, 4.2);
     const midSpeedCurve = THREE.MathUtils.smoothstep(absSpeed, 3.0, 16.0);
     const highSpeedTaper = THREE.MathUtils.smoothstep(absSpeed, 16.0, bikeSpec.maxBoostMps);
-    let turnAuthority = THREE.MathUtils.lerp(1.08, 1.62, midSpeedCurve);
-    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 0.94, highSpeedTaper);
+    let turnAuthority = THREE.MathUtils.lerp(1.2, 1.82, midSpeedCurve);
+    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 1.12, highSpeedTaper);
     turnAuthority *=
       movingScale *
       (inUTurnPlaza ? 1.24 : 1.0) *

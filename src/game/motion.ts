@@ -140,7 +140,7 @@ export class MotionController {
    * How much steering LOCK is removed at top speed (0..1).
    * Keeps high-speed lane changes crisp yet controllable.
    */
-  private highSpeedLockReduction = 0.22;
+  private highSpeedLockReduction = 0.14;
   /** Max allowed neutral offset from true horizon so crooked taps never drift forever. */
   private readonly maxNeutralBiasDeg = 10.0;
   /** Calibration timing. */
@@ -275,11 +275,11 @@ export class MotionController {
     const target = this.rawSteer * lock;
 
     // Snappy output low-pass (One Euro filter already removed jitter):
-    // ~15 Hz at crawl -> ~11 Hz at top speed for responsive tilt steering.
-    const cutoffHz = 15 - 4 * sn;
+    // Keep gyro steering responsive at speed without amplifying sensor noise.
+    const cutoffHz = 16 - 3 * sn;
     const k = 1 - Math.exp(-cutoffHz * Math.PI * 2 * frameDt);
     const desired = this.smoothedSteer + (target - this.smoothedSteer) * k;
-    const maxStep = (9.5 - 2.0 * sn) * frameDt;
+    const maxStep = (13.5 - 2.5 * sn) * frameDt;
     this.smoothedSteer += clamp(desired - this.smoothedSteer, -maxStep, maxStep);
     if (Math.abs(this.smoothedSteer) < 0.002 && Math.abs(target) < 0.002) {
       this.smoothedSteer = 0;

@@ -713,6 +713,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           alt=""
           aria-hidden="true"
           draggable={false}
+          fetchPriority="high"
+          decoding="async"
           className="fixed inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
         />
         <div
