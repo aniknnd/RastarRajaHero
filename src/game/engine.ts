@@ -3101,26 +3101,27 @@ export class HeroRastarEngine {
       Math.abs(this.smoothedSteer) > 0.05 &&
       Math.sign(rawSteer) !== Math.sign(this.smoothedSteer);
 
-    // Responsive, shake-free turn-in with instant counter-steer response on swipe reversals
-    const buttonTurnInRate = THREE.MathUtils.lerp(14.5, 11.0, speedNormPre);
+    // Smooth, progressive turn-in so mobile touch slides & taps feel calm at high speed
+    const buttonTurnInRate = THREE.MathUtils.lerp(10.0, 6.8, speedNormPre);
+    const touchTurnInRate = THREE.MathUtils.lerp(10.5, 7.2, speedNormPre);
     const steerRate =
       rawSteer === 0
-        ? 16.5
+        ? 12.5
         : usingMotionOnly
-          ? 20.0
+          ? 16.5
           : touchAnalog !== 0 && keySteer === 0
             ? isCounterSteering
-              ? 30.0
-              : 25.0
+              ? touchTurnInRate * 1.35
+              : touchTurnInRate
             : isCounterSteering
-              ? buttonTurnInRate * 1.45
+              ? buttonTurnInRate * 1.35
               : buttonTurnInRate;
     this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, steerRate, dt);
     if (rawSteer === 0 && Math.abs(this.smoothedSteer) < 0.004) {
       this.smoothedSteer = 0;
     }
     const sAbs = Math.abs(this.smoothedSteer);
-    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 0.9);
+    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.22);
 
     // 2b. Realistic Rear-Wheel Drift Initiation & Slip Physics (no camera shake on steering/drifting)
     const absSpeedPre = Math.abs(this.forwardSpeed);
@@ -3189,14 +3190,36 @@ export class HeroRastarEngine {
     const movingScale = THREE.MathUtils.smoothstep(absSpeed, 0.15, 4.2);
     const midSpeedCurve = THREE.MathUtils.smoothstep(absSpeed, 3.0, 16.0);
     const highSpeedTaper = THREE.MathUtils.smoothstep(absSpeed, 16.0, bikeSpec.maxBoostMps);
-    let turnAuthority = THREE.MathUtils.lerp(1.2, 1.82, midSpeedCurve);
-    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 1.12, highSpeedTaper);
+    let turnAuthority = THREE.MathUtils.lerp(1.05, 1.48, midSpeedCurve);
+    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 0.58, highSpeedTaper);
     turnAuthority *=
       movingScale *
-      (inUTurnPlaza ? 1.24 : 1.0) *
+      (inUTurnPlaza ? 1.36 : 1.0) *
       (1 + this.driftIntensity * (counterSteeringOutOfDrift ? 0.12 : 0.28));
     const reverseFlip = this.forwardSpeed < -0.5 ? -1 : 1;
     this.playerYaw += effectiveSteer * turnAuthority * reverseFlip * dt;
+
+    // Gentle straight-line auto-straightening when steering is centered on straight corridors
+    const onKurilCurve =
+      this.playerDeckId === 'flyover_kuril_eb' || this.playerDeckId === 'flyover_kuril_wb';
+    if (
+      Math.abs(rawSteer) <= 0.02 &&
+      Math.abs(this.smoothedSteer) < 0.05 &&
+      this.forwardSpeed > 4.0 &&
+      !inUTurnPlaza &&
+      !onKurilCurve &&
+      this.driftIntensity < 0.05
+    ) {
+      const nearestCardinal = Math.round(this.playerYaw / (Math.PI * 0.5)) * (Math.PI * 0.5);
+      const yawDiff = Math.atan2(
+        Math.sin(nearestCardinal - this.playerYaw),
+        Math.cos(nearestCardinal - this.playerYaw)
+      );
+      if (Math.abs(yawDiff) <= 0.34) {
+        const alignRate = THREE.MathUtils.lerp(1.8, 3.8, speedNorm);
+        this.playerYaw += yawDiff * (1 - Math.exp(-alignRate * dt));
+      }
+    }
 
     // Forward vector from yaw (0 = -Z)
     const fwdX = -Math.sin(this.playerYaw);

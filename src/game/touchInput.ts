@@ -69,7 +69,7 @@ export class SwipeTouchProcessor {
   }
 
   public computeMaxRadius(viewportW: number, viewportH: number): number {
-    return clamp(Math.min(viewportW, viewportH) * 0.18, 62, 108);
+    return clamp(Math.min(viewportW, viewportH) * 0.24, 84, 136);
   }
 
   public pointerDown(id: number, x: number, y: number, nowMs: number): void {
@@ -128,11 +128,11 @@ export class SwipeTouchProcessor {
         }
       } else {
         // Reversing toward center / counter-steering:
-        // After a small 7px tremor guard from peak, pull anchor swiftly toward finger
-        // so opposite steering engages without dragging across full travel.
+        // After a small 9px tremor guard from peak, pull anchor smoothly toward finger
+        // so opposite steering engages cleanly without snapping too hard.
         const reversalFromPeak = Math.abs(x - pt.peakX);
-        if (reversalFromPeak > 7) {
-          const pull = -stepDx * 1.35;
+        if (reversalFromPeak > 9) {
+          const pull = -stepDx * 1.12;
           if (dxBefore > 0) {
             pt.anchorX = Math.min(pt.anchorX + pull, x);
           } else {
@@ -253,27 +253,27 @@ export class SwipeTouchProcessor {
     if (Math.abs(pt.vx) < 8) pt.vx = 0;
     if (Math.abs(pt.vy) < 8) pt.vy = 0;
 
-    // --- Compute Ergonomic Analog Steer Target ---
+    // --- Compute Smooth Ergonomic Analog Steer Target ---
     const dx = pt.x - pt.anchorX;
-    const deadzonePx = 5;
+    const deadzonePx = 8;
     const absDx = Math.abs(dx);
     const effectiveDx = Math.max(0, absDx - deadzonePx);
     const norm = clamp(effectiveDx / Math.max(1, maxRadius - deadzonePx), 0, 1);
 
-    // Non-linear precision curve: silky near center for lane splitting, full lock at rim
-    const baseSteer = absDx <= deadzonePx ? 0 : -Math.sign(dx) * Math.pow(norm, 1.24);
+    // Progressive curve: gentle & precise near center for high-speed lane control, full lock at rim
+    const baseSteer = absDx <= deadzonePx ? 0 : -Math.sign(dx) * Math.pow(norm, 1.58);
 
-    // Velocity flick assist for crisp emergency swerves (suppressed when thumb is resting)
-    const intentionalMove = absDx > deadzonePx || Math.abs(pt.vx) > 110;
-    const flickWeight = 1 - 0.52 * norm;
-    const velAssist = intentionalMove ? clamp(-pt.vx / 1450, -0.3, 0.3) * flickWeight : 0;
+    // Subtle velocity assist without jerky snap on fast thumb swipes
+    const intentionalMove = absDx > deadzonePx || Math.abs(pt.vx) > 150;
+    const flickWeight = 1 - 0.65 * norm;
+    const velAssist = intentionalMove ? clamp(-pt.vx / 3200, -0.09, 0.09) * flickWeight : 0;
 
     const targetSteer = clamp(baseSteer + velAssist, -1, 1);
 
-    // Adaptive One-Euro-style low-pass: high bandwidth during fast flicks, smooth while holding
+    // Smooth low-pass filter so touch steering glides cleanly at speed
     const deltaSteer = Math.abs(targetSteer - this.filteredSteer);
-    const speedFactor = clamp(deltaSteer * 4.2 + Math.abs(pt.vx) / 720, 0, 1);
-    const cutoffHz = 18 + (44 - 18) * speedFactor;
+    const speedFactor = clamp(deltaSteer * 3.0 + Math.abs(pt.vx) / 900, 0, 1);
+    const cutoffHz = 10 + (22 - 10) * speedFactor;
     const alpha = 1 - Math.exp(-cutoffHz * dt);
     this.filteredSteer += (targetSteer - this.filteredSteer) * alpha;
     if (Math.abs(this.filteredSteer) < 0.002 && Math.abs(targetSteer) < 0.002) {
@@ -281,12 +281,14 @@ export class SwipeTouchProcessor {
     }
 
     // --- Vertical Swipe Gestures (Swipe Up = Boost, Swipe Down = Brake) ---
+    // Require vertical intent to dominate horizontal steering so swerving never triggers accidental Boost.
     const dy = pt.y - pt.anchorY;
+    const verticalDominant = Math.abs(dy) > Math.abs(dx) * 1.25;
     if (this.swipeBrakeActive) {
       if (dy < 30 || dy < -20) {
         this.swipeBrakeActive = false;
       }
-    } else if (dy > 58 || (pt.vy > 600 && dy > 28)) {
+    } else if (verticalDominant && (dy > 62 || (pt.vy > 650 && dy > 32))) {
       this.swipeBrakeActive = true;
       this.swipeBoostActive = false;
     }
@@ -296,7 +298,7 @@ export class SwipeTouchProcessor {
         if (dy > -24) {
           this.swipeBoostActive = false;
         }
-      } else if (dy < -46 || (pt.vy < -520 && dy < -22)) {
+      } else if (verticalDominant && (dy < -52 || (pt.vy < -580 && dy < -28))) {
         this.swipeBoostActive = true;
       }
     }
