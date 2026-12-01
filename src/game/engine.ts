@@ -3129,7 +3129,15 @@ export class HeroRastarEngine {
       absSpeedPre > 26.0 &&
       Math.abs(effectiveSteer) > 0.88 &&
       (this.input.accelerate || isBoosting || motionThrottle);
-    const shouldDrift = this.forwardSpeed > 10.5 && (driftBrakeTrigger || driftHighCarveTrigger);
+    const counterSteeringOutOfDrift =
+      this.driftDirection !== 0 &&
+      this.driftIntensity > 0.04 &&
+      Math.abs(effectiveSteer) > 0.2 &&
+      Math.sign(effectiveSteer) !== this.driftDirection;
+    const shouldDrift =
+      this.forwardSpeed > 10.5 &&
+      !counterSteeringOutOfDrift &&
+      (driftBrakeTrigger || driftHighCarveTrigger);
 
     if (shouldDrift) {
       const targetDir = Math.sign(effectiveSteer);
@@ -3153,7 +3161,7 @@ export class HeroRastarEngine {
         this.audio.playDing(this.combo);
         this.pushPopup('পাওয়ার ড্রিফট!', `+${driftBonus} pts • এক্সিট বুস্ট!`, 'bonus');
       }
-      this.driftIntensity = THREE.MathUtils.damp(this.driftIntensity, 0, 9.5, dt);
+      this.driftIntensity = THREE.MathUtils.damp(this.driftIntensity, 0, counterSteeringOutOfDrift ? 18 : 9.5, dt);
       if (this.driftIntensity < 0.04) {
         this.driftIntensity = 0;
         this.driftDirection = 0;
@@ -3164,7 +3172,8 @@ export class HeroRastarEngine {
 
     // 2c. Automatic U-Turn Speed Reduction & Cornering Assist
     const inUTurnPlaza = this.isInUTurnZone(this.playerX, this.playerZ);
-    const isSharpUTurnSteer = Math.abs(this.smoothedSteer) > 0.78 && !shouldDrift;
+    const isSharpUTurnSteer =
+      Math.abs(this.smoothedSteer) > 0.78 && !shouldDrift && !counterSteeringOutOfDrift;
     if (inUTurnPlaza && this.forwardSpeed > 4.0) {
       const uTurnCapMps = Math.abs(this.smoothedSteer) > 0.35 ? 11.8 : 14.0;
       if (this.forwardSpeed > uTurnCapMps) {
@@ -3185,7 +3194,7 @@ export class HeroRastarEngine {
     turnAuthority *=
       movingScale *
       (inUTurnPlaza ? 1.24 : 1.0) *
-      (1 + this.driftIntensity * 0.28);
+      (1 + this.driftIntensity * (counterSteeringOutOfDrift ? 0.12 : 0.28));
     const reverseFlip = this.forwardSpeed < -0.5 ? -1 : 1;
     this.playerYaw += effectiveSteer * turnAuthority * reverseFlip * dt;
 
@@ -3204,9 +3213,9 @@ export class HeroRastarEngine {
         dt
       );
     } else {
-      const gripDamp = this.postHitRecoveryTimer > 0 ? 24 : 17;
+      const gripDamp = counterSteeringOutOfDrift ? 28 : this.postHitRecoveryTimer > 0 ? 24 : 17;
       this.lateralSlip = THREE.MathUtils.damp(this.lateralSlip, 0, gripDamp, dt);
-      this.driftAngle = THREE.MathUtils.damp(this.driftAngle, 0, 12, dt);
+      this.driftAngle = THREE.MathUtils.damp(this.driftAngle, 0, counterSteeringOutOfDrift ? 20 : 12, dt);
     }
 
     this.playerX += (fwdX * this.forwardSpeed + Math.cos(this.playerYaw) * this.lateralSlip) * dt;
