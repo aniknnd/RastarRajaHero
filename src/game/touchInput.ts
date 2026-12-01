@@ -69,7 +69,7 @@ export class SwipeTouchProcessor {
   }
 
   public computeMaxRadius(viewportW: number, viewportH: number): number {
-    return clamp(Math.min(viewportW, viewportH) * 0.24, 84, 136);
+    return clamp(Math.min(viewportW, viewportH) * 0.21, 74, 120);
   }
 
   public pointerDown(id: number, x: number, y: number, nowMs: number): void {
@@ -128,11 +128,11 @@ export class SwipeTouchProcessor {
         }
       } else {
         // Reversing toward center / counter-steering:
-        // After a small 9px tremor guard from peak, pull anchor smoothly toward finger
+        // After a small 8px tremor guard from peak, pull anchor smoothly toward finger
         // so opposite steering engages cleanly without snapping too hard.
         const reversalFromPeak = Math.abs(x - pt.peakX);
-        if (reversalFromPeak > 9) {
-          const pull = -stepDx * 1.12;
+        if (reversalFromPeak > 8) {
+          const pull = -stepDx * 1.22;
           if (dxBefore > 0) {
             pt.anchorX = Math.min(pt.anchorX + pull, x);
           } else {
@@ -255,25 +255,25 @@ export class SwipeTouchProcessor {
 
     // --- Compute Smooth Ergonomic Analog Steer Target ---
     const dx = pt.x - pt.anchorX;
-    const deadzonePx = 8;
+    const deadzonePx = 6;
     const absDx = Math.abs(dx);
     const effectiveDx = Math.max(0, absDx - deadzonePx);
     const norm = clamp(effectiveDx / Math.max(1, maxRadius - deadzonePx), 0, 1);
 
     // Progressive curve: gentle & precise near center for high-speed lane control, full lock at rim
-    const baseSteer = absDx <= deadzonePx ? 0 : -Math.sign(dx) * Math.pow(norm, 1.58);
+    const baseSteer = absDx <= deadzonePx ? 0 : -Math.sign(dx) * Math.pow(norm, 1.38);
 
     // Subtle velocity assist without jerky snap on fast thumb swipes
-    const intentionalMove = absDx > deadzonePx || Math.abs(pt.vx) > 150;
-    const flickWeight = 1 - 0.65 * norm;
-    const velAssist = intentionalMove ? clamp(-pt.vx / 3200, -0.09, 0.09) * flickWeight : 0;
+    const intentionalMove = absDx > deadzonePx || Math.abs(pt.vx) > 130;
+    const flickWeight = 1 - 0.58 * norm;
+    const velAssist = intentionalMove ? clamp(-pt.vx / 2200, -0.15, 0.15) * flickWeight : 0;
 
     const targetSteer = clamp(baseSteer + velAssist, -1, 1);
 
     // Smooth low-pass filter so touch steering glides cleanly at speed
     const deltaSteer = Math.abs(targetSteer - this.filteredSteer);
-    const speedFactor = clamp(deltaSteer * 3.0 + Math.abs(pt.vx) / 900, 0, 1);
-    const cutoffHz = 10 + (22 - 10) * speedFactor;
+    const speedFactor = clamp(deltaSteer * 3.4 + Math.abs(pt.vx) / 800, 0, 1);
+    const cutoffHz = 14 + (30 - 14) * speedFactor;
     const alpha = 1 - Math.exp(-cutoffHz * dt);
     this.filteredSteer += (targetSteer - this.filteredSteer) * alpha;
     if (Math.abs(this.filteredSteer) < 0.002 && Math.abs(targetSteer) < 0.002) {
