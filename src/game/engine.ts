@@ -2281,7 +2281,6 @@ export class HeroRastarEngine {
 
   /** Sets continuous multi-touch steering in [-1, 1] (+1 left, -1 right, 0 straight). */
   public setTouchSteerAnalog(steer: number): void {
-    this.audio.unlock();
     this.touchSteerAnalog = THREE.MathUtils.clamp(steer, -1, 1);
   }
 
@@ -3092,25 +3091,36 @@ export class HeroRastarEngine {
 
     // 2. Smooth Speed-Scaled Steering + Realistic Drift Mechanics
     const keySteer = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0); // +1 left (+Yaw CCW), -1 right
-    const touchAnalog = Math.abs(this.touchSteerAnalog) > 0.01 ? this.touchSteerAnalog : 0;
+    const touchAnalog = Math.abs(this.touchSteerAnalog) > 0.005 ? this.touchSteerAnalog : 0;
     const speedNormPre = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) / bikeSpec.maxBoostMps, 0, 1);
     const motionSteer = this.motion.getSteer(dt, speedNormPre);
     const rawSteer = keySteer !== 0 ? keySteer : touchAnalog !== 0 ? touchAnalog : motionSteer;
     const usingMotionOnly = keySteer === 0 && touchAnalog === 0 && this.motion.isActive();
+    const isCounterSteering =
+      rawSteer !== 0 &&
+      Math.abs(this.smoothedSteer) > 0.05 &&
+      Math.sign(rawSteer) !== Math.sign(this.smoothedSteer);
 
-    // Responsive, shake-free turn-in that stays calm at higher speeds while feeling quick on touch
+    // Responsive, shake-free turn-in with instant counter-steer response on swipe reversals
     const buttonTurnInRate = THREE.MathUtils.lerp(11.4, 8.2, speedNormPre);
     const steerRate =
       rawSteer === 0
-        ? 13.2
+        ? 16.5
         : usingMotionOnly
           ? 17.5
           : touchAnalog !== 0 && keySteer === 0
-            ? 16.8
-            : buttonTurnInRate;
+            ? isCounterSteering
+              ? 26.0
+              : 20.5
+            : isCounterSteering
+              ? buttonTurnInRate * 1.45
+              : buttonTurnInRate;
     this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, steerRate, dt);
+    if (rawSteer === 0 && Math.abs(this.smoothedSteer) < 0.004) {
+      this.smoothedSteer = 0;
+    }
     const sAbs = Math.abs(this.smoothedSteer);
-    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.05);
+    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.04);
 
     // 2b. Realistic Rear-Wheel Drift Initiation & Slip Physics (no camera shake on steering/drifting)
     const absSpeedPre = Math.abs(this.forwardSpeed);
