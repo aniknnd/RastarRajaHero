@@ -105,7 +105,13 @@ export interface DhakaWorld {
   restRooms: RestRoomNode[];
   cityLanes: CityLane[];
   lampLightNodes: LampLightNode[];
-  updateAroundPlayer: (playerZ: number, elapsedSec: number, playerX?: number, forceSalute?: boolean) => void;
+  updateAroundPlayer: (
+    playerZ: number,
+    elapsedSec: number,
+    playerX?: number,
+    forceSalute?: boolean,
+    cullRange?: number
+  ) => void;
   applyThemeVisuals: (preset: EnvironmentPresetId) => void;
   isOnArterySidewalk: (x: number, z: number) => boolean;
 }
@@ -1236,7 +1242,13 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     anchor.add(pool);
   }
 
-  const updateAroundPlayer = (playerZ: number, elapsedSec: number, playerX = -3.25, forceSalute = false) => {
+  const updateAroundPlayer = (
+    playerZ: number,
+    elapsedSec: number,
+    playerX = -3.25,
+    forceSalute = false,
+    cullRange = 460
+  ) => {
     groundPlane.position.set(playerX, -0.05, playerZ);
     // Gentle Leonida canal flow & shimmer
     textures.canalWater.offset.y = (elapsedSec * 0.045) % 1;
@@ -1245,8 +1257,8 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     // Distance-based visibility culling across the entire 3.7km x 2.2km Dhaka corridor network
     for (const chunk of chunks) {
       chunk.group.visible =
-        Math.abs(chunk.centerX - playerX) < 520 + chunk.halfExtent &&
-        Math.abs(chunk.centerZ - playerZ) < 520 + chunk.halfExtent;
+        Math.abs(chunk.centerX - playerX) < cullRange + chunk.halfExtent &&
+        Math.abs(chunk.centerZ - playerZ) < cullRange + chunk.halfExtent;
     }
 
     // Rotate showroom display motorcycles on their glass turntables
@@ -1259,6 +1271,9 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       const dx = playerX - st.worldX;
       const dz = playerZ - st.baseZ;
       const dist = Math.hypot(dx, dz);
+      if (dist > 48 && st.rig.saluteIntensity < 0.005) {
+        continue;
+      }
       const shouldSalute = dist < 30 || (forceSalute && dist < 24);
       const targetIntensity = shouldSalute ? 1 : 0;
       st.rig.saluteIntensity += (targetIntensity - st.rig.saluteIntensity) * 0.14;

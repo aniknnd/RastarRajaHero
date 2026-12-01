@@ -230,8 +230,11 @@ function makeLiveryTexture(
   return tex;
 }
 
-export function createProceduralTextures(renderer: THREE.WebGLRenderer): ProceduralTextureSet {
-  const aniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+export function createProceduralTextures(
+  renderer: THREE.WebGLRenderer,
+  maxAnisotropy = 8
+): ProceduralTextureSet {
+  const aniso = Math.min(renderer.capabilities.getMaxAnisotropy(), maxAnisotropy);
   const allTextures: THREE.CanvasTexture[] = [];
   const track = <T extends THREE.CanvasTexture>(t: T): T => {
     allTextures.push(t);

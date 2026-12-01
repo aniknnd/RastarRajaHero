@@ -252,6 +252,15 @@ function detectSoftwareWebGL(): boolean {
   }
 }
 
+function detectMobileGpu(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent)) {
+    return true;
+  }
+  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches ?? false;
+  return coarse && Math.min(window.innerWidth, window.innerHeight) <= 950;
+}
+
 function pickWeightedKind(isCity: boolean, bikeTier: 1 | 2 | 3 = 1): VehicleKind {
   const entries = Object.entries(VEHICLE_SPECS) as [VehicleKind, (typeof VEHICLE_SPECS)[VehicleKind]][];
   let total = 0;
@@ -462,6 +471,7 @@ export class HeroRastarEngine {
   private motionSensitivity: 'low' | 'medium' | 'high' = 'medium';
   private sunOffset = new THREE.Vector3(42, 17, -34);
   private isSoftwareGl: boolean;
+  private isMobileGpu: boolean;
   private textures: ProceduralTextureSet;
   private world: DhakaWorld;
   private heroRig: HeroBikeRig;
@@ -637,6 +647,7 @@ export class HeroRastarEngine {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.isMobileGpu = detectMobileGpu();
     this.bestScore = this.loadBestScore();
     this.topScores = this.loadTopScores();
     if (this.topScores.length === 0 && this.bestScore > 0) this.topScores = [this.bestScore];
@@ -647,6 +658,12 @@ export class HeroRastarEngine {
     this.milestone100kShown = this.heroBankScore >= 100000 || this.unlockedBikes.includes('xtreme_160r');
     this.milestone200kShown = this.heroBankScore >= 200000 || this.unlockedBikes.includes('karizma_210');
 
+    const targetPixelRatio = this.isSoftwareGl
+      ? 1
+      : this.isMobileGpu
+        ? Math.min(window.devicePixelRatio || 1, 1.35)
+        : Math.min(window.devicePixelRatio || 1, 2);
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
@@ -654,9 +671,9 @@ export class HeroRastarEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(targetPixelRatio);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = this.isMobileGpu ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     // Keep browser gestures (scroll / pull-to-refresh / pinch) off the ride
     // surface. Overlay cards opt back into panning via their own touch-action.
@@ -677,16 +694,20 @@ export class HeroRastarEngine {
     const aspect = initW / initH;
     this.camera = new THREE.PerspectiveCamera(this.computeResponsiveFov(60, aspect), aspect, 0.2, 540);
 
-    // Hardware post-processing pipeline (HDR MSAA RenderTarget -> Subtle Bloom -> ACES Output)
-    if (!this.isSoftwareGl) {
-      const pr = this.renderer.getPixelRatio();
-      const maxSamples = Math.min(4, this.renderer.capabilities.maxSamples || 0);
-      const rt = new THREE.WebGLRenderTarget(Math.max(1, Math.floor(initW * pr)), Math.max(1, Math.floor(initH * pr)), {
-        type: THREE.HalfFloatType,
-        samples: maxSamples,
-      });
+    // Desktop hardware post-processing pipeline (HDR MSAA RenderTarget -> Subtle Bloom -> ACES Output).
+    // Mobile browsers render directly via hardware WebGL + ACESFilmicToneMapping to avoid heavy FP16 MSAA + multi-pass blur lag.
+    if (!this.isSoftwareGl && !this.isMobileGpu) {
+      const maxSamples = Math.min(2, this.renderer.capabilities.maxSamples || 0);
+      const rt = new THREE.WebGLRenderTarget(
+        Math.max(1, Math.floor(initW * targetPixelRatio)),
+        Math.max(1, Math.floor(initH * targetPixelRatio)),
+        {
+          type: THREE.HalfFloatType,
+          samples: maxSamples,
+        }
+      );
       this.composer = new EffectComposer(this.renderer, rt);
-      this.composer.setPixelRatio(pr);
+      this.composer.setPixelRatio(targetPixelRatio);
       this.composer.setSize(initW, initH);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloomPass = new UnrealBloomPass(new THREE.Vector2(initW, initH), 0.18, 0.45, 0.94);
@@ -721,14 +742,16 @@ export class HeroRastarEngine {
     const sun = new THREE.DirectionalLight(0xff8a3d, 2.75);
     sun.position.set(42, 17, -34);
     sun.castShadow = !this.isSoftwareGl;
-    sun.shadow.mapSize.width = 1024;
-    sun.shadow.mapSize.height = 1024;
+    const shadowSize = this.isMobileGpu ? 768 : 1024;
+    const shadowHalf = this.isMobileGpu ? 26 : 36;
+    sun.shadow.mapSize.width = shadowSize;
+    sun.shadow.mapSize.height = shadowSize;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 140;
-    sun.shadow.camera.left = -36;
-    sun.shadow.camera.right = 36;
-    sun.shadow.camera.top = 36;
-    sun.shadow.camera.bottom = -36;
+    sun.shadow.camera.far = this.isMobileGpu ? 115 : 140;
+    sun.shadow.camera.left = -shadowHalf;
+    sun.shadow.camera.right = shadowHalf;
+    sun.shadow.camera.top = shadowHalf;
+    sun.shadow.camera.bottom = -shadowHalf;
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
@@ -740,7 +763,7 @@ export class HeroRastarEngine {
     this.scene.add(rim);
     this.rimLight = rim;
 
-    this.textures = createProceduralTextures(this.renderer);
+    this.textures = createProceduralTextures(this.renderer, this.isMobileGpu ? 4 : 8);
     this.world = buildDhakaWorld(this.textures);
     this.scene.add(this.world.root);
 
@@ -860,8 +883,10 @@ export class HeroRastarEngine {
     this.heroRig.frontFork.add(this.bikeHeadlightGroup);
     this.syncHeadlightForBike();
 
-    for (let i = 0; i < 8; i++) {
-      const pl = new THREE.PointLight(0xffd28e, 0, 34, 1.35);
+    const roadLightCount = this.isMobileGpu ? 3 : 8;
+    const roadLightDist = this.isMobileGpu ? 28 : 34;
+    for (let i = 0; i < roadLightCount; i++) {
+      const pl = new THREE.PointLight(0xffd28e, 0, roadLightDist, 1.35);
       pl.castShadow = false;
       pl.visible = false;
       this.scene.add(pl);
@@ -1138,8 +1163,10 @@ export class HeroRastarEngine {
     }
 
     const headOn = cfg.headlightIntensity > 0;
-    this.bikeHeadlightSpot.intensity = cfg.headlightIntensity;
-    this.bikeHeadlightCoreSpot.intensity = headOn ? cfg.headlightIntensity * 1.25 : 0;
+    this.bikeHeadlightSpot.intensity =
+      this.isMobileGpu && headOn ? cfg.headlightIntensity * 1.25 : cfg.headlightIntensity;
+    this.bikeHeadlightCoreSpot.intensity = !this.isMobileGpu && headOn ? cfg.headlightIntensity * 1.25 : 0;
+    this.bikeHeadlightCoreSpot.visible = !this.isMobileGpu && headOn;
     this.bikeHeadlightCone.visible = headOn;
     (this.bikeHeadlightCone.material as THREE.MeshBasicMaterial).opacity = preset === 'night' ? 0.14 : 0.055;
     (this.bikeHeadlightSprite.material as THREE.SpriteMaterial).opacity =
@@ -1182,12 +1209,13 @@ export class HeroRastarEngine {
     const focusX = this.playerX - Math.sin(this.playerYaw) * 14;
     const focusY = this.playerY + 6.0;
     const focusZ = this.playerZ - Math.cos(this.playerYaw) * 14;
+    const lightScanRange = this.isMobileGpu ? 68 : 95;
 
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
       const dx = n.x - focusX;
       const dz = n.z - focusZ;
-      if (dx > 95 || dx < -95 || dz > 95 || dz < -95) continue;
+      if (dx > lightScanRange || dx < -lightScanRange || dz > lightScanRange || dz < -lightScanRange) continue;
       const dy = n.y - focusY;
       const d2 = dx * dx + dz * dz + dy * dy * 3.0;
       if (d2 >= bestDist[count - 1]) continue;
@@ -2541,7 +2569,11 @@ export class HeroRastarEngine {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(this.container.clientHeight || window.innerHeight, 1);
-    const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
+    const pr = this.isSoftwareGl
+      ? 1
+      : this.isMobileGpu
+        ? Math.min(window.devicePixelRatio || 1, 1.35)
+        : Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = w / h;
     this.camera.fov = this.computeResponsiveFov(60, this.camera.aspect);
     this.camera.updateProjectionMatrix();
@@ -2738,7 +2770,8 @@ export class HeroRastarEngine {
       this.playerZ,
       this.elapsedSec,
       this.playerX,
-      this.gameState === GameState.SHOWROOM
+      this.gameState === GameState.SHOWROOM,
+      this.isMobileGpu ? 340 : 460
     );
     this.updateTraffic(dt);
     this.updatePedestrians(dt);
@@ -4128,6 +4161,10 @@ export class HeroRastarEngine {
 
   private updateTraffic(dt: number): void {
     const nearMetro = Math.abs(this.playerX) < 160 && this.playerZ > CORRIDOR_CONFIG.METRO_EXT_MIN_Z - 260;
+    const cityCullDist = this.isMobileGpu ? 210 : 280;
+    const fwdX = -Math.sin(this.playerYaw);
+    const fwdZ = -Math.cos(this.playerYaw);
+    const canCullBehind = this.gameState === GameState.PLAYING;
 
     for (const t of this.traffic) {
       if (t.hitCooldown > 0) t.hitCooldown -= dt;
@@ -4142,11 +4179,9 @@ export class HeroRastarEngine {
         continue;
       }
 
-      if (t.isCityVehicle) {
-        t.rig.group.visible = nearMetro;
-        if (!nearMetro) continue;
-      } else {
-        t.rig.group.visible = true;
+      if (t.isCityVehicle && !nearMetro) {
+        t.rig.group.visible = false;
+        continue;
       }
 
       if (t.frozen) {
@@ -4189,17 +4224,17 @@ export class HeroRastarEngine {
         }
       }
 
-      const wheelSpin = (t.currentSpeed / 0.35) * dt;
-      for (const w of t.rig.wheels) w.rotation.x -= wheelSpin;
+      const relX = t.x - this.playerX;
+      const relZ = t.z - this.playerZ;
+      const distSq = relX * relX + relZ * relZ;
 
       if (!t.isCityVehicle) {
         this.steerTrafficThroughJunctions(t);
-        const distToPlayer = Math.hypot(t.x - this.playerX, t.z - this.playerZ);
-        if (distToPlayer > 320) {
+        if (distSq > 320 * 320) {
           this.recycleVehicle(t);
           continue;
         }
-        if (distToPlayer > 40) t.nearMissedThisPass = false;
+        if (distSq > 40 * 40) t.nearMissedThisPass = false;
       } else {
         const lane = this.world.cityLanes[t.laneIdx];
         if (lane.axis === 'NS') {
@@ -4215,6 +4250,23 @@ export class HeroRastarEngine {
           }
         }
       }
+
+      // Visibility culling for far-off city vehicles and vehicles far behind the chase camera
+      let isVisible = true;
+      if (t.isCityVehicle) {
+        isVisible = Math.abs(relZ) <= cityCullDist && Math.abs(relX) <= 200;
+      } else if (this.isMobileGpu) {
+        if (distSq > 265 * 265) {
+          isVisible = false;
+        } else if (canCullBehind && relX * fwdX + relZ * fwdZ < -65) {
+          isVisible = false;
+        }
+      }
+      t.rig.group.visible = isVisible;
+      if (!isVisible) continue;
+
+      const wheelSpin = (t.currentSpeed / 0.35) * dt;
+      for (const w of t.rig.wheels) w.rotation.x -= wheelSpin;
 
       // Flyover behaviour (correct lanes, no wrong-way): the divided flyover deck
       // carries the INNER lane of each direction (northbound x=136.75 on the west
@@ -4612,7 +4664,8 @@ export class HeroRastarEngine {
         }
       } else {
         // Cull animation updates for far-away pedestrians
-        if (Math.hypot(p.x - this.playerX, p.z - this.playerZ) > 180) {
+        const pedCullDist = this.isMobileGpu ? 120 : 180;
+        if (Math.hypot(p.x - this.playerX, p.z - this.playerZ) > pedCullDist) {
           p.rig.group.visible = false;
           continue;
         }
