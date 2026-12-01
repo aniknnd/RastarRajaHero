@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   buildExpandedDhakaCorridors,
   type RestRoomNode,
@@ -110,7 +111,9 @@ export interface DhakaWorld {
     elapsedSec: number,
     playerX?: number,
     forceSalute?: boolean,
-    cullRange?: number
+    cullRange?: number,
+    camFwdX?: number,
+    camFwdZ?: number
   ) => void;
   applyThemeVisuals: (preset: EnvironmentPresetId) => void;
   isOnArterySidewalk: (x: number, z: number) => boolean;
@@ -233,32 +236,39 @@ function createRoadsideBuilding(
   return b;
 }
 
+const SHARED_TREE_TRUNK_MAT = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 });
+const SHARED_TREE_LEAF_MAT = new THREE.MeshStandardMaterial({ color: 0x2d5224, roughness: 0.86 });
+const SHARED_FLAME_BLOOM_MAT = new THREE.MeshStandardMaterial({ color: 0xb83c28, roughness: 0.82 });
+const SHARED_LEAF_BLOOM_MAT = new THREE.MeshStandardMaterial({ color: 0x3b612b, roughness: 0.82 });
+const SHARED_FLAME_GOLD_MAT = new THREE.MeshStandardMaterial({ color: 0xd16628, roughness: 0.82 });
+const SHARED_LEAF_GOLD_MAT = new THREE.MeshStandardMaterial({ color: 0x4b7438, roughness: 0.82 });
+const SHARED_PALM_TRUNK_MAT = new THREE.MeshStandardMaterial({ color: 0x6b4d34, roughness: 0.92 });
+const SHARED_PALM_FROND_MAT = new THREE.MeshStandardMaterial({ color: 0x2e5424, roughness: 0.85 });
+const SHARED_SIGN_POLE_MAT = new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.7, roughness: 0.35 });
+const SHARED_HOARDING_POLE_MAT = new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.7, roughness: 0.35 });
+
 function createKrishnachuraTree(scale = 1, isFlame = true): THREE.Group {
   const tree = new THREE.Group();
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.18 * scale, 0.28 * scale, 2.6 * scale, 6),
-    new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.92 })
+    SHARED_TREE_TRUNK_MAT
   );
   trunk.position.y = 1.3 * scale;
   trunk.castShadow = true;
   tree.add(trunk);
 
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5224, roughness: 0.86 });
-  const bloomMat = new THREE.MeshStandardMaterial({
-    color: isFlame ? 0xb83c28 : 0x3b612b,
-    roughness: 0.82,
-  });
-  const goldBloomMat = new THREE.MeshStandardMaterial({
-    color: isFlame ? 0xd16628 : 0x4b7438,
-    roughness: 0.82,
-  });
-
-  const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 * scale, 0), leafMat);
+  const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45 * scale, 0), SHARED_TREE_LEAF_MAT);
   c1.position.set(0, 3.05 * scale, 0);
   c1.castShadow = true;
-  const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.05 * scale, 0), bloomMat);
+  const c2 = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(1.05 * scale, 0),
+    isFlame ? SHARED_FLAME_BLOOM_MAT : SHARED_LEAF_BLOOM_MAT
+  );
   c2.position.set(0.55 * scale, 3.55 * scale, 0.28 * scale);
-  const c3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88 * scale, 0), goldBloomMat);
+  const c3 = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.88 * scale, 0),
+    isFlame ? SHARED_FLAME_GOLD_MAT : SHARED_LEAF_GOLD_MAT
+  );
   c3.position.set(-0.55 * scale, 3.45 * scale, -0.25 * scale);
   tree.add(c1, c2, c3);
   return tree;
@@ -268,16 +278,15 @@ function createPalmTree(scale = 1): THREE.Group {
   const tree = new THREE.Group();
   const trunk = new THREE.Mesh(
     new THREE.CylinderGeometry(0.14 * scale, 0.24 * scale, 4.6 * scale, 7),
-    new THREE.MeshStandardMaterial({ color: 0x6b4d34, roughness: 0.92 })
+    SHARED_PALM_TRUNK_MAT
   );
   trunk.position.y = 2.3 * scale;
   trunk.castShadow = true;
   tree.add(trunk);
 
-  const frondMat = new THREE.MeshStandardMaterial({ color: 0x2e5424, roughness: 0.85 });
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2;
-    const frond = new THREE.Mesh(new THREE.BoxGeometry(0.38 * scale, 0.08 * scale, 2.0 * scale), frondMat);
+    const frond = new THREE.Mesh(new THREE.BoxGeometry(0.38 * scale, 0.08 * scale, 2.0 * scale), SHARED_PALM_FROND_MAT);
     frond.position.set(Math.sin(angle) * 0.95 * scale, 4.55 * scale, Math.cos(angle) * 0.95 * scale);
     frond.rotation.y = angle;
     frond.rotation.x = 0.28;
@@ -286,16 +295,21 @@ function createPalmTree(scale = 1): THREE.Group {
   return tree;
 }
 
-function createFunnyRoadSign(tex: THREE.CanvasTexture, yaw = 0.28): THREE.Group {
+function createFunnyRoadSign(tex: THREE.CanvasTexture, yaw = 0.28, boardMatCache?: Map<string, THREE.MeshBasicMaterial>): THREE.Group {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(
     new THREE.CylinderGeometry(0.07, 0.08, 3.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0x9ca3af, metalness: 0.7, roughness: 0.35 })
+    SHARED_SIGN_POLE_MAT
   );
   pole.position.y = 1.6;
   g.add(pole);
 
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.65, 0.1), new THREE.MeshBasicMaterial({ map: tex }));
+  let boardMat = boardMatCache?.get(tex.uuid);
+  if (!boardMat) {
+    boardMat = new THREE.MeshBasicMaterial({ map: tex });
+    boardMatCache?.set(tex.uuid, boardMat);
+  }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.65, 0.1), boardMat);
   board.position.y = 3.25;
   board.rotation.y = yaw;
   g.add(board);
@@ -312,19 +326,282 @@ function createStreetLamp(tex: THREE.Texture, side: 1 | -1 = 1): THREE.Group {
   });
 }
 
-function createAccidentSloganHoarding(tex: THREE.CanvasTexture, yaw = 0.25): THREE.Group {
+function createAccidentSloganHoarding(tex: THREE.CanvasTexture, yaw = 0.25, boardMatCache?: Map<string, THREE.MeshBasicMaterial>): THREE.Group {
   const g = new THREE.Group();
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.7, roughness: 0.35 });
   for (const px of [-1.05, 1.05]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 6), poleMat);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 3.4, 6), SHARED_HOARDING_POLE_MAT);
     pole.position.set(Math.cos(yaw) * px, 1.7, -Math.sin(yaw) * px);
     g.add(pole);
   }
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.45, 0.12), new THREE.MeshBasicMaterial({ map: tex }));
+  let boardMat = boardMatCache?.get(tex.uuid);
+  if (!boardMat) {
+    boardMat = new THREE.MeshBasicMaterial({ map: tex });
+    boardMatCache?.set(tex.uuid, boardMat);
+  }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.45, 0.12), boardMat);
   board.position.y = 3.25;
   board.rotation.y = yaw;
   g.add(board);
   return g;
+}
+
+function getStaticMaterialSignature(mat: THREE.Material): string | null {
+  if (
+    !(mat instanceof THREE.MeshBasicMaterial) &&
+    !(mat instanceof THREE.MeshStandardMaterial) &&
+    !(mat instanceof THREE.MeshPhysicalMaterial)
+  ) {
+    return null;
+  }
+  if (mat.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) {
+    return null;
+  }
+  const mapKey = (t: THREE.Texture | null | undefined): string =>
+    t ? `${t.uuid}:${t.repeat.x.toFixed(3)},${t.repeat.y.toFixed(3)}:${t.offset.x.toFixed(3)},${t.offset.y.toFixed(3)}` : '';
+
+  const base = [
+    mat.type,
+    mat.side,
+    mat.blending,
+    mat.transparent ? 1 : 0,
+    mat.opacity.toFixed(4),
+    mat.depthWrite ? 1 : 0,
+    mat.depthTest ? 1 : 0,
+    mat.alphaTest.toFixed(4),
+    mat.polygonOffset ? 1 : 0,
+    mat.polygonOffsetFactor,
+    mat.polygonOffsetUnits,
+    mat.fog ? 1 : 0,
+    mat.toneMapped ? 1 : 0,
+    mat.vertexColors ? 1 : 0,
+    mat.color.getHexString(),
+    mapKey(mat.map),
+    mat.userData?.dynamicWindowGlow ? 'dw1' : 'dw0',
+    mat.userData?.dynamicGlassGlow ? 'dg1' : 'dg0',
+    mat.userData?.dynamicLampGlow ? 'dl1' : 'dl0',
+    mat.userData?.dynamicShopGlass ? 'ds1' : 'ds0',
+    mat.userData?.isRoadLampPoolMat ? 'lp1' : 'lp0',
+  ];
+
+  if (mat instanceof THREE.MeshStandardMaterial) {
+    base.push(
+      mat.emissive.getHexString(),
+      mat.emissiveIntensity.toFixed(4),
+      mat.roughness.toFixed(4),
+      mat.metalness.toFixed(4),
+      mat.envMapIntensity.toFixed(4),
+      mat.bumpScale.toFixed(4),
+      mapKey(mat.roughnessMap),
+      mapKey(mat.bumpMap),
+      mapKey(mat.emissiveMap),
+      mapKey(mat.alphaMap)
+    );
+  }
+  if (mat instanceof THREE.MeshPhysicalMaterial) {
+    base.push(
+      mat.clearcoat.toFixed(4),
+      mat.clearcoatRoughness.toFixed(4),
+      mat.ior.toFixed(4),
+      mat.reflectivity.toFixed(4),
+      mat.transmission.toFixed(4),
+      mat.thickness.toFixed(4)
+    );
+  }
+  return base.join('|');
+}
+
+function optimizeWorldChunks(root: THREE.Group, chunks: WorldChunk[]): void {
+  const canonBySig = new Map<string, THREE.Material>();
+  const keptGeos = new Set<THREE.BufferGeometry>();
+  const replacedGeos = new Set<THREE.BufferGeometry>();
+  const keptMats = new Set<THREE.Material>();
+  const replacedMats = new Set<THREE.Material>();
+
+  const canonizeMaterial = (mat: THREE.Material): THREE.Material => {
+    const sig = getStaticMaterialSignature(mat);
+    if (!sig) return mat;
+    const existing = canonBySig.get(sig);
+    if (existing) {
+      if (existing !== mat) replacedMats.add(mat);
+      return existing;
+    }
+    canonBySig.set(sig, mat);
+    return mat;
+  };
+
+  interface MergeCandidate {
+    mesh: THREE.Mesh;
+    localMatrix: THREE.Matrix4;
+    worldPos: THREE.Vector3;
+  }
+
+  const TILE_SIZE = 180;
+  const invChunkMatrix = new THREE.Matrix4();
+
+  for (const chunk of chunks) {
+    chunk.group.updateMatrixWorld(true);
+    invChunkMatrix.copy(chunk.group.matrixWorld).invert();
+
+    const candidates: MergeCandidate[] = [];
+    const walk = (node: THREE.Object3D) => {
+      if (node.userData?.noMerge) return;
+      if (node instanceof THREE.Mesh) {
+        if (
+          (node as THREE.InstancedMesh).isInstancedMesh ||
+          (node as THREE.SkinnedMesh).isSkinnedMesh
+        ) {
+          return;
+        }
+        const geo = node.geometry;
+        if (
+          !geo ||
+          !geo.attributes.position ||
+          Array.isArray(node.material) ||
+          (geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0)
+        ) {
+          return;
+        }
+        const localMatrix = new THREE.Matrix4().multiplyMatrices(invChunkMatrix, node.matrixWorld);
+        if (localMatrix.determinant() < 0) return;
+        const worldPos = new THREE.Vector3().setFromMatrixPosition(node.matrixWorld);
+        candidates.push({ mesh: node, localMatrix, worldPos });
+        return;
+      }
+      for (const child of node.children) {
+        walk(child);
+      }
+    };
+    walk(chunk.group);
+
+    const buckets = new Map<
+      string,
+      {
+        mat: THREE.Material;
+        castShadow: boolean;
+        receiveShadow: boolean;
+        renderOrder: number;
+        hasUv: boolean;
+        items: MergeCandidate[];
+      }
+    >();
+
+    for (const item of candidates) {
+      const canonMat = canonizeMaterial(item.mesh.material as THREE.Material);
+      if (canonMat !== item.mesh.material) {
+        item.mesh.material = canonMat;
+      }
+      const tx = Math.round(item.worldPos.x / TILE_SIZE);
+      const tz = Math.round(item.worldPos.z / TILE_SIZE);
+      const hasUv = Boolean(item.mesh.geometry.attributes.uv);
+      const key = `${tx}|${tz}|${canonMat.uuid}|${item.mesh.castShadow ? 1 : 0}|${item.mesh.receiveShadow ? 1 : 0}|${item.mesh.renderOrder}|${hasUv ? 1 : 0}`;
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = {
+          mat: canonMat,
+          castShadow: item.mesh.castShadow,
+          receiveShadow: item.mesh.receiveShadow,
+          renderOrder: item.mesh.renderOrder,
+          hasUv,
+          items: [],
+        };
+        buckets.set(key, bucket);
+      }
+      bucket.items.push(item);
+    }
+
+    for (const bucket of buckets.values()) {
+      if (bucket.items.length < 2) continue;
+
+      let hasIndexed = false;
+      let hasNonIndexed = false;
+      for (const item of bucket.items) {
+        if (item.mesh.geometry.index) hasIndexed = true;
+        else hasNonIndexed = true;
+      }
+      const forceNonIndexed = hasIndexed && hasNonIndexed;
+
+      const preparedGeos: THREE.BufferGeometry[] = [];
+      for (const item of bucket.items) {
+        let g = item.mesh.geometry.clone();
+        if (!g.attributes.normal) {
+          g.computeVertexNormals();
+        }
+        for (const attrName of Object.keys(g.attributes)) {
+          if (attrName !== 'position' && attrName !== 'normal' && !(bucket.hasUv && attrName === 'uv')) {
+            g.deleteAttribute(attrName);
+          }
+        }
+        if (forceNonIndexed && g.index) {
+          const ni = g.toNonIndexed();
+          g.dispose();
+          g = ni;
+        }
+        g.applyMatrix4(item.localMatrix);
+        preparedGeos.push(g);
+      }
+
+      const mergedGeo = mergeGeometries(preparedGeos, false);
+      for (const g of preparedGeos) g.dispose();
+      if (!mergedGeo) continue;
+
+      mergedGeo.computeBoundingBox();
+      mergedGeo.computeBoundingSphere();
+
+      const mergedMesh = new THREE.Mesh(mergedGeo, bucket.mat);
+      mergedMesh.castShadow = bucket.castShadow;
+      mergedMesh.receiveShadow = bucket.receiveShadow;
+      mergedMesh.renderOrder = bucket.renderOrder;
+      mergedMesh.matrixAutoUpdate = false;
+      mergedMesh.updateMatrix();
+      chunk.group.add(mergedMesh);
+
+      for (const item of bucket.items) {
+        replacedGeos.add(item.mesh.geometry);
+        item.mesh.parent?.remove(item.mesh);
+      }
+    }
+
+    // Prune empty static intermediate groups left behind after leaf extraction
+    const pruneEmpty = (node: THREE.Object3D): boolean => {
+      if (node.userData?.noMerge || node === chunk.group) {
+        if (node === chunk.group) {
+          for (let i = node.children.length - 1; i >= 0; i--) {
+            if (pruneEmpty(node.children[i])) {
+              node.remove(node.children[i]);
+            }
+          }
+        }
+        return false;
+      }
+      if (node instanceof THREE.Mesh || node instanceof THREE.Sprite) {
+        return false;
+      }
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        if (pruneEmpty(node.children[i])) {
+          node.remove(node.children[i]);
+        }
+      }
+      return node.children.length === 0;
+    };
+    pruneEmpty(chunk.group);
+  }
+
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      keptGeos.add(obj.geometry);
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) keptMats.add(m);
+    } else if (obj instanceof THREE.Sprite) {
+      keptMats.add(obj.material);
+    }
+  });
+
+  for (const g of replacedGeos) {
+    if (!keptGeos.has(g)) g.dispose();
+  }
+  for (const m of replacedMats) {
+    if (!keptMats.has(m)) m.dispose();
+  }
 }
 
 export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
@@ -630,6 +907,18 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     { x: GAME_CONFIG.AVENUE_RIGHT_OUTER_X, width: 9 },
   ];
 
+  const ewDashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const ewEdgeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+  const goliDashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const zebraMat = new THREE.MeshStandardMaterial({
+    map: textures.zebra,
+    roughness: 0.8,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const signBoardMatCache = new Map<string, THREE.MeshBasicMaterial>();
+
   for (let i = 0; i < GAME_CONFIG.BLOCK_COUNT; i++) {
     const blockLen = GAME_CONFIG.BLOCK_LENGTH; // 80m -> 9 * 80 = 720m
     const baseZ = -(i * blockLen + blockLen / 2);
@@ -720,8 +1009,6 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       g.add(crossRoad);
 
       // E-W yellow center dashes & crisp white edges on left/right of main intersection & avenue caps
-      const ewDashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-      const ewEdgeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
       for (const side of [-1, 1]) {
         for (const zEdge of [-6.35, 6.35]) {
           const edge = new THREE.Mesh(new THREE.PlaneGeometry(66, 0.24), ewEdgeMat);
@@ -749,13 +1036,7 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       for (const zOff of [-8.2, 8.2]) {
         const zebra = new THREE.Mesh(
           new THREE.PlaneGeometry(GAME_CONFIG.ARTERY_HALF_WIDTH * 1.9, 4.2),
-          new THREE.MeshStandardMaterial({
-            map: textures.zebra,
-            roughness: 0.8,
-            polygonOffset: true,
-            polygonOffsetFactor: -1,
-            polygonOffsetUnits: -1,
-          })
+          zebraMat
         );
         zebra.rotation.x = -Math.PI / 2;
         zebra.position.set(0, 0.02, localZ + zOff);
@@ -805,7 +1086,6 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       goliFullRoad.receiveShadow = true;
       g.add(goliFullRoad);
 
-      const goliDashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
       for (const side of [-1, 1]) {
         for (let dx = 15; dx <= 73; dx += 9) {
           if (Math.abs(dx - 34) < 5.0 || Math.abs(dx - 62) < 4.5) continue;
@@ -1104,39 +1384,39 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     // Funny Bangla signs + Official Dhaka Traffic Control Signs placed clearly along roadsides!
     if (Math.abs(baseZ - fuelStations[0].nozzleZ) > 30 && stationIdx === undefined) {
       const signTexLeft = textures.roadSigns[i % textures.roadSigns.length];
-      const signLeft = createFunnyRoadSign(signTexLeft, 0.32);
+      const signLeft = createFunnyRoadSign(signTexLeft, 0.32, signBoardMatCache);
       signLeft.position.set(-GAME_CONFIG.ARTERY_HALF_WIDTH - 1.35, 0.12, 18);
       g.add(signLeft);
     }
     if (intersectionZ === undefined && stationIdx === undefined) {
       const signTexRight = textures.roadSigns[(i + 5) % textures.roadSigns.length];
-      const signRight = createFunnyRoadSign(signTexRight, -0.35);
+      const signRight = createFunnyRoadSign(signTexRight, -0.35, signBoardMatCache);
       signRight.position.set(GAME_CONFIG.ARTERY_HALF_WIDTH + 1.35, 0.12, -18);
       g.add(signRight);
     }
 
     // Official Traffic Control Signs (STOP, KEEP LEFT, 40 SPEED LIMIT, MRT-6 STATION)
     if (intersectionZ !== undefined) {
-      const stopSign = createFunnyRoadSign(textures.trafficControlSigns[0], 0.2);
+      const stopSign = createFunnyRoadSign(textures.trafficControlSigns[0], 0.2, signBoardMatCache);
       stopSign.position.set(-GAME_CONFIG.ARTERY_HALF_WIDTH - 1.4, 0.12, 23);
       g.add(stopSign);
     } else if (i === 4 || i === 6) {
-      const mrtSign = createFunnyRoadSign(textures.trafficControlSigns[3], 0.25);
+      const mrtSign = createFunnyRoadSign(textures.trafficControlSigns[3], 0.25, signBoardMatCache);
       mrtSign.position.set(-GAME_CONFIG.ARTERY_HALF_WIDTH - 1.4, 0.12, -26);
       g.add(mrtSign);
     } else if (i !== 0) {
       const speedOrLeftIdx = i % 2 === 0 ? 1 : 2;
-      const ctrlSign = createFunnyRoadSign(textures.trafficControlSigns[speedOrLeftIdx], -0.2);
+      const ctrlSign = createFunnyRoadSign(textures.trafficControlSigns[speedOrLeftIdx], -0.2, signBoardMatCache);
       ctrlSign.position.set(GAME_CONFIG.ARTERY_HALF_WIDTH + 1.4, 0.12, 16);
       g.add(ctrlSign);
     }
 
     // Funny Bangla signs & Keep-Left signs along downtown side avenues (±28.2 & ±56.6)
-    const aveSign = createFunnyRoadSign(textures.roadSigns[(i * 3 + 2) % textures.roadSigns.length], 0.18);
+    const aveSign = createFunnyRoadSign(textures.roadSigns[(i * 3 + 2) % textures.roadSigns.length], 0.18, signBoardMatCache);
     aveSign.position.set(i % 2 === 0 ? -28.2 : 28.2, 0.04, -14);
     g.add(aveSign);
 
-    const outerSign = createFunnyRoadSign(textures.roadSigns[(i * 2 + 7) % textures.roadSigns.length], -0.22);
+    const outerSign = createFunnyRoadSign(textures.roadSigns[(i * 2 + 7) % textures.roadSigns.length], -0.22, signBoardMatCache);
     outerSign.position.set(i % 2 === 0 ? 56.6 : -56.6, 0.04, 16);
     g.add(outerSign);
 
@@ -1144,13 +1424,13 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     if (i === 0 || i === 3 || i === 5 || i === 7) {
       const side = i % 2 === 0 ? 1 : -1;
       const sloganZ = i === 0 ? 14 : i === 3 ? -22 : 24;
-      const sloganBoard = createAccidentSloganHoarding(textures.accidentSloganSign, -side * 0.28);
+      const sloganBoard = createAccidentSloganHoarding(textures.accidentSloganSign, -side * 0.28, signBoardMatCache);
       sloganBoard.position.set(side * (GAME_CONFIG.ARTERY_HALF_WIDTH + 1.45), 0.12, sloganZ);
       g.add(sloganBoard);
     }
     if (i === 2 || i === 4 || i === 6 || i === 8) {
       const sideX = i === 2 ? -28.2 : i === 4 ? 56.4 : i === 6 ? 28.2 : -56.4;
-      const sideSlogan = createAccidentSloganHoarding(textures.accidentSloganSign, sideX < 0 ? 0.2 : -0.2);
+      const sideSlogan = createAccidentSloganHoarding(textures.accidentSloganSign, sideX < 0 ? 0.2 : -0.2, signBoardMatCache);
       sideSlogan.position.set(sideX, 0.04, 12);
       g.add(sideSlogan);
     }
@@ -1172,10 +1452,22 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
   showroomDisplayBikes.push(...expanded.displayBikes);
   showroomStaff.push(...expanded.staff);
 
-  const dynamicWindowMats = new Set<THREE.MeshStandardMaterial>(buildingMats.facadeMats);
-  for (const m of expanded.dynamicFacadeMats) dynamicWindowMats.add(m);
-  const dynamicGlassMats = new Set<THREE.MeshStandardMaterial>();
-  const dynamicLampMats = new Set<THREE.MeshStandardMaterial>();
+  buildingMats.shopGlassMat.userData.dynamicShopGlass = true;
+  for (const m of expanded.dynamicShopGlassMats) {
+    m.userData.dynamicShopGlass = true;
+  }
+
+  for (const bikePedestal of showroomDisplayBikes) {
+    bikePedestal.userData.noMerge = true;
+  }
+  for (const st of showroomStaff) {
+    st.rig.group.userData.noMerge = true;
+  }
+  for (const inter of intersections) {
+    for (const r of inter.nsLightRigs) r.group.userData.noMerge = true;
+    for (const r of inter.ewLightRigs) r.group.userData.noMerge = true;
+  }
+
   const lampHeadTargets: THREE.Object3D[] = [];
   const lampPoolAnchors: THREE.Object3D[] = [];
 
@@ -1187,15 +1479,17 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     if (obj.userData?.isRoadLampPoolAnchor) {
       lampPoolAnchors.push(obj);
     }
-    if (!(obj instanceof THREE.Mesh)) return;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    for (const mat of mats) {
-      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
-      if (mat.userData?.dynamicWindowGlow) dynamicWindowMats.add(mat);
-      if (mat.userData?.dynamicGlassGlow) dynamicGlassMats.add(mat);
-      if (mat.userData?.dynamicLampGlow) dynamicLampMats.add(mat);
-    }
   });
+
+  const chunkGroupSet = new Set<THREE.Object3D>(chunks.map((c) => c.group));
+  const findOwningChunkGroup = (obj: THREE.Object3D): THREE.Group | null => {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (chunkGroupSet.has(cur)) return cur as THREE.Group;
+      cur = cur.parent;
+    }
+    return null;
+  };
 
   const lampLightNodes: LampLightNode[] = [];
   const unitPoolGeo = new THREE.PlaneGeometry(1, 1);
@@ -1211,6 +1505,7 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
+  roadLampPoolMat.userData.isRoadLampPoolMat = true;
   const roadLampHaloMat = new THREE.SpriteMaterial({
     map: textures.roadLampHalo,
     color: 0xffe4b2,
@@ -1221,6 +1516,7 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
   });
 
   const tmpLampWorldPos = new THREE.Vector3();
+  const tmpHaloWorldPos = new THREE.Vector3();
   for (const head of lampHeadTargets) {
     tmpLampWorldPos.setFromMatrixPosition(head.matrixWorld);
     lampLightNodes.push({
@@ -1229,9 +1525,18 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
       z: tmpLampWorldPos.z,
     });
     const halo = new THREE.Sprite(roadLampHaloMat);
-    halo.position.set(0, -0.05, 0);
     halo.scale.set(2.8, 2.8, 1);
-    head.add(halo);
+    halo.userData.noMerge = true;
+    const ownerGroup = findOwningChunkGroup(head);
+    if (ownerGroup) {
+      tmpHaloWorldPos.set(0, -0.05, 0).applyMatrix4(head.matrixWorld);
+      ownerGroup.worldToLocal(tmpHaloWorldPos);
+      halo.position.copy(tmpHaloWorldPos);
+      ownerGroup.add(halo);
+    } else {
+      halo.position.set(0, -0.05, 0);
+      head.add(halo);
+    }
   }
 
   for (const anchor of lampPoolAnchors) {
@@ -1239,26 +1544,67 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     const pool = new THREE.Mesh(unitPoolGeo, roadLampPoolMat);
     pool.scale.set(r * 2, 1, r * 2);
     pool.renderOrder = 1;
-    anchor.add(pool);
+    const ownerGroup = findOwningChunkGroup(anchor);
+    if (ownerGroup) {
+      tmpLampWorldPos.setFromMatrixPosition(anchor.matrixWorld);
+      ownerGroup.worldToLocal(tmpLampWorldPos);
+      pool.position.copy(tmpLampWorldPos);
+      ownerGroup.add(pool);
+    } else {
+      anchor.add(pool);
+    }
   }
+
+  optimizeWorldChunks(root, chunks);
+
+  const dynamicWindowMats = new Set<THREE.MeshStandardMaterial>(buildingMats.facadeMats);
+  for (const m of expanded.dynamicFacadeMats) dynamicWindowMats.add(m);
+  const dynamicGlassMats = new Set<THREE.MeshStandardMaterial>();
+  const dynamicLampMats = new Set<THREE.MeshStandardMaterial>();
+  const dynamicShopGlassMats = new Set<THREE.MeshStandardMaterial>([
+    buildingMats.shopGlassMat,
+    ...expanded.dynamicShopGlassMats,
+  ]);
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+      if (mat.userData?.dynamicWindowGlow) dynamicWindowMats.add(mat);
+      if (mat.userData?.dynamicGlassGlow) dynamicGlassMats.add(mat);
+      if (mat.userData?.dynamicLampGlow) dynamicLampMats.add(mat);
+      if (mat.userData?.dynamicShopGlass) dynamicShopGlassMats.add(mat);
+    }
+  });
 
   const updateAroundPlayer = (
     playerZ: number,
     elapsedSec: number,
     playerX = -3.25,
     forceSalute = false,
-    cullRange = 460
+    cullRange = 460,
+    camFwdX?: number,
+    camFwdZ?: number
   ) => {
     groundPlane.position.set(playerX, -0.05, playerZ);
     // Gentle Leonida canal flow & shimmer
     textures.canalWater.offset.y = (elapsedSec * 0.045) % 1;
     textures.canalBump.offset.y = (elapsedSec * 0.068) % 1;
 
-    // Distance-based visibility culling across the entire 3.7km x 2.2km Dhaka corridor network
+    // Distance + directional behind-camera visibility culling across the Dhaka corridor network
+    const useCamCull = camFwdX !== undefined && camFwdZ !== undefined;
     for (const chunk of chunks) {
-      chunk.group.visible =
-        Math.abs(chunk.centerX - playerX) < cullRange + chunk.halfExtent &&
-        Math.abs(chunk.centerZ - playerZ) < cullRange + chunk.halfExtent;
+      const dx = chunk.centerX - playerX;
+      const dz = chunk.centerZ - playerZ;
+      const maxDist = cullRange + chunk.halfExtent;
+      let visible = Math.abs(dx) < maxDist && Math.abs(dz) < maxDist;
+      if (visible && useCamCull) {
+        const along = dx * camFwdX + dz * camFwdZ;
+        if (along < -(chunk.halfExtent + 55)) {
+          visible = false;
+        }
+      }
+      chunk.group.visible = visible;
     }
 
     // Rotate showroom display motorcycles on their glass turntables
@@ -1404,8 +1750,7 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
     for (const mat of dynamicLampMats) {
       mat.emissiveIntensity = lampGlow;
     }
-    buildingMats.shopGlassMat.emissiveIntensity = shopGlow;
-    for (const mat of expanded.dynamicShopGlassMats) {
+    for (const mat of dynamicShopGlassMats) {
       mat.emissiveIntensity = shopGlow;
     }
 

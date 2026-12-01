@@ -661,7 +661,7 @@ export class HeroRastarEngine {
     const targetPixelRatio = this.isSoftwareGl
       ? 1
       : this.isMobileGpu
-        ? Math.min(window.devicePixelRatio || 1, 1.35)
+        ? Math.min(window.devicePixelRatio || 1, 1.15)
         : Math.min(window.devicePixelRatio || 1, 2);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -742,12 +742,12 @@ export class HeroRastarEngine {
     const sun = new THREE.DirectionalLight(0xff8a3d, 2.75);
     sun.position.set(42, 17, -34);
     sun.castShadow = !this.isSoftwareGl;
-    const shadowSize = this.isMobileGpu ? 768 : 1024;
-    const shadowHalf = this.isMobileGpu ? 26 : 36;
+    const shadowSize = this.isMobileGpu ? 512 : 1024;
+    const shadowHalf = this.isMobileGpu ? 22 : 36;
     sun.shadow.mapSize.width = shadowSize;
     sun.shadow.mapSize.height = shadowSize;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = this.isMobileGpu ? 115 : 140;
+    sun.shadow.camera.far = this.isMobileGpu ? 96 : 140;
     sun.shadow.camera.left = -shadowHalf;
     sun.shadow.camera.right = shadowHalf;
     sun.shadow.camera.top = shadowHalf;
@@ -883,8 +883,8 @@ export class HeroRastarEngine {
     this.heroRig.frontFork.add(this.bikeHeadlightGroup);
     this.syncHeadlightForBike();
 
-    const roadLightCount = this.isMobileGpu ? 3 : 8;
-    const roadLightDist = this.isMobileGpu ? 28 : 34;
+    const roadLightCount = this.isMobileGpu ? 1 : 8;
+    const roadLightDist = this.isMobileGpu ? 26 : 34;
     for (let i = 0; i < roadLightCount; i++) {
       const pl = new THREE.PointLight(0xffd28e, 0, roadLightDist, 1.35);
       pl.castShadow = false;
@@ -2572,7 +2572,7 @@ export class HeroRastarEngine {
     const pr = this.isSoftwareGl
       ? 1
       : this.isMobileGpu
-        ? Math.min(window.devicePixelRatio || 1, 1.35)
+        ? Math.min(window.devicePixelRatio || 1, 1.15)
         : Math.min(window.devicePixelRatio || 1, 2);
     this.camera.aspect = w / h;
     this.camera.fov = this.computeResponsiveFov(60, this.camera.aspect);
@@ -2766,12 +2766,16 @@ export class HeroRastarEngine {
     }
 
     this.cameraShake = Math.max(0, this.cameraShake - dt * 1.9);
+    const camFwdX = this.gameState === GameState.PLAYING ? -Math.sin(this.playerYaw) : undefined;
+    const camFwdZ = this.gameState === GameState.PLAYING ? -Math.cos(this.playerYaw) : undefined;
     this.world.updateAroundPlayer(
       this.playerZ,
       this.elapsedSec,
       this.playerX,
       this.gameState === GameState.SHOWROOM,
-      this.isMobileGpu ? 340 : 460
+      this.isMobileGpu ? 245 : 460,
+      camFwdX,
+      camFwdZ
     );
     this.updateTraffic(dt);
     this.updatePedestrians(dt);
@@ -3586,7 +3590,8 @@ export class HeroRastarEngine {
     this.sunLight.target.position.set(this.playerX, this.playerY, this.playerZ - 16);
 
     this.hudEmitAccumulator += dt;
-    if (this.hudEmitAccumulator >= 0.05 || isRefueling) {
+    const hudInterval = this.isMobileGpu ? 0.1 : 0.05;
+    if (this.hudEmitAccumulator >= hudInterval || isRefueling) {
       this.hudEmitAccumulator = 0;
       this.emitHud(isRefueling, inFuelZone, showShowroomBanner, isInRestRoomZone);
     }
@@ -4161,7 +4166,7 @@ export class HeroRastarEngine {
 
   private updateTraffic(dt: number): void {
     const nearMetro = Math.abs(this.playerX) < 160 && this.playerZ > CORRIDOR_CONFIG.METRO_EXT_MIN_Z - 260;
-    const cityCullDist = this.isMobileGpu ? 210 : 280;
+    const cityCullDist = this.isMobileGpu ? 165 : 280;
     const fwdX = -Math.sin(this.playerYaw);
     const fwdZ = -Math.cos(this.playerYaw);
     const canCullBehind = this.gameState === GameState.PLAYING;
@@ -4254,11 +4259,14 @@ export class HeroRastarEngine {
       // Visibility culling for far-off city vehicles and vehicles far behind the chase camera
       let isVisible = true;
       if (t.isCityVehicle) {
-        isVisible = Math.abs(relZ) <= cityCullDist && Math.abs(relX) <= 200;
-      } else if (this.isMobileGpu) {
-        if (distSq > 265 * 265) {
+        isVisible = Math.abs(relZ) <= cityCullDist && Math.abs(relX) <= 180;
+        if (isVisible && this.isMobileGpu && canCullBehind && relX * fwdX + relZ * fwdZ < -45) {
           isVisible = false;
-        } else if (canCullBehind && relX * fwdX + relZ * fwdZ < -65) {
+        }
+      } else if (this.isMobileGpu) {
+        if (distSq > 220 * 220) {
+          isVisible = false;
+        } else if (canCullBehind && relX * fwdX + relZ * fwdZ < -45) {
           isVisible = false;
         }
       }
@@ -4663,9 +4671,15 @@ export class HeroRastarEngine {
           p.rig.angryBadge.visible = false;
         }
       } else {
-        // Cull animation updates for far-away pedestrians
-        const pedCullDist = this.isMobileGpu ? 120 : 180;
-        if (Math.hypot(p.x - this.playerX, p.z - this.playerZ) > pedCullDist) {
+        // Cull animation updates for far-away or behind-camera pedestrians
+        const pedCullDist = this.isMobileGpu ? 105 : 180;
+        const pRelX = p.x - this.playerX;
+        const pRelZ = p.z - this.playerZ;
+        const pedFwdDot =
+          this.isMobileGpu && this.gameState === GameState.PLAYING
+            ? pRelX * -Math.sin(this.playerYaw) + pRelZ * -Math.cos(this.playerYaw)
+            : 0;
+        if (Math.hypot(pRelX, pRelZ) > pedCullDist || pedFwdDot < -28) {
           p.rig.group.visible = false;
           continue;
         }
