@@ -946,10 +946,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         subscribeMapPose={subscribeMapPose}
       />
 
+      {/* Upper-Middle: Transparent Speed Number Only */}
+      {hud.gameState === GameState.PLAYING && (
+        <div
+          className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top,0px))] z-10 flex justify-center"
+          aria-label={`Speed ${hud.speedKmh}`}
+        >
+          <span className="font-arcade text-3xl sm:text-5xl font-bold tabular-nums leading-none tracking-tight text-white/55 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] select-none">
+            {hud.speedKmh}
+          </span>
+        </div>
+      )}
+
       {/* Top Perimeter Row */}
       <div className="relative z-10 flex items-start justify-between gap-1.5 sm:gap-3 pt-[env(safe-area-inset-top,0px)]">
         {/* Top-Left: Compact Score, Bank, Active Bike/Zone, Combo & Mission */}
-        <div className="flex flex-col gap-1 max-w-[50%] sm:max-w-[244px]">
+        <div className="flex flex-col gap-1 max-w-[42%] sm:max-w-[244px]">
           <div className="bg-slate-950/82 border border-amber-400/50 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-bengali text-[10px] sm:text-xs font-bold text-amber-300 shrink-0">স্কোর</span>
@@ -1092,8 +1104,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Desktop Top-Center Dock: keeps center canvas clean */}
-        <div className="hidden sm:flex flex-col items-center gap-1 max-w-sm text-center pt-0.5">
+        {/* Desktop Top-Center Dock: keeps center canvas clean below upper-middle speed number */}
+        <div className="hidden sm:flex flex-col items-center gap-1 max-w-sm text-center pt-12">
           {hud.latestPopup && (
             <div
               className={`rounded-lg px-3 py-1 shadow-md border ${
@@ -1121,37 +1133,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Top-Right: Compact Speed, Fuel, Nearest Landmarks, Light & Audio */}
-        <div className="flex flex-col items-end gap-1 max-w-[47%] sm:max-w-[196px]">
-          <div className="bg-slate-950/82 border border-slate-600/80 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md w-full">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-bengali text-[10px] sm:text-[11px] font-bold text-slate-300">গতি</span>
-              <div className="flex items-baseline gap-0.5">
-                <span
-                  className={`text-base sm:text-2xl font-bold tabular-nums leading-none ${
-                    hud.speedKmh > 110
-                      ? 'text-sky-300'
-                      : hud.speedKmh > 80
-                        ? 'text-amber-300'
-                        : 'text-white'
-                  }`}
-                >
-                  {hud.speedKmh}
-                </span>
-                <span className="text-[9px] font-bold text-slate-400">km/h</span>
-              </div>
-            </div>
-
-            <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-1">
-              <div
-                className={`h-full transition-all duration-75 ${
-                  hud.speedKmh > 110 ? 'bg-sky-400' : hud.speedKmh > 80 ? 'bg-amber-400' : 'bg-emerald-400'
-                }`}
-                style={{ width: `${Math.round(hud.speedNorm * 100)}%` }}
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-1.5 text-[9px] sm:text-[10px] text-slate-300 mt-1 tabular-nums whitespace-nowrap">
+        {/* Top-Right: Nearest Showroom Distance, Light & Utility Controls */}
+        <div className="flex flex-col items-end gap-1 max-w-[42%] sm:max-w-[196px]">
+          <div className="bg-slate-950/82 border border-slate-600/80 rounded-lg px-2 py-1 shadow-md">
+            <div className="flex items-center justify-end gap-1.5 text-[9px] sm:text-[10px] text-slate-300 tabular-nums whitespace-nowrap">
               <span className={`font-semibold ${canAffordNext ? 'text-amber-300' : 'text-sky-300'}`}>
                 <span className="font-bengali text-slate-300 font-normal">শোরুম</span> {hud.nearestShowroomMeters}m
               </span>
