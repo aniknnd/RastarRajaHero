@@ -2180,7 +2180,7 @@ export function buildNiloyHeroShowroom(
   pylonBack.rotation.y = Math.PI;
   showroom.add(pylonPedestal, pylonBody, pylonFront, pylonBack);
 
-  // 5. Two Rotating Display Bikes inside the glass showroom (Xtreme 160R & Karizma 210)
+  // 5. Two Rotating Display Bikes inside the glass showroom (Thriller 160R 4V & Xtreme 250R)
   const displayDefs: { id: BikeTierId; z: number }[] = [
     { id: 'xtreme_160r', z: -4.4 },
     { id: 'karizma_210', z: 4.4 },

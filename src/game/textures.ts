@@ -974,8 +974,8 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ctx.fillText('নিলয় হিরো শোরুম ও আপগ্রেড', 595, 86);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px "Noto Sans Bengali", sans-serif';
-    ctx.fillText('১,০০,০০০-এ এক্সট্রিম ১৬০আর  •  ২,০০,০০০-এ কারিজমা ২১০!', 595, 162);
+    ctx.font = 'bold 30px "Noto Sans Bengali", sans-serif';
+    ctx.fillText('১,০০,০০০-এ থ্রিলার ১৬০আর ৪ভি  •  ২,০০,০০০-এ এক্সট্রিম ২৫০আর!', 595, 162, 790);
 
     ctx.fillStyle = '#4ade80';
     ctx.font = 'bold 22px "Chakra Petch", sans-serif';
@@ -1398,7 +1398,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 16. Hero Tank Liveries (Tier 1 Glamour, Tier 2 Xtreme 160R, Tier 3 Karizma XMR 210)
+  // 16. Hero Tank Liveries (Tier 1 Xtreme 125R, Tier 2 Thriller 160R 4V, Tier 3 Xtreme 250R)
   const heroTank = (() => {
     const [c, ctx] = makeCanvas(256, 256);
     ctx.fillStyle = '#dc2626';
@@ -1411,11 +1411,11 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 34px "Chakra Petch", sans-serif';
-    ctx.fillText('HERO', 128, 120);
+    ctx.font = 'bold 30px "Chakra Petch", sans-serif';
+    ctx.fillText('XTREME 125R', 128, 118);
     ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 16px "Chakra Petch", sans-serif';
-    ctx.fillText('NILOY MOTORS', 128, 148);
+    ctx.font = 'bold 15px "Chakra Petch", sans-serif';
+    ctx.fillText('NILOY HERO · TIER 1', 128, 148);
     return track(finalizeColorTexture(c, aniso));
   })();
 
@@ -1430,11 +1430,11 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 30px "Chakra Petch", sans-serif';
-    ctx.fillText('XTREME 160R', 128, 118);
+    ctx.font = 'bold 26px "Chakra Petch", sans-serif';
+    ctx.fillText('THRILLER 160R', 128, 118);
     ctx.fillStyle = '#fde047';
-    ctx.font = 'bold 15px "Chakra Petch", sans-serif';
-    ctx.fillText('NILOY HERO · TIER 2', 128, 148);
+    ctx.font = 'bold 14px "Chakra Petch", sans-serif';
+    ctx.fillText('XTREME 160R 4V · TIER 2', 128, 148);
     return track(finalizeColorTexture(c, aniso));
   })();
 
@@ -1449,11 +1449,11 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ctx.fillStyle = '#34d399';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 28px "Chakra Petch", sans-serif';
-    ctx.fillText('KARIZMA 210', 128, 118);
+    ctx.font = 'bold 29px "Chakra Petch", sans-serif';
+    ctx.fillText('XTREME 250R', 128, 118);
     ctx.fillStyle = '#fde047';
     ctx.font = 'bold 15px "Chakra Petch", sans-serif';
-    ctx.fillText('RAJA TITAN · TIER 3', 128, 148);
+    ctx.fillText('250CC TITAN · TIER 3', 128, 148);
     return track(finalizeColorTexture(c, aniso));
   })();
 
@@ -2314,7 +2314,7 @@ export function createProceduralTextures(renderer: THREE.WebGLRenderer): Procedu
     ),
     makeExpresswayBillboard(
       'নিলয় মোটরস লিমিটেড • অফিসিয়াল হাইওয়ে পার্টনার',
-      'হিরো কারিশমা XMR ২১০ • রাস্তার রাজা',
+      'হিরো এক্সট্রিম ২৫০আর • রাস্তার রাজা',
       'নীলা মার্কেট শোরুম ও বাইকারস রেস্ট রুম সামনে',
       'HERO MOTOCORP BANGLADESH • 300 FT RIDER ZONE',
       '#b91c1c',

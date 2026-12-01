@@ -2847,7 +2847,7 @@ export function buildExpandedDhakaCorridors(textures: ProceduralTextureSet): Exp
       { x: 1080, side: 1, yaw: -Math.PI * 0.72, texIdx: 2 },  // Jolshiri Abashon & Lakeview
       { x: 1285, side: -1, yaw: -Math.PI * 0.28, texIdx: 3 }, // Neela Market Duck Meat & Chitoi Pitha
       { x: 1660, side: -1, yaw: -Math.PI * 0.28, texIdx: 4 }, // Blue Lake & Nijhum Polli Resort
-      { x: 1980, side: 1, yaw: -Math.PI * 0.72, texIdx: 5 },  // Hero Karizma XMR 210 300ft Zone
+      { x: 1980, side: 1, yaw: -Math.PI * 0.72, texIdx: 5 },  // Hero Xtreme 250R 300ft Zone
     ];
     for (const bb of billboardSpots) {
       const board = buildExpresswayBillboard(textures.expresswayBillboards[bb.texIdx]);

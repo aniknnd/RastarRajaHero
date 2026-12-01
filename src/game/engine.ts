@@ -473,9 +473,6 @@ export class HeroRastarEngine {
 
   private traffic: TrafficEntity[] = [];
   private trafficRigPool = new Map<VehicleKind, TrafficModelRig[]>();
-  private routeBadgeGeo = new THREE.BoxGeometry(1.55, 0.56, 0.1);
-  private routeBadgeUttaraMat: THREE.MeshBasicMaterial | null = null;
-  private routeBadge300ftMat: THREE.MeshBasicMaterial | null = null;
   private policeUnits: PolicePursuitUnit[] = [];
   private pedestrians: PedestrianEntity[] = [];
   private pickups: PickupEntity[] = [];
@@ -1392,35 +1389,13 @@ export class HeroRastarEngine {
       this.milestone100kShown = true;
       this.audio.playTankFull();
       this.flashScreen('amber', 0.3);
-      this.pushPopup('১০০,০০০ পয়েন্ট পূর্ণ!', 'নিলয় হিরো শোরুমে গিয়ে এক্সট্রিম ১৬০আর নিন!', 'bonus');
+      this.pushPopup('১০০,০০০ পয়েন্ট পূর্ণ!', 'নিলয় হিরো শোরুমে গিয়ে থ্রিলার ১৬০আর ৪ভি নিন!', 'bonus');
     } else if (!this.milestone200kShown && this.heroBankScore >= 200000 && !this.unlockedBikes.includes('karizma_210')) {
       this.milestone200kShown = true;
       this.audio.playTankFull();
       this.flashScreen('amber', 0.3);
-      this.pushPopup('২০০,০০০ পয়েন্ট পূর্ণ!', 'নিলয় হিরো শোরুমে গিয়ে কারিজমা ২১০ আনলক করুন!', 'bonus');
+      this.pushPopup('২০০,০০০ পয়েন্ট পূর্ণ!', 'নিলয় হিরো শোরুমে গিয়ে এক্সট্রিম ২৫০আর আনলক করুন!', 'bonus');
     }
-  }
-
-  private detachRouteBadge(group: THREE.Group): void {
-    for (let i = group.children.length - 1; i >= 0; i--) {
-      const child = group.children[i];
-      if (child.userData?.isRouteBadge) {
-        group.remove(child);
-      }
-    }
-  }
-
-  private getRouteBadgeMaterial(tag: 'SPINE_TO_UTTARA' | 'KURIL_RAMP_TO_300FT'): THREE.MeshBasicMaterial {
-    if (tag === 'KURIL_RAMP_TO_300FT') {
-      if (!this.routeBadge300ftMat) {
-        this.routeBadge300ftMat = new THREE.MeshBasicMaterial({ map: this.textures.routeBadge300ft });
-      }
-      return this.routeBadge300ftMat;
-    }
-    if (!this.routeBadgeUttaraMat) {
-      this.routeBadgeUttaraMat = new THREE.MeshBasicMaterial({ map: this.textures.routeBadgeUttara });
-    }
-    return this.routeBadgeUttaraMat;
   }
 
   private spawnTrafficSlot(
@@ -1474,12 +1449,10 @@ export class HeroRastarEngine {
 
     let rig: TrafficModelRig;
     if (prevRig && prevKind === kind) {
-      this.detachRouteBadge(prevRig.group);
       for (const w of prevRig.wheels) w.rotation.x = 0;
       rig = prevRig;
     } else {
       if (prevRig) {
-        this.detachRouteBadge(prevRig.group);
         if (prevRig.group.parent) {
           this.scene.remove(prevRig.group);
         }
@@ -1498,14 +1471,6 @@ export class HeroRastarEngine {
       const kindPool = this.trafficRigPool.get(kind);
       const pooledRig = kindPool && kindPool.length > 0 ? kindPool.pop()! : null;
       rig = pooledRig ?? buildTrafficVehicle(kind, this.textures, entity.id + Math.floor(Math.random() * 7));
-    }
-
-    if (entity.routeTag === 'SPINE_TO_UTTARA' || entity.routeTag === 'KURIL_RAMP_TO_300FT') {
-      const badgeY = spec.tier === 'large' ? 3.55 : spec.tier === 'medium' ? 2.02 : 1.75;
-      const badge = new THREE.Mesh(this.routeBadgeGeo, this.getRouteBadgeMaterial(entity.routeTag));
-      badge.userData.isRouteBadge = true;
-      badge.position.set(0, badgeY, -spec.halfLength * 0.2);
-      rig.group.add(badge);
     }
 
     rig.group.visible = true;
@@ -3096,19 +3061,19 @@ export class HeroRastarEngine {
     const rawSteer = keySteer !== 0 ? keySteer : touchAnalog !== 0 ? touchAnalog : motionSteer;
     const usingMotionOnly = keySteer === 0 && touchAnalog === 0 && this.motion.isActive();
 
-    // Progressive, shake-free turn-in that stays calm at higher speeds like a real motorcycle
-    const buttonTurnInRate = THREE.MathUtils.lerp(7.6, 5.4, speedNormPre);
+    // Responsive, shake-free turn-in that stays calm at higher speeds while feeling quick on touch
+    const buttonTurnInRate = THREE.MathUtils.lerp(11.4, 8.2, speedNormPre);
     const steerRate =
       rawSteer === 0
-        ? 9.2
+        ? 13.2
         : usingMotionOnly
-          ? 16.0
+          ? 17.5
           : touchAnalog !== 0 && keySteer === 0
-            ? 12.0
+            ? 16.8
             : buttonTurnInRate;
     this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, steerRate, dt);
     const sAbs = Math.abs(this.smoothedSteer);
-    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.15);
+    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.05);
 
     // 2b. Realistic Rear-Wheel Drift Initiation & Slip Physics (no camera shake on steering/drifting)
     const absSpeedPre = Math.abs(this.forwardSpeed);
@@ -3168,8 +3133,8 @@ export class HeroRastarEngine {
     const movingScale = THREE.MathUtils.smoothstep(absSpeed, 0.15, 4.2);
     const midSpeedCurve = THREE.MathUtils.smoothstep(absSpeed, 3.0, 16.0);
     const highSpeedTaper = THREE.MathUtils.smoothstep(absSpeed, 16.0, bikeSpec.maxBoostMps);
-    let turnAuthority = THREE.MathUtils.lerp(0.95, 1.42, midSpeedCurve);
-    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 0.78, highSpeedTaper);
+    let turnAuthority = THREE.MathUtils.lerp(1.08, 1.62, midSpeedCurve);
+    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 0.94, highSpeedTaper);
     turnAuthority *=
       movingScale *
       (inUTurnPlaza ? 1.24 : 1.0) *
@@ -3435,7 +3400,7 @@ export class HeroRastarEngine {
     const speedLeanScale = THREE.MathUtils.smoothstep(absSpeed, 0.9, 15.0);
     const leanDrive = THREE.MathUtils.clamp(effectiveSteer + this.driftDirection * this.driftIntensity * 0.12, -1.0, 1.0);
     const targetLean = leanDrive * 0.48 * speedLeanScale;
-    this.bikeLean = THREE.MathUtils.damp(this.bikeLean, targetLean, 7.2, dt);
+    this.bikeLean = THREE.MathUtils.damp(this.bikeLean, targetLean, 9.0, dt);
 
     const targetPitch =
       (this.input.handbrake || brakingWithTouchBrake ? -0.055 : isBoosting ? 0.05 : 0) -
@@ -4760,12 +4725,12 @@ export class HeroRastarEngine {
           if (Math.abs(this.forwardSpeed) > 11) {
             const upgradeHintBn =
               spec.smashRank === 2
-                ? 'এটি ভাঙতে ১০০,০০০ পয়েন্টে এক্সট্রিম ১৬০আর নিন!'
-                : 'এটি ভাঙতে ২০০,০০০ পয়েন্টে কারিজমা ২১০ নিন!';
+                ? 'এটি ভাঙতে ১০০,০০০ পয়েন্টে থ্রিলার ১৬০আর ৪ভি নিন!'
+                : 'এটি ভাঙতে ২০০,০০০ পয়েন্টে এক্সট্রিম ২৫০আর নিন!';
             const upgradeHintEn =
               spec.smashRank === 2
-                ? 'Upgrade to Hero Xtreme 160R (100,000 pts) to smash it!'
-                : 'Upgrade to Hero Karizma 210 (200,000 pts) to smash Titans!';
+                ? 'Upgrade to Hero Thriller 160R 4V (100,000 pts) to smash it!'
+                : 'Upgrade to Hero Xtreme 250R (200,000 pts) to smash Titans!';
             this.triggerBigCrash(
               `${spec.nameBn}-এর সাথে ধাক্কা! ${upgradeHintBn}`,
               `Crashed with ${spec.nameEn}! ${upgradeHintEn}`
@@ -6111,16 +6076,10 @@ export class HeroRastarEngine {
 
     this.trafficRigPool.forEach((pool) => {
       for (const rig of pool) {
-        this.detachRouteBadge(rig.group);
         disposeTrafficRig(rig);
       }
     });
     this.trafficRigPool.clear();
-    this.routeBadgeGeo.dispose();
-    this.routeBadgeUttaraMat?.dispose();
-    this.routeBadgeUttaraMat = null;
-    this.routeBadge300ftMat?.dispose();
-    this.routeBadge300ftMat = null;
 
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {

@@ -39,10 +39,10 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     id: 'glamour_125',
     tier: 1,
     cost: 0,
-    nameBn: 'হিরো গ্ল্যামার ১২৫',
-    nameEn: 'Hero Glamour 125',
-    taglineBn: 'ঢাকার রাস্তার চিরসবুজ স্টার্টার বাইক',
-    taglineEn: 'Nimble Dhaka street commuter',
+    nameBn: 'হিরো এক্সট্রিম ১২৫আর',
+    nameEn: 'Hero Xtreme 125R',
+    taglineBn: '১২৪.৭ সিসি — ঢাকার রাস্তার চটপটে স্ট্রিটফাইটার',
+    taglineEn: '124.7cc Nimble Dhaka street commuter',
     smashClass: 'small_medium',
     smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি ও প্রাইভেট কার চুরমার',
     smashSummaryEn: 'Smashes Small & Medium vehicles',
@@ -59,10 +59,10 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     id: 'xtreme_160r',
     tier: 2,
     cost: 100000,
-    nameBn: 'হিরো এক্সট্রিম ১৬০আর থ্রিলার',
-    nameEn: 'Hero Xtreme 160R Thriller',
-    taglineBn: 'বাস, কাভার্ড ভ্যান, সিমেন্ট মিক্সার ও ট্রাক চুরমার!',
-    taglineEn: 'Streetfighter · Smashes Buses, Trucks & Mixers',
+    nameBn: 'হিরো থ্রিলার ১৬০আর ৪ভি',
+    nameEn: 'Hero Thriller 160R 4V',
+    taglineBn: '১৬৩.২ সিসি এক্সট্রিম ১৬০আর ৪ভি — বাস, ভ্যান, মিক্সার ও ট্রাক চুরমার!',
+    taglineEn: '163.2cc Xtreme 160R 4V · Smashes Buses, Trucks & Mixers',
     smashClass: 'large_commercial',
     smashSummaryBn: 'সাধারণ বাস, কার্গো ট্রাক, কাভার্ড ভ্যান ও মিক্সার চুরমার',
     smashSummaryEn: 'Smashes City Buses, Cargo Trucks & Mixers',
@@ -79,10 +79,10 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     id: 'karizma_210',
     tier: 3,
     cost: 200000,
-    nameBn: 'হিরো কারিজমা এক্সএমআর ২১০',
-    nameEn: 'Hero Karizma XMR 210 Titan',
-    taglineBn: 'সুপারবাইক কিং — ডাবল-ডেকার, ট্যাংকার ও মনস্টার ট্রাকও চুরমার!',
-    taglineEn: 'Apex Superbike · Smashes ALL Titans',
+    nameBn: 'হিরো এক্সট্রিম ২৫০আর',
+    nameEn: 'Hero Xtreme 250R',
+    taglineBn: '২৫০ সিসি সুপারবাইক — ডাবল-ডেকার, ট্যাংকার ও মনস্টার ট্রাকও চুরমার!',
+    taglineEn: '250cc Apex Super-Street · Smashes ALL Titans',
     smashClass: 'apex_titan',
     smashSummaryBn: 'ডাবল-ডেকার, তেলের ট্যাংকার, ফায়ার সার্ভিস ও আর্মি সহ সব চুরমার!',
     smashSummaryEn: 'Smashes Double-Deckers, Tankers, Fire & Monster Trucks',
@@ -135,7 +135,7 @@ export type TrafficLightPhase = 'GREEN' | 'YELLOW' | 'RED';
 
 export interface VehicleSpec {
   tier: VehicleTier;
-  smashRank: 1 | 2 | 3; // 1 = Starter bike, 2 = Xtreme 160R+, 3 = Karizma 210 Titan
+  smashRank: 1 | 2 | 3; // 1 = Xtreme 125R, 2 = Thriller 160R 4V, 3 = Xtreme 250R
   nameBn: string;
   nameEn: string;
   scoreValue: number;

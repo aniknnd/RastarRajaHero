@@ -203,14 +203,14 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     if (motionOnlyBrake || count === 0) {
       onSteerAnalogChange(0);
     } else {
-      // Relative drag steering from touch-down point with a generous deadzone so holding still never shakes/steers
+      // Relative drag steering from touch-down point with a light deadzone for crisp, responsive turns
       const primary = entries[entries.length - 1][1];
       const dx = primary.x - primary.startX;
-      const deadzonePx = 22;
+      const deadzonePx = 12;
       if (Math.abs(dx) <= deadzonePx) {
         onSteerAnalogChange(0);
       } else {
-        const dragSpan = Math.max(80, Math.min(window.innerWidth * 0.25, 160));
+        const dragSpan = Math.max(58, Math.min(window.innerWidth * 0.17, 105));
         const normalized = (Math.abs(dx) - deadzonePx) / dragSpan;
         const steer = -Math.sign(dx) * Math.min(1, normalized);
         onSteerAnalogChange(steer);
