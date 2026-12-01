@@ -111,8 +111,8 @@ export class MotionController {
   private pitchTrimTimer = 0;
 
   /** Filters (tilt = roll for steering, pitch = lean for throttle). */
-  private readonly tiltFilter = new OneEuroFilter(1.0, 0.015);
-  private readonly pitchFilter = new OneEuroFilter(0.9, 0.01);
+  private readonly tiltFilter = new OneEuroFilter(1.85, 0.045);
+  private readonly pitchFilter = new OneEuroFilter(1.1, 0.015);
 
   /** Unsmoothed steering target (before speed-lock scaling). */
   private rawSteer = 0;
@@ -132,26 +132,25 @@ export class MotionController {
   private screenAngle = 0;
   private status: MotionStatus = 'off';
 
-  /** Full-lock tilt in degrees. Constant at all speeds so the hand range stays natural. */
-  private maxTiltDeg = 38;
+  /** Full-lock tilt in degrees. 22 deg feels crisp and natural for wrists. */
+  private maxTiltDeg = 22;
   /** Steady-hand deadzone in degrees. */
-  private readonly deadzoneDeg = 4.5;
+  private readonly deadzoneDeg = 2.0;
   /**
    * How much steering LOCK is removed at top speed (0..1).
-   * 0.2 means at top speed full tilt gives 80% of full steer. Keeps the bike
-   * stable at high speed without making the player tilt more.
+   * Keeps high-speed lane changes crisp yet controllable.
    */
-  private highSpeedLockReduction = 0.3;
+  private highSpeedLockReduction = 0.22;
   /** Max allowed neutral offset from true horizon so crooked taps never drift forever. */
-  private readonly maxNeutralBiasDeg = 8.0;
+  private readonly maxNeutralBiasDeg = 10.0;
   /** Calibration timing. */
-  private readonly calibSettleMs = 150;
-  private readonly calibDurationMs = 600;
-  private readonly calibMinSamples = 6;
+  private readonly calibSettleMs = 120;
+  private readonly calibDurationMs = 450;
+  private readonly calibMinSamples = 5;
   /** Forward/back tilt (degrees) for full throttle / full brake. */
-  private readonly throttleFullTiltDeg = 35;
-  /** Deadzone (degrees) for throttle axis. */
-  private readonly throttleDeadzoneDeg = 7.0;
+  private readonly throttleFullTiltDeg = 34;
+  /** Deadzone (degrees) for throttle axis so steering tilt doesn't trigger braking. */
+  private readonly throttleDeadzoneDeg = 10.0;
   /** Whether tilt controls throttle. Turn off to use tilt for steering only. */
   private throttleEnabled = true;
 
@@ -220,6 +219,7 @@ export class MotionController {
       window.addEventListener('deviceorientation', this.handleOrientation, true);
       window.addEventListener('orientationchange', this.handleOrientationChange);
       window.addEventListener('resize', this.handleOrientationChange);
+      window.visualViewport?.addEventListener('resize', this.handleOrientationChange);
       window.screen?.orientation?.addEventListener?.('change', this.handleOrientationChange);
       document.addEventListener('visibilitychange', this.handleVisibility);
       this.listening = true;
@@ -237,6 +237,7 @@ export class MotionController {
       window.removeEventListener('deviceorientation', this.handleOrientation, true);
       window.removeEventListener('orientationchange', this.handleOrientationChange);
       window.removeEventListener('resize', this.handleOrientationChange);
+      window.visualViewport?.removeEventListener('resize', this.handleOrientationChange);
       window.screen?.orientation?.removeEventListener?.('change', this.handleOrientationChange);
       document.removeEventListener('visibilitychange', this.handleVisibility);
       this.listening = false;
@@ -273,13 +274,12 @@ export class MotionController {
     const lock = 1 - this.highSpeedLockReduction * sn;
     const target = this.rawSteer * lock;
 
-    // Light output low-pass (the One Euro filter already did the heavy work).
-    // ~11 Hz at crawl -> ~7 Hz at top speed.
-    const cutoffHz = 8 - 3 * sn;
+    // Snappy output low-pass (One Euro filter already removed jitter):
+    // ~15 Hz at crawl -> ~11 Hz at top speed for responsive tilt steering.
+    const cutoffHz = 15 - 4 * sn;
     const k = 1 - Math.exp(-cutoffHz * Math.PI * 2 * frameDt);
     const desired = this.smoothedSteer + (target - this.smoothedSteer) * k;
-    // Slew-rate limit: steering can only change so fast, which stops left-right weaving.
-    const maxStep = (4.5 - 1.5 * sn) * frameDt;
+    const maxStep = (9.5 - 2.0 * sn) * frameDt;
     this.smoothedSteer += clamp(desired - this.smoothedSteer, -maxStep, maxStep);
     if (Math.abs(this.smoothedSteer) < 0.002 && Math.abs(target) < 0.002) {
       this.smoothedSteer = 0;
@@ -334,8 +334,8 @@ export class MotionController {
 
   /** Steering sensitivity preset: scales the tilt-to-steer gain. */
   public setSensitivity(preset: 'low' | 'medium' | 'high'): void {
-    const scale = preset === 'low' ? 1.3 : preset === 'high' ? 0.8 : 1.0;
-    this.maxTiltDeg = 38 * scale;
+    const scale = preset === 'low' ? 1.28 : preset === 'high' ? 0.72 : 1.0;
+    this.maxTiltDeg = 22 * scale;
   }
 
   /** 0..1: how much steering lock is removed at top speed. */
@@ -501,8 +501,8 @@ export class MotionController {
     }
 
     const norm = clamp((absDeg - deadzone) / (maxTilt - deadzone), 0, 1);
-    // Gentle expo: soft near center for micro-stability, firmer outward.
-    const curved = Math.pow(norm, 1.6);
+    // Responsive near-linear curve: crisp turn-in without mushy center lag.
+    const curved = Math.pow(norm, 1.22);
     // Positive tiltDeg = rolled RIGHT; engine positive steer = LEFT turn, so negate.
     this.rawSteer = -Math.sign(deltaDeg) * curved;
   };

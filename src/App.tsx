@@ -77,6 +77,10 @@ const INITIAL_HUD: HudSnapshot = {
   motionSensitivity: 'medium',
   motionSteer: 0,
   motionThrottle: 0,
+  driftScore: 0,
+  playerX: 136.75,
+  playerZ: -1240,
+  playerYaw: 0,
   environmentPreset: 'sunset',
 };
 
@@ -84,6 +88,7 @@ export default function App() {
   const shellRef = useRef<HTMLElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<HeroRastarEngine | null>(null);
+  const mapPoseListenerRef = useRef<((x: number, z: number, yaw: number, speedNorm: number) => void) | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [muted, setMuted] = useState(false);
@@ -133,8 +138,12 @@ export default function App() {
       setMuted(snapshot.sfxMuted || snapshot.musicMuted);
     });
     engineRef.current = engine;
+    if (mapPoseListenerRef.current) {
+      engine.setMapPoseListener(mapPoseListenerRef.current);
+    }
 
     return () => {
+      engine.setMapPoseListener(null);
       engine.dispose();
       engineRef.current = null;
     };
@@ -299,10 +308,18 @@ export default function App() {
     engineRef.current?.releaseAllTouchControls();
   }, []);
 
+  const subscribeMapPose = useCallback(
+    (listener: ((x: number, z: number, yaw: number, speedNorm: number) => void) | null) => {
+      mapPoseListenerRef.current = listener;
+      engineRef.current?.setMapPoseListener(listener);
+    },
+    []
+  );
+
   const isMotionMode = motionActive || hud.motionStatus === 'active' || hud.motionStatus === 'waiting';
 
   return (
-    <main ref={shellRef} className="relative w-screen h-screen overflow-hidden bg-amber-950 select-none">
+    <main ref={shellRef} className="relative w-full h-dvh overflow-hidden bg-amber-950 select-none">
       {/* Isolated WebGL viewport container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 
@@ -342,6 +359,7 @@ export default function App() {
         onTogglePause={handlePause}
         onResumeGame={handleResume}
         onToggleFullscreen={handleToggleFullscreen}
+        subscribeMapPose={subscribeMapPose}
       />
     </main>
   );

@@ -217,7 +217,25 @@ const _exhaustWorldPos = new THREE.Vector3();
 const _fuelPortWorldPos = new THREE.Vector3();
 const _hoseStart = new THREE.Vector3();
 const _hoseMid = new THREE.Vector3();
+const _hoseDir = new THREE.Vector3();
 const _upVec = new THREE.Vector3(0, 1, 0);
+
+function wrapAngleRad(angle: number): number {
+  if (!Number.isFinite(angle)) return 0;
+  let wrapped = (angle + Math.PI) % (Math.PI * 2);
+  if (wrapped < 0) wrapped += Math.PI * 2;
+  return wrapped - Math.PI;
+}
+
+function disposeTrafficRig(rig: TrafficModelRig): void {
+  rig.group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) m.dispose();
+    }
+  });
+}
 
 function detectSoftwareWebGL(): boolean {
   try {
@@ -454,6 +472,10 @@ export class HeroRastarEngine {
   private audio = new GameAudio();
 
   private traffic: TrafficEntity[] = [];
+  private trafficRigPool = new Map<VehicleKind, TrafficModelRig[]>();
+  private routeBadgeGeo = new THREE.BoxGeometry(1.55, 0.56, 0.1);
+  private routeBadgeUttaraMat: THREE.MeshBasicMaterial | null = null;
+  private routeBadge300ftMat: THREE.MeshBasicMaterial | null = null;
   private policeUnits: PolicePursuitUnit[] = [];
   private pedestrians: PedestrianEntity[] = [];
   private pickups: PickupEntity[] = [];
@@ -516,6 +538,18 @@ export class HeroRastarEngine {
   private bikePitch = 0;
   private bikeSlopePitch = 0;
   private bikeRollCrash = 0;
+  private suspOffset = 0;
+  private suspVel = 0;
+  private prevGroundY = 0;
+  private driftIntensity = 0;
+  private driftDirection = 0;
+  private driftAngle = 0;
+  private driftDuration = 0;
+  private driftScoreAccum = 0;
+  private driftBoostTimer = 0;
+  private driftSmokeAccum = 0;
+  private lastHapticMs = 0;
+  private scrapeFeedbackCooldown = 0;
   private postHitRecoveryTimer = 0;
   private wasBoosting = false;
   private freeNitroTimer = 0;
@@ -596,6 +630,7 @@ export class HeroRastarEngine {
   private ambientHornTimer = 3.5;
   private hudEmitAccumulator = 0;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
+  private onMapPoseUpdate: ((x: number, z: number, yaw: number, speedNorm: number) => void) | null = null;
 
   private frameId = 0;
   private lastTimeMs = 0;
@@ -643,7 +678,7 @@ export class HeroRastarEngine {
     const initW = container.clientWidth || window.innerWidth;
     const initH = Math.max(container.clientHeight || window.innerHeight, 1);
     const aspect = initW / initH;
-    this.camera = new THREE.PerspectiveCamera(60, aspect, 0.2, 540);
+    this.camera = new THREE.PerspectiveCamera(this.computeResponsiveFov(60, aspect), aspect, 0.2, 540);
 
     // Hardware post-processing pipeline (HDR MSAA RenderTarget -> Subtle Bloom -> ACES Output)
     if (!this.isSoftwareGl) {
@@ -864,6 +899,8 @@ export class HeroRastarEngine {
     }
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
     window.addEventListener('blur', this.handleWindowBlurAutoPause);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -1032,6 +1069,9 @@ export class HeroRastarEngine {
     this.syncHeadlightForBike();
     this.applyEnvironmentTheme(this.environmentPreset);
     this.scene.add(this.heroRig.group);
+    if (!this.isSoftwareGl) {
+      this.renderer.compile(this.scene, this.camera);
+    }
   }
 
   private loadEnvironmentPreset(): EnvironmentPresetId {
@@ -1361,6 +1401,28 @@ export class HeroRastarEngine {
     }
   }
 
+  private detachRouteBadge(group: THREE.Group): void {
+    for (let i = group.children.length - 1; i >= 0; i--) {
+      const child = group.children[i];
+      if (child.userData?.isRouteBadge) {
+        group.remove(child);
+      }
+    }
+  }
+
+  private getRouteBadgeMaterial(tag: 'SPINE_TO_UTTARA' | 'KURIL_RAMP_TO_300FT'): THREE.MeshBasicMaterial {
+    if (tag === 'KURIL_RAMP_TO_300FT') {
+      if (!this.routeBadge300ftMat) {
+        this.routeBadge300ftMat = new THREE.MeshBasicMaterial({ map: this.textures.routeBadge300ft });
+      }
+      return this.routeBadge300ftMat;
+    }
+    if (!this.routeBadgeUttaraMat) {
+      this.routeBadgeUttaraMat = new THREE.MeshBasicMaterial({ map: this.textures.routeBadgeUttara });
+    }
+    return this.routeBadgeUttaraMat;
+  }
+
   private spawnTrafficSlot(
     entity: TrafficEntity,
     kind: VehicleKind,
@@ -1390,6 +1452,8 @@ export class HeroRastarEngine {
             : 0);
     const surf = sampleDhakaSurface(xPos, zPos, prevYHint, dirX, dirZ, deckLockHint);
 
+    const prevRig = entity.rig as TrafficModelRig | null;
+    const prevKind = entity.kind;
     entity.kind = kind;
     entity.x = xPos;
     entity.y = surf.groundY;
@@ -1408,28 +1472,50 @@ export class HeroRastarEngine {
     entity.hitCooldown = 0;
     entity.turnCooldown = 0;
 
-    if (entity.rig.group.parent) {
-      this.scene.remove(entity.rig.group);
+    let rig: TrafficModelRig;
+    if (prevRig && prevKind === kind) {
+      this.detachRouteBadge(prevRig.group);
+      for (const w of prevRig.wheels) w.rotation.x = 0;
+      rig = prevRig;
+    } else {
+      if (prevRig) {
+        this.detachRouteBadge(prevRig.group);
+        if (prevRig.group.parent) {
+          this.scene.remove(prevRig.group);
+        }
+        for (const w of prevRig.wheels) w.rotation.x = 0;
+        let pool = this.trafficRigPool.get(prevKind);
+        if (!pool) {
+          pool = [];
+          this.trafficRigPool.set(prevKind, pool);
+        }
+        if (pool.length < 6) {
+          pool.push(prevRig);
+        } else {
+          disposeTrafficRig(prevRig);
+        }
+      }
+      const kindPool = this.trafficRigPool.get(kind);
+      const pooledRig = kindPool && kindPool.length > 0 ? kindPool.pop()! : null;
+      rig = pooledRig ?? buildTrafficVehicle(kind, this.textures, entity.id + Math.floor(Math.random() * 7));
     }
-    const rig = buildTrafficVehicle(kind, this.textures, entity.id + Math.floor(Math.random() * 7));
+
     if (entity.routeTag === 'SPINE_TO_UTTARA' || entity.routeTag === 'KURIL_RAMP_TO_300FT') {
-      const badgeTex =
-        entity.routeTag === 'KURIL_RAMP_TO_300FT'
-          ? this.textures.routeBadge300ft
-          : this.textures.routeBadgeUttara;
       const badgeY = spec.tier === 'large' ? 3.55 : spec.tier === 'medium' ? 2.02 : 1.75;
-      const badge = new THREE.Mesh(
-        new THREE.BoxGeometry(1.55, 0.56, 0.1),
-        new THREE.MeshBasicMaterial({ map: badgeTex })
-      );
+      const badge = new THREE.Mesh(this.routeBadgeGeo, this.getRouteBadgeMaterial(entity.routeTag));
+      badge.userData.isRouteBadge = true;
       badge.position.set(0, badgeY, -spec.halfLength * 0.2);
       rig.group.add(badge);
     }
+
+    rig.group.visible = true;
     rig.group.scale.setScalar(0.58);
     rig.group.rotation.order = 'YXZ';
     rig.group.rotation.set(surf.pitchRad, yaw, 0);
     rig.group.position.set(xPos, surf.groundY, zPos);
-    this.scene.add(rig.group);
+    if (rig.group.parent !== this.scene) {
+      this.scene.add(rig.group);
+    }
     entity.rig = rig;
   }
 
@@ -1563,7 +1649,6 @@ export class HeroRastarEngine {
                               : pickWeightedKind(false, tier);
 
       const slot = this.setupInitialArterySlot(i, kind);
-      const dummyRig = buildTrafficVehicle(kind, this.textures, i);
       const entity: TrafficEntity = {
         id: i,
         isCityVehicle: false,
@@ -1571,7 +1656,7 @@ export class HeroRastarEngine {
         kurilPhase: slot.kurilPhase,
         arcAngle: slot.arcAngle,
         kind,
-        rig: dummyRig,
+        rig: null as unknown as TrafficModelRig,
         x: slot.laneX,
         y: 0,
         z: slot.z,
@@ -1601,7 +1686,6 @@ export class HeroRastarEngine {
       const kind =
         i === 0 ? 'rickshaw' : i === 1 ? 'cycle' : i === 2 ? 'cng' : pickWeightedKind(true);
       const { x, z, yaw } = this.sampleCityLanePoint(lane, (i * 0.37) % 1);
-      const dummyRig = buildTrafficVehicle(kind, this.textures, 100 + i);
       const entity: TrafficEntity = {
         id: 100 + i,
         isCityVehicle: true,
@@ -1609,7 +1693,7 @@ export class HeroRastarEngine {
         kurilPhase: 'none',
         arcAngle: 0,
         kind,
-        rig: dummyRig,
+        rig: null as unknown as TrafficModelRig,
         x,
         y: 0,
         z,
@@ -2013,11 +2097,23 @@ export class HeroRastarEngine {
     this.bikePitch = 0;
     this.bikeSlopePitch = 0;
     this.bikeRollCrash = 0;
+    this.suspOffset = 0;
+    this.suspVel = 0;
+    this.prevGroundY = 0;
+    this.driftIntensity = 0;
+    this.driftDirection = 0;
+    this.driftAngle = 0;
+    this.driftDuration = 0;
+    this.driftScoreAccum = 0;
+    this.driftBoostTimer = 0;
+    this.driftSmokeAccum = 0;
+    this.scrapeFeedbackCooldown = 0;
     this.postHitRecoveryTimer = 0;
     this.wasBoosting = false;
     this.freeNitroTimer = 0;
     this.currentCorridor = 'tejgaon';
     this.playerDeckId = null;
+    this.audio.updateDriftScreech(0, false);
     this.motion.recalibrate();
 
     this.fuelAmount = this.getActiveBikeSpec().fuelCapacity;
@@ -2172,6 +2268,8 @@ export class HeroRastarEngine {
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.heroRig.leanGroup.rotation.set(0, 0, 0);
+    this.heroRig.riderGroup.position.set(0, 0, 0);
+    this.heroRig.riderGroup.rotation.set(0, 0, 0);
     this.camera.position.set(this.playerX + 1.2, 2.35, this.playerZ + 5.2);
     _lookTarget.set(this.playerX - 1.5, 1.2, this.playerZ - 10);
     this.camera.lookAt(_lookTarget);
@@ -2456,12 +2554,31 @@ export class HeroRastarEngine {
     }
   };
 
+  private computeResponsiveFov(baseVerticalFovDeg: number, aspect: number): number {
+    if (aspect >= 1) return baseVerticalFovDeg;
+    const minHorizRad = THREE.MathUtils.degToRad(66);
+    const neededVertRad = 2 * Math.atan(Math.tan(minHorizRad * 0.5) / Math.max(aspect, 0.42));
+    return THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(neededVertRad), baseVerticalFovDeg, 88);
+  }
+
+  private triggerHaptic(pattern: number | number[], cooldownMs = 70): void {
+    const now = performance.now();
+    if (cooldownMs > 0 && now - this.lastHapticMs < cooldownMs) return;
+    this.lastHapticMs = now;
+    try {
+      navigator.vibrate?.(pattern);
+    } catch {
+      // Best-effort haptics
+    }
+  }
+
   private handleResize = (): void => {
     if (this.disposed) return;
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(this.container.clientHeight || window.innerHeight, 1);
     const pr = this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2);
     this.camera.aspect = w / h;
+    this.camera.fov = this.computeResponsiveFov(60, this.camera.aspect);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.renderer.setPixelRatio(pr);
@@ -2483,6 +2600,7 @@ export class HeroRastarEngine {
       const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
       this.update(dt);
+      this.emitMapPose();
       this.updateRoadLights();
       this.skyDome.position.copy(this.camera.position);
       if (this.composer) {
@@ -2536,12 +2654,14 @@ export class HeroRastarEngine {
     this.hitstopTimer = 0.065;
     this.cameraShake = 0.95;
     this.fuelHoseGroup.visible = false;
+    this.audio.updateDriftScreech(0, false);
     this.audio.setPoliceSirenActive(false);
     this.audio.setHelicopterSoundActive(false);
     this.gameOverReasonBn = reasonBn;
     this.gameOverReasonEn = reasonEn;
     this.gameOverRoastsBn = this.pickGameOverRoasts();
     this.audio.playBigCrash();
+    this.triggerHaptic([85, 35, 130], 0);
     this.flashScreen('red', 0.35);
     this.spawnBurst(this.playerX, 0.8, this.playerZ, 0xf97316, 20);
     this.spawnDebrisBurst(this.playerX, 0.6, this.playerZ, 8);
@@ -2639,6 +2759,7 @@ export class HeroRastarEngine {
     // === PAUSE: freeze the entire simulation (traffic, peds, particles, bike) ===
     if (this.gameState === GameState.PAUSE) {
       this.audio.updateEngine(0, false, false);
+      this.audio.updateDriftScreech(0, false);
       this.hudEmitAccumulator += dt;
       if (this.hudEmitAccumulator >= 0.25) {
         this.hudEmitAccumulator = 0;
@@ -2665,17 +2786,23 @@ export class HeroRastarEngine {
 
     if (this.gameState === GameState.MENU) {
       this.audio.updateEngine(0, false, false);
+      this.audio.updateDriftScreech(0, false);
       this.audio.setPoliceSirenActive(false);
       this.audio.setHelicopterSoundActive(false);
       this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
       this.heroRig.group.rotation.set(0, this.playerYaw, 0);
       this.heroRig.leanGroup.rotation.set(0, 0, 0);
+      this.heroRig.riderGroup.position.set(0, 0, 0);
+      this.heroRig.riderGroup.rotation.set(0, 0, 0);
 
-      const panX = this.playerX + 5.2 + Math.sin(this.elapsedSec * 0.4) * 2.2;
-      const panZ = this.playerZ + 6.8 + Math.cos(this.elapsedSec * 0.35) * 1.4;
-      _camTarget.set(panX, 2.55, panZ);
+      const portrait = this.camera.aspect < 1;
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, this.computeResponsiveFov(60, this.camera.aspect), 6, dt);
+      this.camera.updateProjectionMatrix();
+      const panX = this.playerX + (portrait ? 3.8 : 5.2) + Math.sin(this.elapsedSec * 0.4) * 1.6;
+      const panZ = this.playerZ + (portrait ? 7.6 : 6.8) + Math.cos(this.elapsedSec * 0.35) * 1.2;
+      _camTarget.set(panX, portrait ? 2.85 : 2.55, panZ);
       this.camera.position.lerp(_camTarget, 1 - Math.exp(-4 * dt));
-      _lookTarget.set(this.playerX - 3.6, 2.25, this.playerZ - 10);
+      _lookTarget.set(this.playerX - (portrait ? 1.8 : 3.6), 2.1, this.playerZ - 10);
       this.camera.lookAt(_lookTarget);
       this.sunLight.position.set(
         this.playerX + this.sunOffset.x,
@@ -2829,17 +2956,24 @@ export class HeroRastarEngine {
 
     if (this.gameState === GameState.SHOWROOM) {
       this.audio.updateEngine(0, false, false, this.getActiveBikeSpec().tier);
+      this.audio.updateDriftScreech(0, false);
       this.audio.setPoliceSirenActive(false);
       this.audio.setHelicopterSoundActive(false);
       this.heroRig.group.position.set(this.playerX, this.playerY, this.playerZ);
       this.heroRig.group.rotation.set(0, this.playerYaw, 0);
       this.heroRig.leanGroup.rotation.set(0, 0, 0);
+      this.heroRig.riderGroup.position.set(0, 0, 0);
+      this.heroRig.riderGroup.rotation.set(0, 0, 0);
 
+      const portrait = this.camera.aspect < 1;
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, this.computeResponsiveFov(60, this.camera.aspect), 6, dt);
+      this.camera.updateProjectionMatrix();
       const angle = this.elapsedSec * 0.55;
+      const orbitDist = portrait ? 5.1 : 4.2;
       _camTarget.set(
-        this.playerX + Math.sin(angle) * 4.2,
-        this.playerY + 1.95,
-        this.playerZ + Math.cos(angle) * 4.2
+        this.playerX + Math.sin(angle) * orbitDist,
+        this.playerY + (portrait ? 2.15 : 1.95),
+        this.playerZ + Math.cos(angle) * orbitDist
       );
       this.camera.position.lerp(_camTarget, 1 - Math.exp(-5 * dt));
       _lookTarget.set(this.playerX, this.playerY + 0.85, this.playerZ);
@@ -2855,6 +2989,7 @@ export class HeroRastarEngine {
 
     if (this.gameState === GameState.GAME_OVER) {
       this.audio.updateEngine(0, false, false, this.getActiveBikeSpec().tier);
+      this.audio.updateDriftScreech(0, false);
       this.audio.setPoliceSirenActive(false);
       this.audio.setHelicopterSoundActive(false);
       return;
@@ -2863,14 +2998,16 @@ export class HeroRastarEngine {
     // === PLAYING STATE ===
     const bikeSpec = this.getActiveBikeSpec();
     if (this.postHitRecoveryTimer > 0) this.postHitRecoveryTimer -= dt;
+    if (this.scrapeFeedbackCooldown > 0) this.scrapeFeedbackCooldown = Math.max(0, this.scrapeFeedbackCooldown - dt);
     if (this.freeNitroTimer > 0) this.freeNitroTimer = Math.max(0, this.freeNitroTimer - dt);
+    if (this.driftBoostTimer > 0) this.driftBoostTimer = Math.max(0, this.driftBoostTimer - dt);
     if (this.showroomExitCooldown > 0) this.showroomExitCooldown = Math.max(0, this.showroomExitCooldown - dt);
 
     if (!this.fuelSystemEnabled) {
       this.fuelAmount = bikeSpec.fuelCapacity;
     }
     const hasFuel = !this.fuelSystemEnabled || this.fuelAmount > 0.05;
-    const hasFreeNitro = this.freeNitroTimer > 0;
+    const hasFreeNitro = this.freeNitroTimer > 0 || this.driftBoostTimer > 0;
     const isBoosting = (this.input.boost && hasFuel && this.forwardSpeed > 4) || (hasFreeNitro && this.forwardSpeed > 2);
     if (isBoosting && !this.wasBoosting) {
       this.audio.playWhoosh();
@@ -2887,7 +3024,7 @@ export class HeroRastarEngine {
     );
     const startNormalMps = bikeSpec.tier === 1 ? 23.55 : bikeSpec.tier === 2 ? 29.4 : 36.8;
     const progressiveNormalMps = THREE.MathUtils.lerp(startNormalMps, bikeSpec.maxNormalMps, speedUnlockT);
-    const progressiveBoostMps = THREE.MathUtils.lerp(startNormalMps + 3.0, bikeSpec.maxBoostMps, speedUnlockT);
+    const progressiveBoostMps = THREE.MathUtils.lerp(startNormalMps + 4.5, bikeSpec.maxBoostMps * 1.12, speedUnlockT);
 
     const maxFwdMps =
       !hasFuel && !hasFreeNitro
@@ -2951,63 +3088,92 @@ export class HeroRastarEngine {
       this.forwardSpeed = THREE.MathUtils.damp(this.forwardSpeed, 6, 3.5, dt);
     }
 
-    // 2. Smoothed Speed-Scaled Steering (smooth ramp-in, crisp center on release, flips in reverse)
+    // 2. Smooth Speed-Scaled Steering + Realistic Drift Mechanics
     const keySteer = (this.input.left ? 1 : 0) - (this.input.right ? 1 : 0); // +1 left (+Yaw CCW), -1 right
     const touchAnalog = Math.abs(this.touchSteerAnalog) > 0.01 ? this.touchSteerAnalog : 0;
-    // Priority: Keyboard / button steer > Multi-touch analog steer > Motion / tilt steer.
     const speedNormPre = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) / bikeSpec.maxBoostMps, 0, 1);
     const motionSteer = this.motion.getSteer(dt, speedNormPre);
     const rawSteer = keySteer !== 0 ? keySteer : touchAnalog !== 0 ? touchAnalog : motionSteer;
-    // Smooth ramp-in so button taps build up gently (no snappy jolt), crisp response
-    // for multi-touch analog steering, and fast re-centering on release.
-    const steerRate = rawSteer === 0 ? 12.0 : touchAnalog !== 0 && keySteer === 0 ? 8.5 : 4.6;
-    this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, steerRate, dt);
-    // Gentle expo (v^1.1): keeps the mid-range usable while softening the initial
-    // bite of a button press so steering feels smooth rather than twitchy.
-    const sAbs = Math.abs(this.smoothedSteer);
-    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.1);
+    const usingMotionOnly = keySteer === 0 && touchAnalog === 0 && this.motion.isActive();
 
-    // 2b. Automatic U-Turn Speed Reduction & Cornering Assist
-    const inUTurnPlaza = this.isInUTurnZone(this.playerX, this.playerZ);
-    const isSharpUTurnSteer = Math.abs(this.smoothedSteer) > 0.72;
-    if (inUTurnPlaza && this.forwardSpeed > 4.0) {
-      const uTurnCapMps = Math.abs(this.smoothedSteer) > 0.35 ? 11.2 : 13.5; // ~38-46 km/h smooth U-turn pace
-      if (this.forwardSpeed > uTurnCapMps) {
-        this.forwardSpeed = THREE.MathUtils.damp(this.forwardSpeed, uTurnCapMps, 4.4, dt);
+    // Progressive, shake-free turn-in that stays calm at higher speeds like a real motorcycle
+    const buttonTurnInRate = THREE.MathUtils.lerp(7.6, 5.4, speedNormPre);
+    const steerRate =
+      rawSteer === 0
+        ? 9.2
+        : usingMotionOnly
+          ? 16.0
+          : touchAnalog !== 0 && keySteer === 0
+            ? 12.0
+            : buttonTurnInRate;
+    this.smoothedSteer = THREE.MathUtils.damp(this.smoothedSteer, rawSteer, steerRate, dt);
+    const sAbs = Math.abs(this.smoothedSteer);
+    const effectiveSteer = Math.sign(this.smoothedSteer) * Math.pow(sAbs, 1.15);
+
+    // 2b. Realistic Rear-Wheel Drift Initiation & Slip Physics (no camera shake on steering/drifting)
+    const absSpeedPre = Math.abs(this.forwardSpeed);
+    const driftBrakeTrigger = (this.input.handbrake || brakingWithTouchBrake) && absSpeedPre > 11.5 && Math.abs(effectiveSteer) > 0.35;
+    const driftHighCarveTrigger =
+      absSpeedPre > 26.0 &&
+      Math.abs(effectiveSteer) > 0.88 &&
+      (this.input.accelerate || isBoosting || motionThrottle);
+    const shouldDrift = this.forwardSpeed > 10.5 && (driftBrakeTrigger || driftHighCarveTrigger);
+
+    if (shouldDrift) {
+      const targetDir = Math.sign(effectiveSteer);
+      if (this.driftDirection === 0 || Math.abs(this.driftIntensity) < 0.15) {
+        this.driftDirection = targetDir;
+      } else if (targetDir !== 0 && targetDir !== this.driftDirection && Math.abs(effectiveSteer) > 0.65) {
+        this.driftDirection = targetDir;
       }
-    } else if (isSharpUTurnSteer && this.forwardSpeed > 15.2 && !isBoosting) {
-      // Gentle auto-slowdown when making a tight hairpin U-turn anywhere on the road
-      this.forwardSpeed = THREE.MathUtils.damp(this.forwardSpeed, 14.8, 2.2, dt);
+      const targetIntensity = driftBrakeTrigger ? 0.92 : THREE.MathUtils.clamp((absSpeedPre - 24) / 16, 0.35, 0.78);
+      this.driftIntensity = THREE.MathUtils.damp(this.driftIntensity, targetIntensity, 7.5, dt);
+      this.driftDuration += dt;
+      this.driftScoreAccum += 165 * this.driftIntensity * dt;
+      this.forwardSpeed = Math.max(9.0, this.forwardSpeed - (driftBrakeTrigger ? 4.0 : 2.2) * this.driftIntensity * dt);
+    } else {
+      if (this.driftDuration > 0.55 && this.driftScoreAccum >= 40) {
+        const driftBonus = Math.round(this.driftScoreAccum);
+        this.addPoints(driftBonus);
+        this.combo = Math.min(10, this.combo + 1);
+        this.comboTimer = bikeSpec.comboHoldSec;
+        this.driftBoostTimer = Math.max(this.driftBoostTimer, 0.85);
+        this.audio.playDing(this.combo);
+        this.pushPopup('পাওয়ার ড্রিফট!', `+${driftBonus} pts • এক্সিট বুস্ট!`, 'bonus');
+      }
+      this.driftIntensity = THREE.MathUtils.damp(this.driftIntensity, 0, 9.5, dt);
+      if (this.driftIntensity < 0.04) {
+        this.driftIntensity = 0;
+        this.driftDirection = 0;
+        this.driftDuration = 0;
+        this.driftScoreAccum = 0;
+      }
     }
-    // Cornering speed-scrub (motion mode only): when leaning hard at speed, gently
-    // scrub a little speed to maintain grip — mimics real racing-game cornering feel
-    // and makes high-speed tilt steering feel planted rather than twitchy.
-    if (motionThrottle && !isBoosting && Math.abs(this.smoothedSteer) > 0.55 && this.forwardSpeed > 16) {
-      const scrub = 3.5 * Math.abs(this.smoothedSteer) * dt;
-      this.forwardSpeed = Math.max(10, this.forwardSpeed - scrub);
+
+    // 2c. Automatic U-Turn Speed Reduction & Cornering Assist
+    const inUTurnPlaza = this.isInUTurnZone(this.playerX, this.playerZ);
+    const isSharpUTurnSteer = Math.abs(this.smoothedSteer) > 0.78 && !shouldDrift;
+    if (inUTurnPlaza && this.forwardSpeed > 4.0) {
+      const uTurnCapMps = Math.abs(this.smoothedSteer) > 0.35 ? 11.8 : 14.0;
+      if (this.forwardSpeed > uTurnCapMps) {
+        this.forwardSpeed = THREE.MathUtils.damp(this.forwardSpeed, uTurnCapMps, 4.8, dt);
+      }
+    } else if (isSharpUTurnSteer && this.forwardSpeed > 20.0 && !isBoosting) {
+      this.forwardSpeed = THREE.MathUtils.damp(this.forwardSpeed, 18.0, 1.6, dt);
     }
 
     const absSpeed = Math.abs(this.forwardSpeed);
     const speedNorm = THREE.MathUtils.clamp(absSpeed / bikeSpec.maxBoostMps, 0, 1);
-    // Progressive, speed-scaled turn authority. Previously a flat 1.48 (low) → 0.78
-    // (high) made the bike twitchy and prone to over-steering ("chakes") at low and
-    // mid speed. The curve below is gentler at crawl speed (precise maneuvering),
-    // peaks around cruising speed, then settles down at high speed for stability.
-    //   speedNorm 0.0 → 0.92   (easy, controllable maneuvering)
-    //   speedNorm 0.5 → 1.12   (confident mid-speed cornering)
-    //   speedNorm 1.0 → 0.66   (calm, planted high-speed lane changes)
-    const lowAuth = 0.92;
-    const midAuth = 1.12;
-    const highAuth = 0.66;
-    let turnAuthority: number;
-    if (speedNorm < 0.5) {
-      turnAuthority = THREE.MathUtils.lerp(lowAuth, midAuth, speedNorm / 0.5);
-    } else {
-      turnAuthority = THREE.MathUtils.lerp(midAuth, highAuth, (speedNorm - 0.5) / 0.5);
-    }
+    // Continuous speed-scaled turn authority (0 at standstill, nimble at city speeds, calm & stable at high speed)
+    const movingScale = THREE.MathUtils.smoothstep(absSpeed, 0.15, 4.2);
+    const midSpeedCurve = THREE.MathUtils.smoothstep(absSpeed, 3.0, 16.0);
+    const highSpeedTaper = THREE.MathUtils.smoothstep(absSpeed, 16.0, bikeSpec.maxBoostMps);
+    let turnAuthority = THREE.MathUtils.lerp(0.95, 1.42, midSpeedCurve);
+    turnAuthority = THREE.MathUtils.lerp(turnAuthority, 0.78, highSpeedTaper);
     turnAuthority *=
-      (absSpeed < 1.0 ? 0.35 : 1.0) * // near-standstill: don't pivot on the spot
-      (inUTurnPlaza ? 1.2 : 1.0); // U-turn plazas still allow tight hairpins
+      movingScale *
+      (inUTurnPlaza ? 1.24 : 1.0) *
+      (1 + this.driftIntensity * 0.28);
     const reverseFlip = this.forwardSpeed < -0.5 ? -1 : 1;
     this.playerYaw += effectiveSteer * turnAuthority * reverseFlip * dt;
 
@@ -3015,9 +3181,21 @@ export class HeroRastarEngine {
     const fwdX = -Math.sin(this.playerYaw);
     const fwdZ = -Math.cos(this.playerYaw);
 
-    // High lateral grip damping (extra grip after small-vehicle smash!)
-    const gripDamp = this.postHitRecoveryTimer > 0 ? 22 : 12;
-    this.lateralSlip = THREE.MathUtils.damp(this.lateralSlip, 0, gripDamp, dt);
+    // Lateral grip vs controlled drift rear slip (no artificial cameraShake)
+    if (this.driftIntensity > 0.08 && this.driftDirection !== 0) {
+      const targetSlip = -this.driftDirection * absSpeed * 0.24 * this.driftIntensity;
+      this.lateralSlip = THREE.MathUtils.damp(this.lateralSlip, targetSlip, 9, dt);
+      this.driftAngle = THREE.MathUtils.damp(
+        this.driftAngle,
+        this.driftDirection * this.driftIntensity * 0.26,
+        9.5,
+        dt
+      );
+    } else {
+      const gripDamp = this.postHitRecoveryTimer > 0 ? 24 : 17;
+      this.lateralSlip = THREE.MathUtils.damp(this.lateralSlip, 0, gripDamp, dt);
+      this.driftAngle = THREE.MathUtils.damp(this.driftAngle, 0, 12, dt);
+    }
 
     this.playerX += (fwdX * this.forwardSpeed + Math.cos(this.playerYaw) * this.lateralSlip) * dt;
     this.playerZ += (fwdZ * this.forwardSpeed - Math.sin(this.playerYaw) * this.lateralSlip) * dt;
@@ -3035,6 +3213,7 @@ export class HeroRastarEngine {
       this.playerYaw = Math.PI;
       this.forwardSpeed = Math.min(this.forwardSpeed, 10);
       this.lateralSlip = 0;
+      this.driftIntensity = 0;
       this.pushPopup('মেট্রো রেল ইউ-টার্ন!', 'তেজগাঁওয়ের দিকে ফিরুন • +400 pts!', 'bonus');
       this.addPoints(400);
     }
@@ -3053,16 +3232,26 @@ export class HeroRastarEngine {
       this.playerYaw = 0;
       this.forwardSpeed = Math.min(this.forwardSpeed, 10);
       this.lateralSlip = 0;
+      this.driftIntensity = 0;
       this.pushPopup('ইউ-টার্ন!', 'মেট্রো ও ফার্মগেটের দিকে ফিরুন', 'bonus');
     }
 
     // 3. Solid Building, Corridor Bounds & Flyover Guardrails
     this.resolveSolidCollisions();
 
-    // 4. Sample Continuous 3D Road & Flyover Surface Elevation + Slope Pitch
+    // 4. Sample Continuous 3D Road & Flyover Surface Elevation + Smooth Spring-Damper Suspension
     const surface = sampleDhakaSurface(this.playerX, this.playerZ, this.playerY, fwdX, fwdZ, this.playerDeckId);
-    this.playerY = THREE.MathUtils.damp(this.playerY, surface.groundY, 18, dt);
-    this.bikeSlopePitch = THREE.MathUtils.damp(this.bikeSlopePitch, surface.pitchRad, 14, dt);
+    const groundStep = surface.groundY - this.prevGroundY;
+    this.prevGroundY = surface.groundY;
+    const roadChatter = Math.sin(this.distanceMeters * 2.2) * 0.0018 * speedNorm;
+    this.suspVel -= groundStep * 12.0;
+    const suspStiffness = 240;
+    const suspDamping = 30;
+    const suspAccel = -suspStiffness * (this.suspOffset - roadChatter) - suspDamping * this.suspVel;
+    this.suspVel += suspAccel * dt;
+    this.suspOffset = THREE.MathUtils.clamp(this.suspOffset + this.suspVel * dt, -0.11, 0.11);
+    this.playerY = surface.groundY + this.suspOffset;
+    this.bikeSlopePitch = THREE.MathUtils.damp(this.bikeSlopePitch, surface.pitchRad, 18, dt);
     this.currentCorridor = surface.corridor;
     this.playerDeckId = surface.deckId;
 
@@ -3242,25 +3431,41 @@ export class HeroRastarEngine {
     // 6. Violations: Wrong-Way (+15/s) & Sidewalk Driving (+10/s)
     this.updateViolations(dt, speedKmh, fwdX, fwdZ);
 
-    // 7. Hero Bike Kinematics (deep cornering lean/banking into turns!) & Exhaust Smoke
-    const targetLean = effectiveSteer * 0.48 * THREE.MathUtils.clamp(absSpeed / 8.5, 0.25, 1.0);
-    this.bikeLean = THREE.MathUtils.damp(this.bikeLean, targetLean, 9.5, dt);
-    const targetPitch = this.input.handbrake || brakingWithTouchBrake ? -0.09 : isBoosting ? 0.08 : 0;
-    this.bikePitch = THREE.MathUtils.damp(this.bikePitch, targetPitch, 8, dt);
+    // 7. Real-Bike Kinematics (0 lean at standstill, smooth speed-scaled cornering lean, subtle rider shift)
+    const speedLeanScale = THREE.MathUtils.smoothstep(absSpeed, 0.9, 15.0);
+    const leanDrive = THREE.MathUtils.clamp(effectiveSteer + this.driftDirection * this.driftIntensity * 0.12, -1.0, 1.0);
+    const targetLean = leanDrive * 0.48 * speedLeanScale;
+    this.bikeLean = THREE.MathUtils.damp(this.bikeLean, targetLean, 7.2, dt);
+
+    const targetPitch =
+      (this.input.handbrake || brakingWithTouchBrake ? -0.055 : isBoosting ? 0.05 : 0) -
+      this.suspVel * 0.014;
+    this.bikePitch = THREE.MathUtils.damp(this.bikePitch, targetPitch, 13, dt);
 
     this.heroRig.group.position.set(this.playerX, this.playerY, this.playerZ);
-    this.heroRig.group.rotation.set(0, this.playerYaw, 0);
+    this.heroRig.group.rotation.set(0, this.playerYaw + this.driftAngle, 0);
     this.heroRig.leanGroup.rotation.set(this.bikePitch + this.bikeSlopePitch, 0, this.bikeLean);
+
+    // Subtle natural rider lean synced with motorcycle lean
+    this.heroRig.riderGroup.position.set(
+      -this.bikeLean * 0.09,
+      -Math.abs(this.bikeLean) * 0.03,
+      -speedNorm * 0.04
+    );
+    this.heroRig.riderGroup.rotation.set(-speedNorm * 0.05, 0, this.bikeLean * 0.09);
+
+    // Front fork turns naturally at low speed and smoothly counter-steers during drifts
+    const targetForkYaw = effectiveSteer * (0.28 - speedNorm * 0.1) - this.driftAngle * 1.15;
     this.heroRig.frontFork.rotation.y = THREE.MathUtils.damp(
       this.heroRig.frontFork.rotation.y,
-      effectiveSteer * 0.24,
-      10,
+      targetForkYaw,
+      11,
       dt
     );
 
     const wheelAng = (this.forwardSpeed / 0.33) * dt;
     this.heroRig.frontWheel.rotation.x -= wheelAng;
-    this.heroRig.rearWheel.rotation.x -= wheelAng;
+    this.heroRig.rearWheel.rotation.x -= wheelAng * (1 + this.driftIntensity * 0.35);
 
     this.heroRig.brakeLightMat.emissiveIntensity =
       this.input.handbrake || this.input.brake || this.input.reverse ? 3.2 : 0.7;
@@ -3271,6 +3476,29 @@ export class HeroRastarEngine {
         0.8 + Math.random() * 0.6,
         0.9 + Math.random() * 0.35
       );
+    }
+
+    // Tire smoke + audio during drift
+    this.audio.updateDriftScreech(this.driftIntensity, this.driftIntensity > 0.08);
+    if (this.driftIntensity > 0.14) {
+      this.driftSmokeAccum += dt * (18 + this.driftIntensity * 26);
+      if (this.driftSmokeAccum >= 1) {
+        this.driftSmokeAccum = 0;
+        const rearX = this.playerX - Math.sin(this.playerYaw + this.driftAngle) * -0.75;
+        const rearZ = this.playerZ - Math.cos(this.playerYaw + this.driftAngle) * -0.75;
+        this.spawnParticle(
+          rearX + (Math.random() - 0.5) * 0.22,
+          this.playerY + 0.12,
+          rearZ + (Math.random() - 0.5) * 0.22,
+          -fwdX * 0.9 + Math.cos(this.playerYaw) * this.lateralSlip * 0.25 + (Math.random() - 0.5) * 0.6,
+          0.45 + Math.random() * 0.4,
+          -fwdZ * 0.9 - Math.sin(this.playerYaw) * this.lateralSlip * 0.25 + (Math.random() - 0.5) * 0.6,
+          0xe2e8f0,
+          0.38 + this.driftIntensity * 0.22,
+          0.32,
+          1.6
+        );
+      }
     }
 
     this.exhaustAccumulator += dt * (isBoosting ? 28 : 8 + absSpeed * 0.35);
@@ -3452,21 +3680,26 @@ export class HeroRastarEngine {
 
     if (scraped && Math.abs(this.forwardSpeed) > 3) {
       this.lateralSlip = 0;
-      this.forwardSpeed *= 0.96;
-      this.cameraShake = Math.max(this.cameraShake, 0.16);
-      this.audio.playThud();
-      this.spawnParticle(
-        this.playerX,
-        this.playerY + 0.45,
-        this.playerZ,
-        (Math.random() - 0.5) * 4,
-        2,
-        (Math.random() - 0.5) * 4,
-        0xfacc15,
-        0.25,
-        0.35,
-        0.05
-      );
+      this.forwardSpeed *= 0.985;
+      if (this.scrapeFeedbackCooldown <= 0) {
+        this.scrapeFeedbackCooldown = 0.28;
+        this.suspVel -= 0.7;
+        this.cameraShake = Math.max(this.cameraShake, 0.12);
+        this.audio.playThud();
+        this.triggerHaptic(22, 120);
+        this.spawnParticle(
+          this.playerX,
+          this.playerY + 0.45,
+          this.playerZ,
+          (Math.random() - 0.5) * 4,
+          2,
+          (Math.random() - 0.5) * 4,
+          0xfacc15,
+          0.25,
+          0.35,
+          0.05
+        );
+      }
     }
   }
 
@@ -3479,11 +3712,11 @@ export class HeroRastarEngine {
 
     const alignSeg = (mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
       mesh.position.copy(a);
-      const dir = new THREE.Vector3().subVectors(b, a);
-      const len = dir.length();
+      _hoseDir.subVectors(b, a);
+      const len = _hoseDir.length();
       mesh.scale.set(1, Math.max(len, 0.01), 1);
       if (len > 0.001) {
-        mesh.quaternion.setFromUnitVectors(_upVec, dir.normalize());
+        mesh.quaternion.setFromUnitVectors(_upVec, _hoseDir.normalize());
       }
     };
     alignSeg(this.hoseSegA, _hoseStart, _hoseMid);
@@ -4029,10 +4262,8 @@ export class HeroRastarEngine {
       t.rig.group.position.set(t.x, t.y, t.z);
       t.rig.group.rotation.x = surf.pitchRad;
       t.rig.group.rotation.z = 0;
-      let yawDiff = t.yaw - t.rig.group.rotation.y;
-      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      t.rig.group.rotation.y += yawDiff * Math.min(1, dt * 12);
+      const yawDiff = wrapAngleRad(t.yaw - t.rig.group.rotation.y);
+      t.rig.group.rotation.y = wrapAngleRad(t.rig.group.rotation.y + yawDiff * Math.min(1, dt * 12));
     }
   }
 
@@ -4543,9 +4774,11 @@ export class HeroRastarEngine {
           } else {
             this.forwardSpeed = -Math.sign(this.forwardSpeed || 1) * 3.5;
             this.lateralSlip = 0;
+            this.suspVel -= 2.2;
             this.playerX += this.playerX < t.x ? -0.75 : 0.75;
             this.cameraShake = 0.35;
             this.audio.playThud();
+            this.triggerHaptic([35, 20, 30], 120);
           }
         } else {
           if (Math.abs(this.forwardSpeed) > 4.5 || isBoosting) {
@@ -4563,10 +4796,12 @@ export class HeroRastarEngine {
 
             this.forwardSpeed = Math.max(8, this.forwardSpeed * 0.9);
             this.lateralSlip = 0;
+            this.suspVel -= spec.smashRank >= 2 ? 2.6 : 1.6;
             this.postHitRecoveryTimer = 0.65;
             this.cameraShake = spec.smashRank >= 2 ? 0.62 : 0.44;
 
             this.audio.playSmash();
+            this.triggerHaptic(spec.smashRank >= 2 ? [45, 20, 65] : [30, 15, 40], 80);
             if (this.wrecksCount % 3 === 2) {
               this.audio.playAccidentAnnouncement();
             }
@@ -4590,8 +4825,10 @@ export class HeroRastarEngine {
           } else {
             this.forwardSpeed *= 0.45;
             this.lateralSlip = 0;
+            this.suspVel -= 1.4;
             this.playerX += this.playerX < t.x ? -0.65 : 0.65;
             this.audio.playThud();
+            this.triggerHaptic(32, 120);
           }
         }
       } else if (
@@ -4650,6 +4887,7 @@ export class HeroRastarEngine {
           this.combo = Math.min(10, this.combo + 1);
           this.comboTimer = bikeSpec.comboHoldSec;
           this.audio.playPedHit();
+          this.triggerHaptic(32, 90);
           this.flashScreen('red', 0.14);
           this.spawnBurst(p.x, 0.9, p.z, 0xef4444, 8);
           this.pushPopup(
@@ -5071,10 +5309,8 @@ export class HeroRastarEngine {
     }
 
     const desiredYaw = Math.atan2(-pFwdX, -pFwdZ) + Math.cos(this.heliLatPhase) * 0.14;
-    let yawDiff = desiredYaw - this.heliYaw;
-    while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-    while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-    this.heliYaw += yawDiff * Math.min(1, dt * 4.5);
+    const yawDiff = wrapAngleRad(desiredYaw - this.heliYaw);
+    this.heliYaw = wrapAngleRad(this.heliYaw + yawDiff * Math.min(1, dt * 4.5));
 
     this.heliPitch = THREE.MathUtils.damp(this.heliPitch, targetPitch, 5.0, dt);
     this.heliRoll = THREE.MathUtils.damp(this.heliRoll, targetRoll, 5.0, dt);
@@ -5298,10 +5534,8 @@ export class HeroRastarEngine {
       const spdMag = Math.hypot(moveX, moveZ);
       const desiredYaw =
         spdMag > 0.8 ? Math.atan2(-moveX, -moveZ) : Math.atan2(-frame.fwdX, -frame.fwdZ);
-      let yawDiff = desiredYaw - u.yaw;
-      while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-      while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-      u.yaw += yawDiff * Math.min(1, dt * 8.5);
+      const yawDiff = wrapAngleRad(desiredYaw - u.yaw);
+      u.yaw = wrapAngleRad(u.yaw + yawDiff * Math.min(1, dt * 8.5));
       u.dirX = frame.fwdX;
       u.dirZ = frame.fwdZ;
 
@@ -5364,8 +5598,10 @@ export class HeroRastarEngine {
             this.playerZ -= away * 0.3;
           }
           this.lateralSlip = 0;
+          this.suspVel -= 1.3;
           this.cameraShake = Math.max(this.cameraShake, 0.14);
           this.audio.playThud();
+          this.triggerHaptic([32, 18, 36], 120);
         }
       }
     }
@@ -5575,8 +5811,9 @@ export class HeroRastarEngine {
     const absSpeed = Math.abs(this.forwardSpeed);
     const speedNorm = THREE.MathUtils.clamp(absSpeed / bikeSpec.maxBoostMps, 0, 1);
 
-    const desiredFov = 58 + speedNorm * 13 + (isBoosting ? 5 : 0);
-    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, desiredFov, 6, dt);
+    const baseFov = 58 + speedNorm * 13 + (isBoosting ? 5 : 0);
+    const desiredFov = this.computeResponsiveFov(baseFov, this.camera.aspect);
+    this.camera.fov = THREE.MathUtils.damp(this.camera.fov, desiredFov, 7, dt);
     this.camera.updateProjectionMatrix();
 
     const shakeX = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake * 0.5 : 0;
@@ -5585,37 +5822,34 @@ export class HeroRastarEngine {
     const fwdX = -Math.sin(this.playerYaw);
     const fwdZ = -Math.cos(this.playerYaw);
     const portrait = this.camera.aspect < 1;
-    const followDist = (portrait ? 4.1 : 5.4) + speedNorm * 0.8;
-    const followHeight = (portrait ? 1.95 : 2.4) + speedNorm * 0.3;
+    const followDist = (portrait ? 5.15 : 5.4) + speedNorm * 0.85;
+    const followHeight = (portrait ? 2.3 : 2.4) + speedNorm * 0.3;
 
     _camTarget.set(
       this.playerX - fwdX * followDist + shakeX,
       this.playerY + followHeight + shakeY,
       this.playerZ - fwdZ * followDist
     );
-    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camTarget.x, 12, dt);
-    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camTarget.y, 12, dt);
-    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camTarget.z, 16, dt);
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, _camTarget.x, 15, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, _camTarget.y, 15, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, _camTarget.z, 18, dt);
 
     _lookTarget.set(
       this.playerX + fwdX * (10 + speedNorm * 6),
       this.playerY + 1.0,
       this.playerZ + fwdZ * (10 + speedNorm * 6)
     );
-    // Smooth the camera aim so quick left/right button taps don't whip the view
-    // side-to-side ("shake"). The position already damps; damping the look target
-    // too keeps the horizon steady while still following the bike's heading.
     if (!this.camLookInitialized) {
       _smoothLookTarget.copy(_lookTarget);
       this.camLookInitialized = true;
     } else {
-      _smoothLookTarget.x = THREE.MathUtils.damp(_smoothLookTarget.x, _lookTarget.x, 9, dt);
-      _smoothLookTarget.y = THREE.MathUtils.damp(_smoothLookTarget.y, _lookTarget.y, 9, dt);
-      _smoothLookTarget.z = THREE.MathUtils.damp(_smoothLookTarget.z, _lookTarget.z, 9, dt);
+      _smoothLookTarget.x = THREE.MathUtils.damp(_smoothLookTarget.x, _lookTarget.x, 12, dt);
+      _smoothLookTarget.y = THREE.MathUtils.damp(_smoothLookTarget.y, _lookTarget.y, 12, dt);
+      _smoothLookTarget.z = THREE.MathUtils.damp(_smoothLookTarget.z, _lookTarget.z, 12, dt);
     }
     this.camera.lookAt(_smoothLookTarget);
-    // Subtle dynamic chase-cam horizon lean synced with motorcycle banking
-    this.camera.rotateZ(this.bikeLean * 0.065);
+    // Subtle chase-cam horizon lean synced smoothly with motorcycle banking
+    this.camera.rotateZ(this.bikeLean * 0.055);
   }
 
   private getDhakaZoneLabel(): string {
@@ -5824,16 +6058,37 @@ export class HeroRastarEngine {
       motionSensitivity: this.motionSensitivity,
       motionSteer: this.smoothedSteer,
       motionThrottle: this.motion.getThrottle(0),
+      driftScore: this.driftIntensity > 0.25 ? Math.round(this.driftScoreAccum) : 0,
+      playerX: this.playerX,
+      playerZ: this.playerZ,
+      playerYaw: this.playerYaw,
       environmentPreset: this.environmentPreset,
     });
   }
 
+  public setMapPoseListener(
+    listener: ((x: number, z: number, yaw: number, speedNorm: number) => void) | null
+  ): void {
+    this.onMapPoseUpdate = listener;
+    this.emitMapPose();
+  }
+
+  private emitMapPose(): void {
+    if (!this.onMapPoseUpdate) return;
+    const maxMps = Math.max(1, this.getActiveBikeSpec().maxBoostMps);
+    const speedNorm = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) / maxMps, 0, 1);
+    this.onMapPoseUpdate(this.playerX, this.playerZ, this.playerYaw, speedNorm);
+  }
+
   public dispose(): void {
     this.disposed = true;
+    this.onMapPoseUpdate = null;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
 
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     window.removeEventListener('blur', this.handleWindowBlurAutoPause);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
@@ -5853,6 +6108,19 @@ export class HeroRastarEngine {
     if (this.bloomPass) this.bloomPass.dispose();
     if (this.outputPass) this.outputPass.dispose();
     if (this.composer) this.composer.dispose();
+
+    this.trafficRigPool.forEach((pool) => {
+      for (const rig of pool) {
+        this.detachRouteBadge(rig.group);
+        disposeTrafficRig(rig);
+      }
+    });
+    this.trafficRigPool.clear();
+    this.routeBadgeGeo.dispose();
+    this.routeBadgeUttaraMat?.dispose();
+    this.routeBadgeUttaraMat = null;
+    this.routeBadge300ftMat?.dispose();
+    this.routeBadge300ftMat = null;
 
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {

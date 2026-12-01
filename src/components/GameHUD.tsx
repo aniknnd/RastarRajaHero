@@ -42,6 +42,7 @@ import {
   type HudSnapshot,
   type MotionStatus,
 } from '../game/types';
+import { TrackMinimap } from './TrackMinimap';
 
 interface GameHUDProps {
   hud: HudSnapshot;
@@ -68,6 +69,7 @@ interface GameHUDProps {
   onTogglePause: () => void;
   onResumeGame: () => void;
   onToggleFullscreen: () => void;
+  subscribeMapPose?: (listener: ((x: number, z: number, yaw: number, speedNorm: number) => void) | null) => void;
 }
 
 const EnvPresetIcon: React.FC<{ id: EnvironmentPresetId; className?: string }> = ({ id, className = 'w-3.5 h-3.5' }) => {
@@ -353,6 +355,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onTogglePause,
   onResumeGame,
   onToggleFullscreen,
+  subscribeMapPose,
 }) => {
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
@@ -716,7 +719,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           aria-hidden="true"
           className="fixed inset-0 bg-gradient-to-b from-slate-950/45 via-slate-950/35 to-slate-950/90 pointer-events-none"
         />
-        <div className="relative min-h-full flex flex-col gap-3 p-4 sm:p-6">
+        <div className="relative min-h-full flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
           {/* Top bar: Best Score + Hero Bank + Audio Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 pointer-events-auto shrink-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -775,14 +778,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Bottom-center Title & Compact Play Card leaving upper 3D Metro + Dhaka street open */}
           <div className="mt-auto w-full max-w-lg mx-auto pointer-events-auto">
-            <div className="mx-auto w-full max-w-[440px]">
+            <div className="mx-auto w-full max-w-[300px] sm:max-w-[440px]">
               <TitleLockupSVG />
             </div>
 
             <div
               ref={menuZoom.cardRef}
               style={{ zoom: menuZoom.zoom, touchAction: 'pan-x pan-y' }}
-              className="w-full bg-slate-950/90 border-2 border-amber-400/60 rounded-2xl p-4 shadow-2xl space-y-2.5"
+              className="w-full bg-slate-950/90 border-2 border-amber-400/60 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2 sm:space-y-2.5"
             >
             <CardZoomBar
               zoom={menuZoom.zoom}
@@ -810,20 +813,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             )}
             {/* City Grid & Pursuit Guide */}
-            <div className="flex items-start gap-2.5 bg-emerald-950/85 border border-emerald-500/50 rounded-xl p-2.5">
-              <Compass className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-              <div className="text-sm leading-snug text-emerald-50">
-                <p className="font-bengali font-bold text-amber-300 text-[15px]">
+            <div className="flex items-start gap-2 sm:gap-2.5 bg-emerald-950/85 border border-emerald-500/50 rounded-xl p-2 sm:p-2.5">
+              <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm leading-snug text-emerald-50">
+                <p className="font-bengali font-bold text-amber-300 text-xs sm:text-[15px]">
                   ঢাকার রাস্তায় বাম লেন ধরে ছুটুন—১০+ গাড়ি চুরমারে পুলিশ ও ৩০+ গাড়িতে হেলিকপ্টার নামবে!
                 </p>
-                <p className="font-bengali text-emerald-100/95 mt-1 text-[13px] leading-snug">
+                <p className="font-bengali text-emerald-100/95 mt-0.5 sm:mt-1 text-[11px] sm:text-[13px] leading-snug">
                   ঢাকার বাম লেনের নিয়ম: বাম লেন দিয়ে সামনে এগোন, ডান পাশে বিপরীত দিকের গাড়ি। রাস্তার মোড়, ফ্লাইওভার ও পাশের এলাকাগুলো ঘুরে দেখুন!
                 </p>
               </div>
             </div>
 
             {/* Rule-Breaker / Smash-Everything + Showroom Upgrade Pitch */}
-            <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-2 text-[13px] text-amber-100">
+            <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-bengali font-semibold leading-snug">
                 সব গাড়ি সিগনাল মানবে — আপনি <strong className="text-amber-300">নিয়ম ভেঙে</strong> এগিয়ে যান! ১,০০,০০০ ও ২,০০,০০০ পয়েন্টে <strong className="text-emerald-300">নিলয় হিরো শোরুমে</strong> গিয়ে বড় বাইক নিন — বাস-ট্যাংকারও চুরমার!
@@ -886,11 +889,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               type="button"
               onClick={onStart}
-              className="w-full flex items-center justify-center gap-2.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-lg tracking-wider py-3.5 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
+              className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
             >
               <Play className="w-5 h-5 fill-current" />
-              <span className="font-bengali text-xl font-extrabold">শুরু করুন</span>
-              <span className="text-sm font-bold uppercase tracking-widest text-amber-100">
+              <span className="font-bengali text-lg sm:text-xl font-extrabold">শুরু করুন</span>
+              <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100">
                 (START RIDE · Enter)
               </span>
             </button>
@@ -933,10 +936,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <div className={`fixed inset-0 pointer-events-none transition-opacity duration-100 ${flashClass}`} />
       )}
 
+      {/* Transparent Bottom-Left Circuit Track Map */}
+      <TrackMinimap
+        visible={hud.gameState === GameState.PLAYING || hud.gameState === GameState.CRASHED}
+        playerX={hud.playerX}
+        playerZ={hud.playerZ}
+        playerYaw={hud.playerYaw}
+        speedNorm={hud.speedNorm}
+        subscribeMapPose={subscribeMapPose}
+      />
+
       {/* Top Perimeter Row */}
-      <div className="relative z-10 flex items-start justify-between gap-1.5 sm:gap-3">
+      <div className="relative z-10 flex items-start justify-between gap-1.5 sm:gap-3 pt-[env(safe-area-inset-top,0px)]">
         {/* Top-Left: Compact Score, Bank, Active Bike/Zone, Combo & Mission */}
-        <div className="flex flex-col gap-1 max-w-[49%] sm:max-w-[238px]">
+        <div className="flex flex-col gap-1 max-w-[50%] sm:max-w-[244px]">
           <div className="bg-slate-950/82 border border-amber-400/50 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-bengali text-[10px] sm:text-xs font-bold text-amber-300 shrink-0">স্কোর</span>
@@ -978,7 +991,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           </div>
 
-          {/* Compact Zone + Combo + Rule-Break + Mob Chips */}
+          {/* Compact Zone + Combo + Drift + Rule-Break + Mob Chips */}
           <div className="flex flex-wrap items-center gap-1">
             <div className="bg-slate-950/82 border border-slate-700/90 rounded px-1.5 py-0.5 flex items-center gap-1 text-[9px] sm:text-[10px] text-sky-200 max-w-[140px] sm:max-w-[220px]">
               <Compass className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-sky-400 shrink-0" />
@@ -986,9 +999,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {hud.routeHintBn && (
-              <div className="bg-slate-950/82 border border-amber-400/50 rounded px-1.5 py-0.5 flex items-center gap-1 text-[9px] sm:text-[10px] text-amber-200 max-w-[170px] sm:max-w-[260px]">
+              <div className="hidden min-[380px]:flex bg-slate-950/82 border border-amber-400/50 rounded px-1.5 py-0.5 items-center gap-1 text-[9px] sm:text-[10px] text-amber-200 max-w-[165px] sm:max-w-[260px]">
                 <Navigation className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400 shrink-0" />
                 <span className="font-bengali font-semibold truncate">{hud.routeHintBn}</span>
+              </div>
+            )}
+
+            {hud.driftScore > 0 && (
+              <div className="bg-sky-500 text-slate-950 border border-white/80 rounded px-1.5 py-0.5 text-[9px] sm:text-[11px] font-extrabold leading-tight shadow tabular-nums">
+                DRIFT +{hud.driftScore}
               </div>
             )}
 
@@ -1033,11 +1052,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     {'★'.repeat(hud.wantedLevel)}
                     <span className="text-slate-600">{'★'.repeat(3 - hud.wantedLevel)}</span>
                   </span>
-                  <span
-                    className={
-                      hud.policeRemainingSec <= 60 ? 'text-red-400 animate-pulse' : 'text-emerald-300'
-                    }
-                  >
+                  <span className={hud.policeRemainingSec <= 60 ? 'text-red-400' : 'text-emerald-300'}>
                     {`${String(Math.floor(hud.policeRemainingSec / 60)).padStart(2, '0')}:${String(
                       hud.policeRemainingSec % 60
                     ).padStart(2, '0')}`}
@@ -1107,7 +1122,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Top-Right: Compact Speed, Fuel, Nearest Landmarks, Light & Audio */}
-        <div className="flex flex-col items-end gap-1 max-w-[48%] sm:max-w-[196px]">
+        <div className="flex flex-col items-end gap-1 max-w-[47%] sm:max-w-[196px]">
           <div className="bg-slate-950/82 border border-slate-600/80 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md w-full">
             <div className="flex items-baseline justify-between gap-2">
               <span className="font-bengali text-[10px] sm:text-[11px] font-bold text-slate-300">গতি</span>
@@ -1181,30 +1196,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               }}
               title={
                 motionStatus === 'active'
-                  ? 'Motion Steering: On'
+                  ? 'Tilt Steering: On'
                   : motionStatus === 'waiting'
-                    ? 'Motion: searching sensor…'
+                    ? 'Tilt: searching sensor…'
                     : motionStatus === 'insecure'
-                      ? 'Motion needs HTTPS'
+                      ? 'Tilt needs HTTPS'
                       : motionStatus === 'denied'
-                        ? 'Motion permission denied'
+                        ? 'Tilt permission denied'
                         : motionStatus === 'unsupported'
-                          ? 'Motion not supported'
-                          : 'Motion Steering (tilt device)'
+                          ? 'Tilt not supported'
+                          : 'Tilt Steering (tilt device)'
               }
               aria-pressed={motionActive}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border-2 cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border cursor-pointer transition-colors ${
                 motionStatus === 'active'
-                  ? 'bg-sky-500/25 border-sky-300 shadow-[0_0_16px_rgba(56,189,248,0.7)]'
+                  ? 'bg-sky-500/25 border-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.55)]'
                   : motionStatus === 'waiting'
-                    ? 'bg-amber-500/20 border-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.6)] animate-pulse'
+                    ? 'bg-amber-500/20 border-amber-300'
                     : motionStatus === 'denied' || motionStatus === 'unsupported' || motionStatus === 'insecure'
                       ? 'bg-red-500/15 border-red-400/80'
-                      : 'bg-slate-900/90 border-amber-400/70 hover:border-amber-300 hover:bg-slate-800/90 animate-pulse'
+                      : 'bg-slate-900/90 border-amber-400/70 hover:border-amber-300 hover:bg-slate-800/90'
               }`}
             >
               <Smartphone
-                className={`w-5 h-5 ${
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
                   motionStatus === 'active'
                     ? 'text-sky-300'
                     : motionStatus === 'waiting'
@@ -1215,7 +1230,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 }`}
               />
               <span
-                className={`font-bengali text-xs font-extrabold leading-none ${
+                className={`font-bengali text-[10px] sm:text-xs font-extrabold leading-none ${
                   motionStatus === 'active'
                     ? 'text-sky-200'
                     : motionStatus === 'waiting'
@@ -1226,12 +1241,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 }`}
               >
                 {motionStatus === 'active'
-                  ? 'মোশন চালু'
+                  ? 'টিল্ট চালু'
                   : motionStatus === 'waiting'
                     ? 'খুঁজছে…'
                     : motionStatus === 'denied' || motionStatus === 'unsupported' || motionStatus === 'insecure'
-                      ? 'মোশন বন্ধ'
-                      : 'মোশন'}
+                      ? 'টিল্ট বন্ধ'
+                      : 'টিল্ট'}
               </span>
             </button>
             {motionStatus === 'active' && (
@@ -1242,11 +1257,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     e.currentTarget.blur();
                     onRecalibrateMotion();
                   }}
-                  title="Recenter motion (hold phone straight, then tap)"
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                  title="Recenter tilt (hold phone straight, then tap)"
+                  className="flex items-center gap-1 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-lg border border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
                 >
-                  <RotateCcw className="w-4 h-4" />
-                  <span className="font-bengali text-[11px] font-bold leading-none">রিসেন্টার</span>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span className="font-bengali text-[10px] font-bold leading-none">রিসেন্টার</span>
                 </button>
                 <button
                   type="button"
@@ -1255,32 +1270,32 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     onCycleMotionSensitivity();
                   }}
                   title={`Sensitivity: ${motionSensitivity} (tap to change)`}
-                  className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-sky-400/60 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                  className="flex items-center gap-1 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-lg border border-sky-400/60 bg-sky-500/15 text-sky-200 hover:bg-sky-500/25 cursor-pointer"
                 >
-                  <Gauge className="w-4 h-4" />
-                  <span className="font-bengali text-[11px] font-bold leading-none">
+                  <Gauge className="w-3.5 h-3.5" />
+                  <span className="font-bengali text-[10px] font-bold leading-none">
                     {motionSensitivity === 'low' ? 'ধীর' : motionSensitivity === 'high' ? 'দ্রুত' : 'মাঝারি'}
                   </span>
                 </button>
                 {/* Visual tilt + throttle indicator */}
                 <div className="flex flex-col gap-1 px-1.5 py-1 rounded-lg bg-slate-950/80 border border-slate-600/50">
                   {/* Steering bar: center = straight, left/right = steer direction */}
-                  <div className="relative w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                  <div className="relative w-14 sm:w-16 h-1.5 bg-slate-700 rounded-full overflow-hidden">
                     <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-500 z-10" />
                     <div
                       className="absolute top-0 bottom-0 w-2 rounded-full bg-sky-400 transition-none"
                       style={{
-                        left: `calc(50% + ${hud.motionSteer * 28}px - 4px)`,
+                        left: `calc(50% + ${hud.motionSteer * 24}px - 4px)`,
                       }}
                     />
                   </div>
                   {/* Throttle bar: left = brake, center = cruise, right = accelerate */}
-                  <div className="relative w-16 h-1 bg-slate-700 rounded-full overflow-hidden">
+                  <div className="relative w-14 sm:w-16 h-1 bg-slate-700 rounded-full overflow-hidden">
                     <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-500 z-10" />
                     <div
                       className={`absolute top-0 bottom-0 w-2 rounded-full ${hud.motionThrottle < -0.1 ? 'bg-red-400' : 'bg-emerald-400'}`}
                       style={{
-                        left: `calc(50% + ${hud.motionThrottle * 28}px - 4px)`,
+                        left: `calc(50% + ${hud.motionThrottle * 24}px - 4px)`,
                       }}
                     />
                   </div>

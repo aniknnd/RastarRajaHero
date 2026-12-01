@@ -246,6 +246,10 @@ export interface HudSnapshot {
   motionSensitivity: 'low' | 'medium' | 'high';
   motionSteer: number;
   motionThrottle: number;
+  driftScore: number;
+  playerX: number;
+  playerZ: number;
+  playerYaw: number;
   environmentPreset: EnvironmentPresetId;
 }
 

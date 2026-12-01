@@ -113,11 +113,19 @@ export interface DhakaWorld {
 export const GOLI_ALLEY_Z_POSITIONS: readonly number[] = [-80, -160, -320, -400, -480, -720, -800, -880];
 
 function wrapLoopDelta(targetZ: number, refZ: number): number {
-  let d = targetZ - refZ;
-  const half = GAME_CONFIG.LOOP_LENGTH / 2;
-  while (d > half) d -= GAME_CONFIG.LOOP_LENGTH;
-  while (d < -half) d += GAME_CONFIG.LOOP_LENGTH;
-  return d;
+  const len = GAME_CONFIG.LOOP_LENGTH;
+  if (!Number.isFinite(targetZ) || !Number.isFinite(refZ) || len <= 0) return 0;
+  const half = len / 2;
+  let d = (targetZ - refZ + half) % len;
+  if (d < 0) d += len;
+  return d - half;
+}
+
+function wrapAngleDiff(delta: number): number {
+  if (!Number.isFinite(delta)) return 0;
+  let d = (delta + Math.PI) % (Math.PI * 2);
+  if (d < 0) d += Math.PI * 2;
+  return d - Math.PI;
 }
 
 interface DowntownBuildingMats {
@@ -1258,15 +1266,11 @@ export function buildDhakaWorld(textures: ProceduralTextureSet): DhakaWorld {
 
       if (shouldSalute) {
         const faceAngle = Math.atan2(dx, dz);
-        let diff = faceAngle - st.rig.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        st.rig.group.rotation.y += diff * 0.15;
+        const diff = wrapAngleDiff(faceAngle - st.rig.group.rotation.y);
+        st.rig.group.rotation.y = wrapAngleDiff(st.rig.group.rotation.y + diff * 0.15);
       } else {
-        let diff = st.baseYaw - st.rig.group.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        st.rig.group.rotation.y += diff * 0.1;
+        const diff = wrapAngleDiff(st.baseYaw - st.rig.group.rotation.y);
+        st.rig.group.rotation.y = wrapAngleDiff(st.rig.group.rotation.y + diff * 0.1);
       }
 
       st.rig.rightArmPivot.rotation.x = -1.42 * s;
