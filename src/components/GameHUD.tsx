@@ -709,7 +709,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       <div className="fixed inset-0 z-20 pointer-events-auto overflow-auto overscroll-contain">
         {/* Cover photo background (menu only) */}
         <img
-          src={`${import.meta.env.BASE_URL}assets/coverphoto/Coverphoto.png`}
+          src={`${import.meta.env.BASE_URL}assets/coverphoto/Coverphoto.webp`}
           alt=""
           aria-hidden="true"
           draggable={false}
