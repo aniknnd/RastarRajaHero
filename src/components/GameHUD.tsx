@@ -705,7 +705,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md text-slate-950"
                         style={{ backgroundColor: spec.accentHex }}
                       >
-                        Tier {spec.tier} · {spec.ccLabel}
+                        Smash Tier {spec.smashRank} · {spec.ccLabel}
                       </span>
                       {isEquipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 font-bengali">

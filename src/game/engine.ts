@@ -263,13 +263,13 @@ function detectMobileGpu(): boolean {
   return coarse && Math.min(window.innerWidth, window.innerHeight) <= 950;
 }
 
-function pickWeightedKind(isCity: boolean, bikeTier: 1 | 2 | 3 = 1): VehicleKind {
+function pickWeightedKind(isCity: boolean, bikeSmashRank: BikeSpec['smashRank'] = 1): VehicleKind {
   const entries = Object.entries(VEHICLE_SPECS) as [VehicleKind, (typeof VEHICLE_SPECS)[VehicleKind]][];
   let total = 0;
   for (const [, spec] of entries) {
     let w = isCity ? spec.cityWeight : spec.arteryWeight;
-    if (!isCity && bikeTier >= 2 && spec.smashRank >= 2) {
-      w *= bikeTier === 3 ? 1.55 : 1.3;
+    if (!isCity && bikeSmashRank >= 2 && spec.smashRank >= 2) {
+      w *= bikeSmashRank >= 3 ? 1.55 : 1.3;
     }
     total += w;
   }
@@ -277,8 +277,8 @@ function pickWeightedKind(isCity: boolean, bikeTier: 1 | 2 | 3 = 1): VehicleKind
   for (const [kind, spec] of entries) {
     let w = isCity ? spec.cityWeight : spec.arteryWeight;
     if (w <= 0) continue;
-    if (!isCity && bikeTier >= 2 && spec.smashRank >= 2) {
-      w *= bikeTier === 3 ? 1.55 : 1.3;
+    if (!isCity && bikeSmashRank >= 2 && spec.smashRank >= 2) {
+      w *= bikeSmashRank >= 3 ? 1.55 : 1.3;
     }
     r -= w;
     if (r <= 0) return kind;
@@ -1664,7 +1664,7 @@ export class HeroRastarEngine {
   }
 
   private initTrafficPools(): void {
-    const tier = this.getActiveBikeSpec().tier;
+    const smashRank = this.getActiveBikeSpec().smashRank;
     for (let i = 0; i < GAME_CONFIG.ARTERY_TRAFFIC_COUNT; i++) {
       const kind: VehicleKind =
         i === 0
@@ -1689,7 +1689,7 @@ export class HeroRastarEngine {
                             ? 'oil_tanker'
                             : i === 10
                               ? 'fire_truck'
-                              : pickWeightedKind(false, tier);
+                              : pickWeightedKind(false, smashRank);
 
       const slot = this.setupInitialArterySlot(i, kind);
       const entity: TrafficEntity = {
@@ -4553,10 +4553,10 @@ export class HeroRastarEngine {
   }
 
   private recycleVehicle(t: TrafficEntity): void {
-    const tier = this.getActiveBikeSpec().tier;
+    const smashRank = this.getActiveBikeSpec().smashRank;
     if (!t.isCityVehicle) {
-      let chosenKind = pickWeightedKind(false, tier);
-      if (tier === 3 && VEHICLE_SPECS[chosenKind].smashRank >= 3) {
+      let chosenKind = pickWeightedKind(false, smashRank);
+      if (smashRank >= 3 && VEHICLE_SPECS[chosenKind].smashRank >= 3) {
         const activeTitans = this.traffic.filter(
           (o) => !o.isCityVehicle && !o.wrecked && VEHICLE_SPECS[o.kind].smashRank >= 3
         ).length;
@@ -4784,7 +4784,7 @@ export class HeroRastarEngine {
       const lane = this.world.cityLanes[laneIdx];
       const pt = this.sampleCityLanePoint(lane, Math.random());
       t.laneIdx = laneIdx;
-      this.spawnTrafficSlot(t, pickWeightedKind(true, tier), pt.z, pt.x, pt.yaw);
+      this.spawnTrafficSlot(t, pickWeightedKind(true, smashRank), pt.z, pt.x, pt.yaw);
       t.baseSpeed = Math.min(t.baseSpeed, 10.5);
       t.currentSpeed = t.baseSpeed;
     }
@@ -4947,18 +4947,22 @@ export class HeroRastarEngine {
 
       if (dx < bikeHalfW + tHalfW && dz < bikeHalfL + tHalfL) {
         t.hitCooldown = 0.45;
-        const canSmash = bikeSpec.tier >= spec.smashRank;
+        const canSmash = bikeSpec.smashRank >= spec.smashRank;
 
         if (!canSmash) {
           if (Math.abs(this.forwardSpeed) > 11) {
             const upgradeHintBn =
               spec.smashRank === 2
                 ? 'এটি ভাঙতে ১০০,০০০ পয়েন্টে থ্রিলার ১৬০আর ৪ভি নিন!'
-                : 'এটি ভাঙতে ৩০০,০০০ পয়েন্টে কারিজমা ২১০ নিন!';
+                : spec.smashRank === 3
+                  ? 'এটি ভাঙতে ২০০,০০০ পয়েন্টে এক্সট্রিম ১৬০আর নিন!'
+                  : 'এটি ভাঙতে ৩০০,০০০ পয়েন্টে কারিজমা ২১০ নিন!';
             const upgradeHintEn =
               spec.smashRank === 2
                 ? 'Upgrade to Hero Thriller 160R 4V (100,000 pts) to smash it!'
-                : 'Upgrade to Hero Karizma XMR 210 (300,000 pts) to smash Titans!';
+                : spec.smashRank === 3
+                  ? 'Upgrade to Hero Xtreme 160R (200,000 pts) to smash heavy vehicles!'
+                  : 'Upgrade to Hero Karizma XMR 210 (300,000 pts) to smash the biggest vehicles!';
             this.triggerBigCrash(
               `${spec.nameBn}-এর সাথে ধাক্কা! ${upgradeHintBn}`,
               `Crashed with ${spec.nameEn}! ${upgradeHintEn}`

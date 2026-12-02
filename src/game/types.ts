@@ -9,11 +9,13 @@ export enum GameState {
 
 export type BikeTierId = 'glamour_125' | 'thriller_160r' | 'xtreme_160r' | 'karizma_210';
 
-export type SmashClass = 'small_medium' | 'large_commercial' | 'apex_titan';
+export type SmashClass = 'small_vehicle' | 'medium_commercial' | 'heavy_duty' | 'apex_titan';
+export type SmashRank = 1 | 2 | 3 | 4;
 
 export interface BikeSpec {
   id: BikeTierId;
   tier: 1 | 2 | 3;
+  smashRank: SmashRank;
   ccLabel: string;
   cost: number;
   jerseyId: JerseyId;
@@ -45,16 +47,17 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
   glamour_125: {
     id: 'glamour_125',
     tier: 1,
+    smashRank: 1,
     ccLabel: '125cc',
     cost: 0,
     jerseyId: 'xtreme_125r',
     nameBn: 'হিরো এক্সট্রিম ১২৫আর',
     nameEn: 'Hero Xtreme 125R',
-    taglineBn: '১২৪.৭ সিসি — ডিফল্ট স্ট্রিটফাইটার + এক্সট্রিম ১২৫আর টি-শার্ট',
+    taglineBn: '১২৪.৭ সিসি — ছোট যানবাহন চুরমারের জন্য ডিফল্ট স্ট্রিটফাইটার',
     taglineEn: '124.7cc Default Streetfighter + Stealth Jersey',
-    smashClass: 'small_medium',
-    smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি ও প্রাইভেট কার চুরমার',
-    smashSummaryEn: 'Smashes Small & Medium vehicles',
+    smashClass: 'small_vehicle',
+    smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি, বাইকার ও হ্যাচব্যাক চুরমার',
+    smashSummaryEn: 'Smashes small vehicles only',
     fuelCapacity: 100,
     fuelBurnMult: 1.0,
     comboHoldSec: 4.5,
@@ -67,16 +70,17 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
   thriller_160r: {
     id: 'thriller_160r',
     tier: 2,
+    smashRank: 2,
     ccLabel: '160cc 4V',
     cost: 100000,
     jerseyId: 'thriller_160r',
     nameBn: 'হিরো থ্রিলার ১৬০আর ৪ভি',
     nameEn: 'Hero Thriller 160R 4V',
-    taglineBn: '১৬৩.২ সিসি ৪-ভাল্ভ — বাস ও ট্রাক চুরমার + ড্র্যাগস্টার ৪ভি টি-শার্ট',
-    taglineEn: '163.2cc 4V · Smashes Buses & Trucks + 4V Jersey',
-    smashClass: 'large_commercial',
-    smashSummaryBn: 'সাধারণ বাস, কার্গো ট্রাক, কাভার্ড ভ্যান ও মিক্সার চুরমার',
-    smashSummaryEn: 'Smashes City Buses, Cargo Trucks & Mixers',
+    taglineBn: '১৬৩.২ সিসি ৪-ভাল্ভ — বড় গাড়ি, বাস ও ট্রাক চুরমার + ড্র্যাগস্টার ৪ভি টি-শার্ট',
+    taglineEn: '163.2cc 4V · Smashes medium & commercial vehicles + 4V Jersey',
+    smashClass: 'medium_commercial',
+    smashSummaryBn: 'কার, এসইউভি, ভ্যান, সিটি বাস ও কার্গো ট্রাক চুরমার',
+    smashSummaryEn: 'Smashes cars, vans, city buses & cargo trucks',
     fuelCapacity: 145,
     fuelBurnMult: 0.8,
     comboHoldSec: 6.5,
@@ -89,16 +93,17 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
   xtreme_160r: {
     id: 'xtreme_160r',
     tier: 2,
+    smashRank: 3,
     ccLabel: '160cc',
     cost: 200000,
     jerseyId: 'xtreme_160r',
     nameBn: 'হিরো এক্সট্রিম ১৬০আর',
     nameEn: 'Hero Xtreme 160R Crimson',
-    taglineBn: '১৬৩.২ সিসি রেস এডিশন — সুপার বাস স্ম্যাশার + রেড-ব্ল্যাক টি-শার্ট',
-    taglineEn: '163.2cc Crimson · High-Speed Smasher + Crimson Jersey',
-    smashClass: 'large_commercial',
-    smashSummaryBn: 'দ্রুতগতিতে বাস, কার্গো ট্রাক, ভ্যান ও মিক্সার চুরমার',
-    smashSummaryEn: 'High-Speed Bus, Cargo Truck & Mixer Smasher',
+    taglineBn: '১৬৩.২ সিসি রেস এডিশন — ভারী বাস ও ফায়ার ট্রাক চুরমার + রেড-ব্ল্যাক টি-শার্ট',
+    taglineEn: '163.2cc Crimson · Heavy vehicle smasher + Crimson Jersey',
+    smashClass: 'heavy_duty',
+    smashSummaryBn: 'ভারী স্টাফ বাস ও ফায়ার সার্ভিস ট্রাক চুরমার',
+    smashSummaryEn: 'Smashes heavy staff buses and fire trucks',
     fuelCapacity: 175,
     fuelBurnMult: 0.7,
     comboHoldSec: 7.5,
@@ -111,6 +116,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
   karizma_210: {
     id: 'karizma_210',
     tier: 3,
+    smashRank: 4,
     ccLabel: '210cc',
     cost: 300000,
     jerseyId: 'karizma_xmr',
@@ -119,8 +125,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     taglineBn: '২১০ সিসি সুপারস্পোর্ট — ডাবল-ডেকার, ট্যাংকার ও মনস্টার সহ সব চুরমার + এক্সএমআর টি-শার্ট!',
     taglineEn: '210cc Full-Faired Supersport · Smashes ALL Titans + XMR Jersey',
     smashClass: 'apex_titan',
-    smashSummaryBn: 'ডাবল-ডেকার, তেলের ট্যাংকার, ফায়ার সার্ভিস ও আর্মি সহ সব চুরমার!',
-    smashSummaryEn: 'Smashes Double-Deckers, Tankers, Fire & Monster Trucks',
+    smashSummaryBn: 'ডাবল-ডেকার, ট্যাংকার, আর্মি ও মনস্টার ট্রাকসহ সব চুরমার!',
+    smashSummaryEn: 'Smashes every vehicle, including the biggest titans',
     fuelCapacity: 220,
     fuelBurnMult: 0.55,
     comboHoldSec: 9.5,
@@ -263,7 +269,7 @@ export type TrafficLightPhase = 'GREEN' | 'YELLOW' | 'RED';
 
 export interface VehicleSpec {
   tier: VehicleTier;
-  smashRank: 1 | 2 | 3; // 1 = Xtreme 125R, 2 = Thriller 160R 4V, 3 = Xtreme 250R
+  smashRank: SmashRank; // 1 small, 2 medium/commercial, 3 heavy, 4 largest titans
   nameBn: string;
   nameEn: string;
   scoreValue: number;
@@ -416,7 +422,7 @@ export const GAME_CONFIG = {
   ARTERY_TRAFFIC_COUNT: 42,
   CITY_TRAFFIC_COUNT: 32,
   HIGH_SPEED_MSG_THRESHOLD_KMH: 80,
-  TITAN_TRAFFIC_CAP: 6, // Max smashRank-3 Titans (double-decker/tanker/fire/army/monster) on the road at once
+  TITAN_TRAFFIC_CAP: 6, // Max rank-3+ heavy vehicles on the road at once
   BEST_SCORE_STORAGE_KEY: 'hero_rastar_raja_best_score_v2',
   TOP_SCORES_STORAGE_KEY: 'hero_rastar_raja_top_scores_v1',
   HERO_BANK_STORAGE_KEY: 'hero_rastar_raja_bank_v1',
@@ -571,7 +577,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   car: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'প্রাইভেট কার',
     nameEn: 'Sedan',
     scoreValue: 220,
@@ -585,7 +591,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   taxi: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'ট্যাক্সি ক্যাব',
     nameEn: 'Dhaka Taxi',
     scoreValue: 230,
@@ -599,7 +605,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   sport: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'স্পোর্টস কার',
     nameEn: 'Sport Car',
     scoreValue: 300,
@@ -613,7 +619,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   muscle: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'মাসল কার',
     nameEn: 'Muscle Car',
     scoreValue: 290,
@@ -627,7 +633,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   suv_prado: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'প্রাডো ভিআইপি জিপ',
     nameEn: 'Prado VIP SUV',
     scoreValue: 380,
@@ -641,7 +647,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   pickup: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'পিকআপ',
     nameEn: 'Pickup',
     scoreValue: 240,
@@ -655,7 +661,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   leguna: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'লেগুনা',
     nameEn: 'Leguna',
     scoreValue: 250,
@@ -669,7 +675,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   van: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'মাইক্রোবাস',
     nameEn: 'Microbus Van',
     scoreValue: 240,
@@ -698,7 +704,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   ambulance: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'অ্যাম্বুলেন্স',
     nameEn: 'Ambulance',
     scoreValue: 320,
@@ -712,7 +718,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   rab: {
     tier: 'medium',
-    smashRank: 1,
+    smashRank: 2,
     nameBn: 'র‍্যাব ভ্যান',
     nameEn: 'RAB Van',
     scoreValue: 360,
@@ -838,7 +844,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   bus_double_decker: {
     tier: 'large',
-    smashRank: 3,
+    smashRank: 4,
     nameBn: 'বিআরটিসি ডাবল ডেকার',
     nameEn: 'BRTC Double-Decker',
     scoreValue: 860,
@@ -852,7 +858,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   oil_tanker: {
     tier: 'large',
-    smashRank: 3,
+    smashRank: 4,
     nameBn: 'তেলের ট্যাংকার',
     nameEn: 'Fuel Oil Tanker',
     scoreValue: 920,
@@ -880,7 +886,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   army: {
     tier: 'large',
-    smashRank: 3,
+    smashRank: 4,
     nameBn: 'বাংলাদেশ সেনাবাহিনী',
     nameEn: 'Bangladesh Army Van',
     scoreValue: 820,
@@ -894,7 +900,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   monster: {
     tier: 'large',
-    smashRank: 3,
+    smashRank: 4,
     nameBn: 'মনস্টার ট্রাক',
     nameEn: 'Monster Truck',
     scoreValue: 980,
