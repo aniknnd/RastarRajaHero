@@ -1074,13 +1074,14 @@ export class GameAudio {
       )
     );
 
-    const throttleRev = throttleActive ? 0.36 + lowSpeedBlend * 0.3 : absSpeed > 8 ? -0.045 : 0.0;
+    const throttleRev = throttleActive ? 0.46 + lowSpeedBlend * 0.28 : absSpeed > 8 ? -0.02 : 0.0;
     const accelRev = Math.max(-0.06, Math.min(0.12, accelNorm * 0.11));
     const boostRev = isBoosting ? 0.12 : 0;
+    const ridingRevBias = absSpeed > 6 ? 0.12 : 0;
 
     const targetRpm = Math.max(
       0.04,
-      Math.min(1.34, 0.04 + roadRpm + throttleRev + accelRev + boostRev)
+      Math.min(1.34, 0.04 + roadRpm + throttleRev + accelRev + boostRev + ridingRevBias)
     );
 
     const rpmRate = targetRpm > this.engineRpmSmoothed ? 10.5 : 7.2;
@@ -1090,7 +1091,13 @@ export class GameAudio {
     // Tier-dependent exhaust pulse frequencies rise with engine RPM.
     const idleHz = tier === 3 ? 42 : tier === 2 ? 38 : 33;
     const sweepHz = tier === 3 ? 185 : tier === 2 ? 150 : 115;
-    const baseFreq = idleHz + rpm * sweepHz + (isBoosting ? 12 : 0);
+    const revFlutter =
+      absSpeed > 5
+        ? (Math.sin(now * (throttleActive ? 10.5 : 7.5)) * 0.03 +
+            Math.sin(now * 4.2 + 0.8) * 0.012) *
+          sweepHz
+        : 0;
+    const baseFreq = idleHz + rpm * sweepHz + revFlutter + (isBoosting ? 12 : 0);
 
     // Exhaust muffler warmth & throat opening smoothly with RPM and positive load
     const tierFilterScale = tier === 3 ? 1.15 : tier === 2 ? 1.06 : 0.96;
