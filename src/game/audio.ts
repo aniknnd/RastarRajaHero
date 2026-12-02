@@ -9,8 +9,7 @@ const AUDIO_PATHS = {
   musicMenu: `${import.meta.env.BASE_URL}assets/aistudio/music_menu_70aa1b6a.mp3`,
   accidentAnnouncement: `${import.meta.env.BASE_URL}assets/aistudio/accident_sound_58477596.mp3`,
   bigCrash: `${import.meta.env.BASE_URL}assets/aistudio/big_crash_c8b03ff0.mp3`,
-  gameOver: `${import.meta.env.BASE_URL}assets/aistudio/game_over_d533bd70.mp3`,
-  slapReact: `${import.meta.env.BASE_URL}assets/aistudio/game_over-_c69626c2.mp3`,
+  gameOver: `${import.meta.env.BASE_URL}assets/aistudio/game_over-_c69626c2.mp3`,
   pedHit: `${import.meta.env.BASE_URL}assets/aistudio/ped_hit_7cd56047.mp3`,
   fuelVoice: `${import.meta.env.BASE_URL}assets/aistudio/fuel_voice.mp3`,
   smash1: `${import.meta.env.BASE_URL}assets/aistudio/smash_6ba140df.mp3`,
@@ -1274,7 +1273,43 @@ export class GameAudio {
   }
 
   public playSlap(): void {
-    this.playMp3Clip(AUDIO_PATHS.slapReact, 0.34, 90, 8000);
+    this.playProceduralSfx('slap', 0.22, (sfxGain, now) => {
+      const ctx = this.ctx;
+      if (!ctx) return;
+
+      const bufferLength = Math.floor(ctx.sampleRate * 0.18);
+      const buffer = ctx.createBuffer(1, bufferLength, ctx.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < bufferLength; i++) {
+        samples[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferLength, 2);
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1500, now);
+      filter.frequency.exponentialRampToValueAtTime(500, now + 0.18);
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.38, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(sfxGain);
+      noise.start(now);
+
+      const thump = ctx.createOscillator();
+      const thumpGain = ctx.createGain();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(150, now);
+      thump.frequency.exponentialRampToValueAtTime(65, now + 0.12);
+      thumpGain.gain.setValueAtTime(0.24, now);
+      thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      thump.connect(thumpGain);
+      thumpGain.connect(sfxGain);
+      thump.start(now);
+      thump.stop(now + 0.15);
+    }, 90, 8000);
   }
 
   public playThud(): void {
@@ -1440,7 +1475,12 @@ export class GameAudio {
 
   public playGameOver(): void {
     this.setMusicMode('none');
-    this.playMp3Clip(AUDIO_PATHS.gameOver, 0.34, 100, 8000);
+    this.playMp3Clip(AUDIO_PATHS.gameOver, 0.34, 110, 8000);
+    if (this.activeSfxKey !== AUDIO_PATHS.gameOver) {
+      this.activeSfxClip?.pause();
+      this.activeSfxClip = null;
+      this.finishActiveSfx?.();
+    }
   }
 
   public dispose(): void {
