@@ -1,5 +1,5 @@
 /**
- * Hybrid Audio Manager for DTA - Dhata Te Achi:
+ * Hybrid Audio Manager for DTA - Deshe Thaki Ami:
  * - Plays uploaded Bangla/arcade MP3s from /assets/aistudio/*
  * - Layers procedural Web Audio engine synth, horns, near-miss chimes,
  *   wall thuds, refueling ticks, and crisp impact crunch underneath.
@@ -292,7 +292,7 @@ export class GameAudio {
           const shaperCurve = new Float32Array(1024);
           for (let i = 0; i < 1024; i++) {
             const x = (i * 2) / 1023 - 1;
-            shaperCurve[i] = Math.tanh(x * 1.45 + 0.14 * x * x);
+            shaperCurve[i] = Math.tanh(x * 1.65 + 0.16 * x * x);
           }
           const engineDrive = ctx.createWaveShaper();
           engineDrive.curve = shaperCurve;
@@ -1051,19 +1051,23 @@ export class GameAudio {
     const accelBlend = 1 - Math.exp(-9.5 * dt);
     this.engineAccelSmoothed += (instantAccel - this.engineAccelSmoothed) * accelBlend;
 
-    // Approximate a six-speed engine: revs build within each gear and fall on upshifts.
+    // Racing-bike rev model: the engine is held near the TOP of its range and
+    // only flickers up and down a little (a small per-gear sawtooth plus a slow
+    // organic wobble) instead of sweeping the whole tach. That pinned, restless
+    // high note is what makes it read as aggressive and race-bred.
     const tierTopKmh = tier === 3 ? 300 : tier === 2 ? 250 : 150;
     const speedRatio = Math.min(1.18, absSpeed / tierTopKmh);
     const highSpeedBlend = Math.max(0, Math.min(1, (speedRatio - 0.55) / 0.45));
-    const gearPosition = speedRatio * 6;
-    const virtualGear = Math.min(5, Math.floor(gearPosition));
-    const gearProgress = Math.max(0, Math.min(1, gearPosition - virtualGear));
-    const roadRpm = gearProgress * 0.92;
+    const lowSpeedBlend = Math.max(0, 1 - absSpeed / 65);
 
     // Acceleration / deceleration load shapes rev-surge and exhaust throat dynamically
     const accelNorm = Math.max(-1, Math.min(1, this.engineAccelSmoothed / 52));
     const decelFactor = accelNorm < -0.08 ? Math.min(1, (-accelNorm - 0.08) / 0.92) : 0;
-    const lowSpeedBlend = Math.max(0, 1 - absSpeed / 65);
+
+    const gearPosition = speedRatio * 6;
+    const virtualGear = Math.min(5, Math.floor(gearPosition));
+    const gearProgress = Math.max(0, Math.min(1, gearPosition - virtualGear));
+
     const positiveLoad = Math.max(
       0,
       Math.min(
@@ -1074,23 +1078,35 @@ export class GameAudio {
       )
     );
 
-    const throttleRev = throttleActive ? 0.46 + lowSpeedBlend * 0.28 : absSpeed > 8 ? -0.02 : 0.0;
-    const accelRev = Math.max(-0.06, Math.min(0.12, accelNorm * 0.11));
-    const boostRev = isBoosting ? 0.12 : 0;
-    const ridingRevBias = absSpeed > 6 ? 0.12 : 0;
+    // High pinned rev + small gear sawtooth (the "little ups and downs") + a
+    // continuous low-rate wobble so the note never sits perfectly flat.
+    const raceRev = 0.8 + gearProgress * 0.13;
+    const revWobble =
+      (Math.sin(now * 2.2) * 0.6 + Math.sin(now * 3.6 + 0.9) * 0.4) * 0.035 +
+      (throttleActive ? Math.sin(now * 9.5) * 0.012 : 0);
+    const launchRev = throttleActive ? lowSpeedBlend * 0.2 : 0;
+    const accelRev = Math.max(-0.05, Math.min(0.08, accelNorm * 0.08));
+    const boostRev = isBoosting ? 0.09 : 0;
 
-    const targetRpm = Math.max(
-      0.04,
-      Math.min(1.34, 0.04 + roadRpm + throttleRev + accelRev + boostRev + ridingRevBias)
+    // Blend from a warm idle up to the race range once moving / on the throttle.
+    const rideBlend = Math.max(
+      throttleActive ? 0.55 : 0,
+      Math.min(1, Math.max(0, (absSpeed - 3) / 22))
     );
+    const raceTarget = Math.max(
+      0.6,
+      Math.min(1.32, raceRev + revWobble + launchRev + accelRev + boostRev - decelFactor * 0.16)
+    );
+    const idleTarget = 0.06 + (throttleActive ? 0.12 + lowSpeedBlend * 0.1 : 0);
+    const targetRpm = idleTarget + (raceTarget - idleTarget) * rideBlend;
 
     const rpmRate = targetRpm > this.engineRpmSmoothed ? 10.5 : 7.2;
     this.engineRpmSmoothed += (targetRpm - this.engineRpmSmoothed) * (1 - Math.exp(-rpmRate * dt));
     const rpm = this.engineRpmSmoothed;
 
     // Tier-dependent exhaust pulse frequencies rise with engine RPM.
-    const idleHz = tier === 3 ? 42 : tier === 2 ? 38 : 33;
-    const sweepHz = tier === 3 ? 185 : tier === 2 ? 150 : 115;
+    const idleHz = tier === 3 ? 44 : tier === 2 ? 40 : 35;
+    const sweepHz = tier === 3 ? 205 : tier === 2 ? 168 : 128;
     const revFlutter =
       absSpeed > 5
         ? (Math.sin(now * (throttleActive ? 10.5 : 7.5)) * 0.03 +
@@ -1132,8 +1148,8 @@ export class GameAudio {
       const harmonicRatio = tier === 1 ? 1.995 : 1.503;
       this.engineHarmonicOsc.frequency.setTargetAtTime(baseFreq * harmonicRatio, now, 0.032);
       const harmLevel = Math.max(
-        0.1,
-        Math.min(0.72, 0.12 + rpm * 0.34 + positiveLoad * 0.22 - decelFactor * 0.1)
+        0.12,
+        Math.min(0.8, 0.16 + rpm * 0.42 + positiveLoad * 0.26 - decelFactor * 0.1)
       );
       this.engineHarmonicGain.gain.setTargetAtTime(harmLevel, now, 0.038);
     }
@@ -1153,7 +1169,7 @@ export class GameAudio {
         now,
         0.045
       );
-      this.enginePeakFilter.gain.setTargetAtTime(3.6 + positiveLoad * 3.4 - decelFactor * 1.4, now, 0.045);
+      this.enginePeakFilter.gain.setTargetAtTime(4.2 + positiveLoad * 3.8 - decelFactor * 1.4, now, 0.045);
     }
 
     this.engineGain.gain.setTargetAtTime(Math.min(1.35, gain * 1.35), now, 0.04);
@@ -1184,9 +1200,9 @@ export class GameAudio {
       const idleOrDecel = Math.max(0, Math.min(1, 1 - speedRatio * 1.5 + decelFactor * 0.65));
       const highRpmLoad = throttleActive ? Math.max(0, Math.min(1, (rpm - 0.72) / 0.52)) : 0;
       this.engineLfo.frequency.setTargetAtTime(7.2 + rpm * 3.8, now, 0.06);
-      this.engineLfoGain.gain.setTargetAtTime(5 + idleOrDecel * 28 + highRpmLoad * 7, now, 0.055);
+      this.engineLfoGain.gain.setTargetAtTime(5 + idleOrDecel * 28 + highRpmLoad * 9, now, 0.055);
       this.engineAmpLfoGain.gain.setTargetAtTime(
-        0.012 + idleOrDecel * 0.095 + highRpmLoad * 0.035,
+        0.012 + idleOrDecel * 0.095 + highRpmLoad * 0.05,
         now,
         0.055
       );

@@ -88,7 +88,7 @@ const TitleLockupSVG: React.FC = () => (
   <svg
     viewBox="0 0 560 132"
     className="w-full max-w-[440px] h-auto drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)]"
-    aria-label="DTA - Dhata Te Achi - ডিটিএ ঢাকাতে আছি"
+    aria-label="DTA - Deshe Thaki Ami - ডিটিএ দেশে থাকি আমি"
   >
     <defs>
       <linearGradient id="heroRed" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -126,7 +126,7 @@ const TitleLockupSVG: React.FC = () => (
       fontWeight="800"
       fontFamily="Noto Sans Bengali, sans-serif"
     >
-      ঢাকাতে আছি
+      দেশে থাকি আমি
     </text>
     <text
       x="344"
@@ -138,7 +138,7 @@ const TitleLockupSVG: React.FC = () => (
       fontFamily="Chakra Petch, sans-serif"
       letterSpacing="1.5"
     >
-      DHATA TE ACHI
+      DESHE THAKI AMI
     </text>
     <rect x="64" y="94" width="432" height="30" rx="6" fill="#065f46" stroke="#fde047" strokeWidth="2" />
     <text
