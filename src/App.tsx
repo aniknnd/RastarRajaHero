@@ -13,6 +13,7 @@ import {
   type EnvironmentPresetId,
   type HudSnapshot,
   type InputState,
+  type JerseyId,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -24,6 +25,8 @@ const INITIAL_HUD: HudSnapshot = {
   topScores: [],
   equippedBikeId: 'glamour_125',
   unlockedBikes: ['glamour_125'],
+  equippedJerseyId: 'xtreme_125r',
+  unlockedJerseys: ['xtreme_125r'],
   speedKmh: 0,
   speedNorm: 0,
   fuelPercent: 100,
@@ -35,7 +38,8 @@ const INITIAL_HUD: HudSnapshot = {
   isInShowroomZone: false,
   nearestShowroomMeters: 0,
   isInRestRoomZone: false,
-  nextUnlockBikeId: 'xtreme_160r',
+  nextUnlockBikeId: 'thriller_160r',
+  affordableNextBikeId: null,
   combo: 1,
   comboTimerNorm: 0,
   feverActive: false,
@@ -253,7 +257,20 @@ export default function App() {
   }, []);
 
   const handleSelectBike = useCallback((bikeId: BikeTierId) => {
-    return engineRef.current?.purchaseOrEquipBike(bikeId);
+    const startNow = hud.gameState === GameState.SHOWROOM;
+    return engineRef.current?.purchaseOrEquipBike(bikeId, startNow);
+  }, [hud.gameState]);
+
+  const handleAutoUpgradeBike = useCallback((bikeId: BikeTierId) => {
+    return engineRef.current?.upgradeToAffordableBike(bikeId);
+  }, []);
+
+  const handleDismissUpgradePrompt = useCallback((bikeId: BikeTierId) => {
+    engineRef.current?.dismissAffordableBikePrompt(bikeId);
+  }, []);
+
+  const handleSelectJersey = useCallback((jerseyId: JerseyId) => {
+    return engineRef.current?.purchaseOrEquipJersey(jerseyId);
   }, []);
 
   const handleToggleFullscreen = useCallback(async () => {
@@ -356,6 +373,9 @@ export default function App() {
         onOpenShowroom={handleOpenShowroom}
         onCloseShowroom={handleCloseShowroom}
         onSelectBike={handleSelectBike}
+        onAutoUpgradeBike={handleAutoUpgradeBike}
+        onDismissUpgradePrompt={handleDismissUpgradePrompt}
+        onSelectJersey={handleSelectJersey}
         onTogglePause={handlePause}
         onResumeGame={handleResume}
         onToggleFullscreen={handleToggleFullscreen}

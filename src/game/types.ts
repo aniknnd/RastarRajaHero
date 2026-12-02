@@ -7,14 +7,16 @@ export enum GameState {
   GAME_OVER = 'GAME_OVER',
 }
 
-export type BikeTierId = 'glamour_125' | 'xtreme_160r' | 'karizma_210';
+export type BikeTierId = 'glamour_125' | 'thriller_160r' | 'xtreme_160r' | 'karizma_210';
 
 export type SmashClass = 'small_medium' | 'large_commercial' | 'apex_titan';
 
 export interface BikeSpec {
   id: BikeTierId;
   tier: 1 | 2 | 3;
+  ccLabel: string;
   cost: number;
+  jerseyId: JerseyId;
   nameBn: string;
   nameEn: string;
   taglineBn: string;
@@ -22,27 +24,34 @@ export interface BikeSpec {
   smashClass: SmashClass;
   smashSummaryBn: string;
   smashSummaryEn: string;
-  fuelCapacity: number; // Base 100 -> 150 -> 220
-  fuelBurnMult: number; // 1.0 -> 0.75 -> 0.55
-  comboHoldSec: number; // 4.5 -> 7.0 -> 9.5
-  nitroDurationSec: number; // 2.6 -> 4.2 -> 6.0
+  fuelCapacity: number;
+  fuelBurnMult: number;
+  comboHoldSec: number;
+  nitroDurationSec: number;
   maxNormalMps: number;
   maxBoostMps: number;
   accelMult: number;
   accentHex: string;
 }
 
-export const BIKE_ORDER: readonly BikeTierId[] = ['glamour_125', 'xtreme_160r', 'karizma_210'];
+export const BIKE_ORDER: readonly BikeTierId[] = [
+  'glamour_125',
+  'thriller_160r',
+  'xtreme_160r',
+  'karizma_210',
+];
 
 export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
   glamour_125: {
     id: 'glamour_125',
     tier: 1,
+    ccLabel: '125cc',
     cost: 0,
+    jerseyId: 'xtreme_125r',
     nameBn: 'হিরো এক্সট্রিম ১২৫আর',
     nameEn: 'Hero Xtreme 125R',
-    taglineBn: '১২৪.৭ সিসি — ঢাকার রাস্তার চটপটে স্ট্রিটফাইটার',
-    taglineEn: '124.7cc Nimble Dhaka street commuter',
+    taglineBn: '১২৪.৭ সিসি — ডিফল্ট স্ট্রিটফাইটার + এক্সট্রিম ১২৫আর টি-শার্ট',
+    taglineEn: '124.7cc Default Streetfighter + Stealth Jersey',
     smashClass: 'small_medium',
     smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি ও প্রাইভেট কার চুরমার',
     smashSummaryEn: 'Smashes Small & Medium vehicles',
@@ -55,34 +64,60 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     accelMult: 1.05,
     accentHex: '#ef4444',
   },
-  xtreme_160r: {
-    id: 'xtreme_160r',
+  thriller_160r: {
+    id: 'thriller_160r',
     tier: 2,
+    ccLabel: '160cc 4V',
     cost: 100000,
+    jerseyId: 'thriller_160r',
     nameBn: 'হিরো থ্রিলার ১৬০আর ৪ভি',
     nameEn: 'Hero Thriller 160R 4V',
-    taglineBn: '১৬৩.২ সিসি এক্সট্রিম ১৬০আর ৪ভি — বাস, ভ্যান, মিক্সার ও ট্রাক চুরমার!',
-    taglineEn: '163.2cc Xtreme 160R 4V · Smashes Buses, Trucks & Mixers',
+    taglineBn: '১৬৩.২ সিসি ৪-ভাল্ভ — বাস ও ট্রাক চুরমার + ড্র্যাগস্টার ৪ভি টি-শার্ট',
+    taglineEn: '163.2cc 4V · Smashes Buses & Trucks + 4V Jersey',
     smashClass: 'large_commercial',
     smashSummaryBn: 'সাধারণ বাস, কার্গো ট্রাক, কাভার্ড ভ্যান ও মিক্সার চুরমার',
     smashSummaryEn: 'Smashes City Buses, Cargo Trucks & Mixers',
-    fuelCapacity: 150,
-    fuelBurnMult: 0.75,
-    comboHoldSec: 7.0,
-    nitroDurationSec: 4.2,
-    maxNormalMps: 250 / 3.4,
-    maxBoostMps: 250 / 3.4,
-    accelMult: 1.28,
-    accentHex: '#f59e0b',
+    fuelCapacity: 145,
+    fuelBurnMult: 0.8,
+    comboHoldSec: 6.5,
+    nitroDurationSec: 3.8,
+    maxNormalMps: 215 / 3.4,
+    maxBoostMps: 215 / 3.4,
+    accelMult: 1.22,
+    accentHex: '#b6da2a',
+  },
+  xtreme_160r: {
+    id: 'xtreme_160r',
+    tier: 2,
+    ccLabel: '160cc',
+    cost: 200000,
+    jerseyId: 'xtreme_160r',
+    nameBn: 'হিরো এক্সট্রিম ১৬০আর',
+    nameEn: 'Hero Xtreme 160R Crimson',
+    taglineBn: '১৬৩.২ সিসি রেস এডিশন — সুপার বাস স্ম্যাশার + রেড-ব্ল্যাক টি-শার্ট',
+    taglineEn: '163.2cc Crimson · High-Speed Smasher + Crimson Jersey',
+    smashClass: 'large_commercial',
+    smashSummaryBn: 'দ্রুতগতিতে বাস, কার্গো ট্রাক, ভ্যান ও মিক্সার চুরমার',
+    smashSummaryEn: 'High-Speed Bus, Cargo Truck & Mixer Smasher',
+    fuelCapacity: 175,
+    fuelBurnMult: 0.7,
+    comboHoldSec: 7.5,
+    nitroDurationSec: 4.6,
+    maxNormalMps: 255 / 3.4,
+    maxBoostMps: 255 / 3.4,
+    accelMult: 1.35,
+    accentHex: '#dc1e26',
   },
   karizma_210: {
     id: 'karizma_210',
     tier: 3,
-    cost: 200000,
-    nameBn: 'হিরো এক্সট্রিম ২৫০আর',
-    nameEn: 'Hero Xtreme 250R',
-    taglineBn: '২৫০ সিসি সুপারবাইক — ডাবল-ডেকার, ট্যাংকার ও মনস্টার ট্রাকও চুরমার!',
-    taglineEn: '250cc Apex Super-Street · Smashes ALL Titans',
+    ccLabel: '210cc',
+    cost: 300000,
+    jerseyId: 'karizma_xmr',
+    nameBn: 'হিরো কারিজমা এক্সএমআর ২১০',
+    nameEn: 'Hero Karizma XMR 210',
+    taglineBn: '২১০ সিসি সুপারস্পোর্ট — ডাবল-ডেকার, ট্যাংকার ও মনস্টার সহ সব চুরমার + এক্সএমআর টি-শার্ট!',
+    taglineEn: '210cc Full-Faired Supersport · Smashes ALL Titans + XMR Jersey',
     smashClass: 'apex_titan',
     smashSummaryBn: 'ডাবল-ডেকার, তেলের ট্যাংকার, ফায়ার সার্ভিস ও আর্মি সহ সব চুরমার!',
     smashSummaryEn: 'Smashes Double-Deckers, Tankers, Fire & Monster Trucks',
@@ -93,7 +128,100 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     maxNormalMps: 300 / 3.4,
     maxBoostMps: 300 / 3.4,
     accelMult: 1.55,
-    accentHex: '#10b981',
+    accentHex: '#ecc914',
+  },
+};
+
+export type JerseyId = 'xtreme_125r' | 'thriller_160r' | 'xtreme_160r' | 'karizma_xmr';
+
+export interface JerseySpec {
+  id: JerseyId;
+  bikeId: BikeTierId;
+  nameBn: string;
+  nameEn: string;
+  subtitleBn: string;
+  subtitleEn: string;
+  cost: number;
+  isDefault: boolean;
+  primaryHex: string;
+  secondaryHex: string;
+  accentHex: string;
+  collarHex: string;
+  cuffHex: string;
+  shoulderHex: string;
+}
+
+export const JERSEY_ORDER: readonly JerseyId[] = [
+  'xtreme_125r',
+  'thriller_160r',
+  'xtreme_160r',
+  'karizma_xmr',
+];
+
+export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
+  xtreme_125r: {
+    id: 'xtreme_125r',
+    bikeId: 'glamour_125',
+    nameBn: 'এক্সট্রিম ১২৫আর (ব্ল্যাক-গ্রে)',
+    nameEn: 'Xtreme 125R Stealth',
+    subtitleBn: 'এক্সট্রিম ১২৫আর বাইকের সাথে অটো পরিহিত',
+    subtitleEn: 'Paired with Hero Xtreme 125R',
+    cost: 0,
+    isDefault: true,
+    primaryHex: '#0a0a0c',
+    secondaryHex: '#5a5e60',
+    accentHex: '#ffffff',
+    collarHex: '#09090b',
+    cuffHex: '#737779',
+    shoulderHex: '#0a0a0c',
+  },
+  thriller_160r: {
+    id: 'thriller_160r',
+    bikeId: 'thriller_160r',
+    nameBn: 'থ্রিলার ১৬০আর ৪ভি (নেভি-লাইম)',
+    nameEn: 'Thriller 160R 4V',
+    subtitleBn: 'থ্রিলার ১৬০আর ৪ভি বাইকের সাথে অটো পরিহিত',
+    subtitleEn: 'Paired with Hero Thriller 160R 4V',
+    cost: 100000,
+    isDefault: false,
+    primaryHex: '#072b42',
+    secondaryHex: '#b6da2a',
+    accentHex: '#ef4444',
+    collarHex: '#9ec626',
+    cuffHex: '#072b42',
+    shoulderHex: '#0c3a57',
+  },
+  xtreme_160r: {
+    id: 'xtreme_160r',
+    bikeId: 'xtreme_160r',
+    nameBn: 'এক্সট্রিম ১৬০আর (রেড-ব্ল্যাক)',
+    nameEn: 'Xtreme 160R Crimson',
+    subtitleBn: 'এক্সট্রিম ১৬০আর বাইকের সাথে অটো পরিহিত',
+    subtitleEn: 'Paired with Hero Xtreme 160R',
+    cost: 200000,
+    isDefault: false,
+    primaryHex: '#dc1e26',
+    secondaryHex: '#0b0b0d',
+    accentHex: '#e5e7eb',
+    collarHex: '#09090b',
+    cuffHex: '#18181b',
+    shoulderHex: '#dc1e26',
+  },
+  karizma_xmr: {
+    id: 'karizma_xmr',
+    bikeId: 'karizma_210',
+    nameBn: 'কারিজমা এক্সএমআর (ইয়েলো-ব্ল্যাক)',
+    nameEn: 'Karizma XMR Race',
+    subtitleBn: 'কারিজমা এক্সএমআর ২১০ বাইকের সাথে অটো পরিহিত',
+    subtitleEn: 'Paired with Hero Karizma XMR 210',
+    cost: 300000,
+    isDefault: false,
+    primaryHex: '#ecc914',
+    secondaryHex: '#09090b',
+    accentHex: '#52525b',
+    collarHex: '#09090b',
+    cuffHex: '#9e840c',
+    shoulderHex: '#09090b',
   },
 };
 
@@ -198,6 +326,8 @@ export interface HudSnapshot {
   topScores: number[];
   equippedBikeId: BikeTierId;
   unlockedBikes: BikeTierId[];
+  equippedJerseyId: JerseyId;
+  unlockedJerseys: JerseyId[];
   speedKmh: number;
   speedNorm: number; // 0..1
   fuelPercent: number;
@@ -210,6 +340,7 @@ export interface HudSnapshot {
   nearestShowroomMeters: number;
   isInRestRoomZone: boolean;
   nextUnlockBikeId: BikeTierId | null;
+  affordableNextBikeId: BikeTierId | null;
   combo: number;
   comboTimerNorm: number; // 0..1
   feverActive: boolean;
@@ -291,6 +422,9 @@ export const GAME_CONFIG = {
   HERO_BANK_STORAGE_KEY: 'hero_rastar_raja_bank_v1',
   UNLOCKED_BIKES_STORAGE_KEY: 'hero_rastar_raja_unlocked_bikes_v1',
   EQUIPPED_BIKE_STORAGE_KEY: 'hero_rastar_raja_equipped_bike_v1',
+  BIKE_PROGRESSION_VERSION_STORAGE_KEY: 'hero_rastar_raja_bike_progression_version',
+  UNLOCKED_JERSEYS_STORAGE_KEY: 'hero_rastar_raja_unlocked_jerseys_v1',
+  EQUIPPED_JERSEY_STORAGE_KEY: 'hero_rastar_raja_equipped_jersey_v1',
 } as const;
 
 export const CORRIDOR_CONFIG = {

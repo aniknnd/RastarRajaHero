@@ -40,6 +40,7 @@ import {
   GAME_CONFIG,
   GAME_OVER_PUBLIC_ROASTS_BN,
   GameState,
+  JERSEY_SPECS,
   VEHICLE_SPECS,
   type BikeSpec,
   type BikeTierId,
@@ -48,6 +49,7 @@ import {
   type HudMission,
   type HudSnapshot,
   type InputState,
+  type JerseyId,
   type VehicleKind,
 } from './types';
 import {
@@ -575,6 +577,8 @@ export class HeroRastarEngine {
   private heroBankScore = 0;
   private unlockedBikes: BikeTierId[] = ['glamour_125'];
   private equippedBikeId: BikeTierId = 'glamour_125';
+  private unlockedJerseys: JerseyId[] = ['xtreme_125r'];
+  private equippedJerseyId: JerseyId = 'xtreme_125r';
   private showroomReturnState: GameState = GameState.MENU;
   private showroomExitCooldown = 0;
   private showroomVisitedLock = false;
@@ -585,6 +589,8 @@ export class HeroRastarEngine {
   private bashundharaAreaBonusGiven = false;
   private milestone100kShown = false;
   private milestone200kShown = false;
+  private milestone300kShown = false;
+  private dismissedAffordableBikeId: BikeTierId | null = null;
   private bankSaveAccum = 0;
 
   // Score, Combo, Pickups & Live Micro-Missions
@@ -654,9 +660,14 @@ export class HeroRastarEngine {
     this.heroBankScore = this.loadHeroBank();
     this.unlockedBikes = this.loadUnlockedBikes();
     this.equippedBikeId = this.loadEquippedBike(this.unlockedBikes);
+    this.unlockedJerseys = this.unlockedBikes.map((id) => BIKE_SPECS[id].jerseyId);
+    this.equippedJerseyId = BIKE_SPECS[this.equippedBikeId].jerseyId;
+    this.saveUnlockedJerseys(this.unlockedJerseys);
+    this.saveEquippedJersey(this.equippedJerseyId);
     this.fuelAmount = BIKE_SPECS[this.equippedBikeId].fuelCapacity;
-    this.milestone100kShown = this.heroBankScore >= 100000 || this.unlockedBikes.includes('xtreme_160r');
-    this.milestone200kShown = this.heroBankScore >= 200000 || this.unlockedBikes.includes('karizma_210');
+    this.milestone100kShown = this.heroBankScore >= BIKE_SPECS.thriller_160r.cost || this.unlockedBikes.includes('thriller_160r');
+    this.milestone200kShown = this.heroBankScore >= BIKE_SPECS.xtreme_160r.cost || this.unlockedBikes.includes('xtreme_160r');
+    this.milestone300kShown = this.heroBankScore >= BIKE_SPECS.karizma_210.cost || this.unlockedBikes.includes('karizma_210');
 
     const targetPixelRatio = this.isSoftwareGl
       ? 1
@@ -767,7 +778,7 @@ export class HeroRastarEngine {
     this.world = buildDhakaWorld(this.textures);
     this.scene.add(this.world.root);
 
-    this.heroRig = buildHeroMotorcycle(this.textures, this.equippedBikeId);
+    this.heroRig = buildHeroMotorcycle(this.textures, this.equippedBikeId, this.equippedJerseyId);
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.scene.add(this.heroRig.group);
@@ -1007,6 +1018,14 @@ export class HeroRastarEngine {
 
   private loadUnlockedBikes(): BikeTierId[] {
     try {
+      if (localStorage.getItem(GAME_CONFIG.BIKE_PROGRESSION_VERSION_STORAGE_KEY) !== '2') {
+        const starterBike: BikeTierId[] = ['glamour_125'];
+        localStorage.setItem(GAME_CONFIG.UNLOCKED_BIKES_STORAGE_KEY, JSON.stringify(starterBike));
+        localStorage.setItem(GAME_CONFIG.EQUIPPED_BIKE_STORAGE_KEY, 'glamour_125');
+        localStorage.setItem(GAME_CONFIG.BIKE_PROGRESSION_VERSION_STORAGE_KEY, '2');
+        return starterBike;
+      }
+
       const raw = localStorage.getItem(GAME_CONFIG.UNLOCKED_BIKES_STORAGE_KEY);
       if (!raw) return ['glamour_125'];
       const arr = JSON.parse(raw) as unknown;
@@ -1045,6 +1064,29 @@ export class HeroRastarEngine {
     }
   }
 
+  private saveUnlockedJerseys(list: JerseyId[]): void {
+    try {
+      localStorage.setItem(GAME_CONFIG.UNLOCKED_JERSEYS_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      // Ignore
+    }
+  }
+
+  private saveEquippedJersey(jerseyId: JerseyId): void {
+    try {
+      localStorage.setItem(GAME_CONFIG.EQUIPPED_JERSEY_STORAGE_KEY, jerseyId);
+    } catch {
+      // Ignore
+    }
+  }
+
+  private syncBikeWiseJerseys(): void {
+    this.unlockedJerseys = this.unlockedBikes.map((id) => BIKE_SPECS[id].jerseyId);
+    this.equippedJerseyId = BIKE_SPECS[this.equippedBikeId].jerseyId;
+    this.saveUnlockedJerseys(this.unlockedJerseys);
+    this.saveEquippedJersey(this.equippedJerseyId);
+  }
+
   private getActiveBikeSpec(): BikeSpec {
     return BIKE_SPECS[this.equippedBikeId];
   }
@@ -1057,10 +1099,12 @@ export class HeroRastarEngine {
   private syncHeadlightForBike(): void {
     const beamHex =
       this.equippedBikeId === 'karizma_210'
-        ? 0xf2f7ff
-        : this.equippedBikeId === 'xtreme_160r'
-          ? 0xfff8eb
-          : 0xfff0cc;
+        ? 0xfef9c3
+        : this.equippedBikeId === 'thriller_160r'
+          ? 0xf2ffe0
+          : this.equippedBikeId === 'xtreme_160r'
+            ? 0xfff8eb
+            : 0xfff0cc;
     this.bikeHeadlightSpot.color.setHex(beamHex);
     this.bikeHeadlightCoreSpot.color.setHex(this.equippedBikeId === 'karizma_210' ? 0xffffff : 0xfff7e2);
     (this.bikeHeadlightCone.material as THREE.MeshBasicMaterial).color.setHex(beamHex);
@@ -1084,7 +1128,8 @@ export class HeroRastarEngine {
 
     this.equippedBikeId = bikeId;
     this.saveEquippedBike(bikeId);
-    this.heroRig = buildHeroMotorcycle(this.textures, bikeId);
+    this.syncBikeWiseJerseys();
+    this.heroRig = buildHeroMotorcycle(this.textures, bikeId, this.equippedJerseyId);
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.heroRig.frontFork.add(this.bikeHeadlightGroup);
@@ -1392,20 +1437,17 @@ export class HeroRastarEngine {
   }
 
   private resetProgressionStorage(): void {
-    this.saveHeroBank(0);
-    this.saveUnlockedBikes(['glamour_125']);
-    this.saveEquippedBike('glamour_125');
+    // Persist banked Hero Points, unlocked bikes, and unlocked jerseys across rides
+    this.saveHeroBank(this.heroBankScore);
+    this.saveUnlockedBikes(this.unlockedBikes);
+    this.saveEquippedBike(this.equippedBikeId);
+    this.saveUnlockedJerseys(this.unlockedJerseys);
+    this.saveEquippedJersey(this.equippedJerseyId);
   }
 
   private resetRunProgression(): void {
-    this.heroBankScore = 0;
-    this.unlockedBikes = ['glamour_125'];
-    this.milestone100kShown = false;
-    this.milestone200kShown = false;
-    this.resetProgressionStorage();
-    if (this.equippedBikeId !== 'glamour_125') {
-      this.equipBikeModel('glamour_125');
-    }
+    // Keep cross-ride banked Hero Points and unlocked wardrobe intact across rides
+    this.saveHeroBank(this.heroBankScore);
   }
 
   private addPoints(pts: number): void {
@@ -1413,16 +1455,24 @@ export class HeroRastarEngine {
     this.score += pts;
     this.heroBankScore += pts;
 
-    if (!this.milestone100kShown && this.heroBankScore >= 100000 && !this.unlockedBikes.includes('xtreme_160r')) {
+    if (!this.milestone100kShown && this.heroBankScore >= BIKE_SPECS.thriller_160r.cost && !this.unlockedBikes.includes('thriller_160r')) {
       this.milestone100kShown = true;
+      this.dismissedAffordableBikeId = null;
       this.audio.playTankFull();
       this.flashScreen('amber', 0.3);
-      this.pushPopup('১০০,০০০ পয়েন্ট পূর্ণ!', 'নিলয় হিরো শোরুমে গিয়ে থ্রিলার ১৬০আর ৪ভি নিন!', 'bonus');
-    } else if (!this.milestone200kShown && this.heroBankScore >= 200000 && !this.unlockedBikes.includes('karizma_210')) {
+      this.pushPopup('১,০০,০০০ পয়েন্ট পূর্ণ!', 'হিরো থ্রিলার ১৬০আর ৪ভি + টি-শার্ট রেডি — আপডেট বাটন বা U চাপুন!', 'bonus');
+    } else if (!this.milestone200kShown && this.heroBankScore >= BIKE_SPECS.xtreme_160r.cost && !this.unlockedBikes.includes('xtreme_160r')) {
       this.milestone200kShown = true;
+      this.dismissedAffordableBikeId = null;
       this.audio.playTankFull();
       this.flashScreen('amber', 0.3);
-      this.pushPopup('২০০,০০০ পয়েন্ট পূর্ণ!', 'নিলয় হিরো শোরুমে গিয়ে এক্সট্রিম ২৫০আর আনলক করুন!', 'bonus');
+      this.pushPopup('২,০০,০০০ পয়েন্ট পূর্ণ!', 'এক্সট্রিম ১৬০আর + টি-শার্ট রেডি — আপডেট বাটন বা U চাপুন!', 'bonus');
+    } else if (!this.milestone300kShown && this.heroBankScore >= BIKE_SPECS.karizma_210.cost && !this.unlockedBikes.includes('karizma_210')) {
+      this.milestone300kShown = true;
+      this.dismissedAffordableBikeId = null;
+      this.audio.playTankFull();
+      this.flashScreen('amber', 0.3);
+      this.pushPopup('৩,০০,০০০ পয়েন্ট পূর্ণ!', 'হিরো কারিজমা ২১০ + XMR টি-শার্ট রেডি — আপডেট বাটন বা U চাপুন!', 'bonus');
     }
   }
 
@@ -2186,8 +2236,8 @@ export class HeroRastarEngine {
         t.arcAngle = slot.arcAngle;
         t.laneIdx = slot.laneIdx;
         let z = slot.z;
-        if (Math.abs(slot.laneX - CORRIDOR_CONFIG.SPINE_X) < 14 && Math.abs(z - this.playerZ) < 32) {
-          z -= 48;
+        if (Math.abs(slot.laneX - CORRIDOR_CONFIG.SPINE_X) < 14 && z <= this.playerZ + 20 && z >= this.playerZ - 75) {
+          z -= 95;
         }
         this.spawnTrafficSlot(t, t.kind, z, slot.laneX, slot.yaw);
       } else {
@@ -2377,9 +2427,10 @@ export class HeroRastarEngine {
     this.emitHud(false, false, false);
   }
 
-  public purchaseOrEquipBike(bikeId: BikeTierId): { ok: boolean; message: string } {
+  public purchaseOrEquipBike(bikeId: BikeTierId, startImmediately = true): { ok: boolean; message: string } {
     this.audio.unlock();
     const spec = BIKE_SPECS[bikeId];
+    const jerseySpec = JERSEY_SPECS[spec.jerseyId];
     const isOwned = this.unlockedBikes.includes(bikeId);
 
     if (isOwned) {
@@ -2388,21 +2439,27 @@ export class HeroRastarEngine {
       this.audio.playTankFull();
       this.flashScreen('green', 0.2);
 
-      if (this.showroomReturnState === GameState.PLAYING) {
+      if (this.showroomReturnState === GameState.PLAYING && startImmediately) {
         this.handleWindowBlur();
         this.showroomVisitedLock = true;
         this.showroomExitCooldown = 3.0;
         this.forwardSpeed = Math.max(this.forwardSpeed, 9.5);
         this.audio.setMusicMode('play');
         this.gameState = GameState.PLAYING;
-        this.pushPopup('বাইক পরিবর্তন!', `${spec.nameBn} প্রস্তুত!`, 'bonus');
+        this.pushPopup('বাইক ও টি-শার্ট পরিবর্তন!', `${spec.nameBn} + ${jerseySpec.nameEn} প্রস্তুত!`, 'bonus');
+        this.emitHud(false, false, false);
+      } else if (startImmediately) {
+        this.startGame(true);
+        this.pushPopup('বাইক ও টি-শার্ট পরিবর্তন!', `${spec.nameBn} + ${jerseySpec.nameEn} নিয়ে যাত্রা শুরু!`, 'bonus');
         this.emitHud(false, false, false);
       } else {
-        this.startGame(true);
-        this.pushPopup('বাইক পরিবর্তন!', `${spec.nameBn} নিয়ে যাত্রা শুরু!`, 'bonus');
         this.emitHud(false, false, false);
       }
-      return { ok: true, message: `${spec.nameBn} equipped` };
+      return { ok: true, message: `${spec.nameBn} + ${jerseySpec.nameEn} নির্বাচিত!` };
+    }
+
+    if (bikeId !== this.getNextUnlockBikeId()) {
+      return { ok: false, message: 'আগের বাইকটি আগে আনলক করুন!' };
     }
 
     if (this.heroBankScore < spec.cost) {
@@ -2417,6 +2474,7 @@ export class HeroRastarEngine {
     this.saveHeroBank(this.heroBankScore);
     this.unlockedBikes = [...this.unlockedBikes, bikeId];
     this.saveUnlockedBikes(this.unlockedBikes);
+    if (this.dismissedAffordableBikeId === bikeId) this.dismissedAffordableBikeId = null;
     this.equipBikeModel(bikeId);
     this.fuelAmount = spec.fuelCapacity;
 
@@ -2424,7 +2482,7 @@ export class HeroRastarEngine {
     this.flashScreen('green', 0.35);
     this.spawnBurst(this.playerX, 1.0, this.playerZ, 0xfacc15, 16);
 
-    if (this.showroomReturnState === GameState.PLAYING) {
+    if (this.showroomReturnState === GameState.PLAYING && startImmediately) {
       this.handleWindowBlur();
       this.showroomVisitedLock = true;
       this.showroomExitCooldown = 3.0;
@@ -2435,21 +2493,75 @@ export class HeroRastarEngine {
       this.audio.setMusicMode('play');
       this.gameState = GameState.PLAYING;
       this.pushPopup(
-        'নতুন বাইক! +১০ মিনিট বাড়তি সময়!',
-        `${spec.nameBn} আনলক (-${spec.cost.toLocaleString()} pts) · +10:00 পলায়ন সময়!`,
+        'নতুন বাইক ও টি-শার্ট! +১০ মিনিট!',
+        `${spec.nameBn} + ${jerseySpec.nameEn} (-${spec.cost.toLocaleString()} pts)`,
+        'bonus'
+      );
+      this.emitHud(false, false, false);
+    } else if (startImmediately) {
+      this.startGame(true);
+      this.pushPopup(
+        'নতুন বাইক ও টি-শার্ট! +১০ মিনিট!',
+        `${spec.nameBn} + ${jerseySpec.nameEn} (-${spec.cost.toLocaleString()} pts)`,
         'bonus'
       );
       this.emitHud(false, false, false);
     } else {
-      this.startGame(true);
-      this.pushPopup(
-        'নতুন বাইক! +১০ মিনিট বাড়তি সময়!',
-        `${spec.nameBn} আনলক (-${spec.cost.toLocaleString()} pts) · মোট সময় ${Math.round(this.policeCaptureMaxSec / 60)} মিনিট!`,
-        'bonus'
-      );
       this.emitHud(false, false, false);
     }
-    return { ok: true, message: `${spec.nameBn} unlocked!` };
+    return { ok: true, message: `${spec.nameBn} + ${jerseySpec.nameEn} আনলক!` };
+  }
+
+  public upgradeToAffordableBike(bikeId: BikeTierId): { ok: boolean; message: string } {
+    this.audio.unlock();
+    const spec = BIKE_SPECS[bikeId];
+    const jerseySpec = JERSEY_SPECS[spec.jerseyId];
+    const isOwned = this.unlockedBikes.includes(bikeId);
+
+    if (!isOwned) {
+      if (bikeId !== this.getNextUnlockBikeId()) {
+        return { ok: false, message: 'আগের বাইকটি আগে আনলক করুন!' };
+      }
+      if (this.heroBankScore < spec.cost) {
+        this.audio.playViolation();
+        return {
+          ok: false,
+          message: `আরও ${(spec.cost - Math.floor(this.heroBankScore)).toLocaleString()} পয়েন্ট প্রয়োজন!`,
+        };
+      }
+      this.heroBankScore = Math.max(0, this.heroBankScore - spec.cost);
+      this.saveHeroBank(this.heroBankScore);
+      this.unlockedBikes = [...this.unlockedBikes, bikeId];
+      this.saveUnlockedBikes(this.unlockedBikes);
+    }
+
+    this.dismissedAffordableBikeId = null;
+    this.equipBikeModel(bikeId);
+    this.fuelAmount = spec.fuelCapacity;
+    this.forwardSpeed = Math.max(this.forwardSpeed, 10.5);
+    this.policeCaptureRemainingSec += 10 * 60;
+    this.policeCaptureMaxSec += 10 * 60;
+    if (this.policeCaptureRemainingSec > 60) this.pursuitWarn60Shown = false;
+
+    this.audio.playUpgradeFanfare();
+    this.flashScreen('green', 0.35);
+    this.spawnBurst(this.playerX, this.playerY + 1.0, this.playerZ, 0xfacc15, 20);
+    this.pushPopup(
+      'বাইক ও টি-শার্ট আপডেট! +১০ মিনিট!',
+      `${spec.nameBn} + ${jerseySpec.nameEn} চালু হয়েছে!`,
+      'bonus'
+    );
+    this.emitHud(false, false, false);
+    return { ok: true, message: `${spec.nameBn} + ${jerseySpec.nameEn} আপগ্রেড!` };
+  }
+
+  public dismissAffordableBikePrompt(bikeId: BikeTierId): void {
+    this.dismissedAffordableBikeId = bikeId;
+    this.emitHud(false, false, false);
+  }
+
+  public purchaseOrEquipJersey(jerseyId: JerseyId): { ok: boolean; message: string } {
+    return this.purchaseOrEquipBike(JERSEY_SPECS[jerseyId].bikeId, false);
   }
 
   private syncCombinedInput(): void {
@@ -2489,6 +2601,13 @@ export class HeroRastarEngine {
     if ((e.code === 'KeyR' || e.code === 'Enter') && this.gameState === GameState.GAME_OVER) {
       this.startGame();
       return;
+    }
+    if (e.code === 'KeyU' && this.gameState === GameState.PLAYING) {
+      const affordable = this.getAffordableNextBikeId();
+      if (affordable) {
+        this.upgradeToAffordableBike(affordable);
+        return;
+      }
     }
 
     if (e.code === 'KeyW' || e.code === 'ArrowUp') this.keyboardInput.accelerate = true;
@@ -2970,14 +3089,14 @@ export class HeroRastarEngine {
       this.camera.fov = THREE.MathUtils.damp(this.camera.fov, this.computeResponsiveFov(60, this.camera.aspect), 6, dt);
       this.camera.updateProjectionMatrix();
       const angle = this.elapsedSec * 0.55;
-      const orbitDist = portrait ? 5.1 : 4.2;
+      const orbitDist = portrait ? 4.35 : 3.55;
       _camTarget.set(
         this.playerX + Math.sin(angle) * orbitDist,
-        this.playerY + (portrait ? 2.15 : 1.95),
+        this.playerY + (portrait ? 2.0 : 1.8),
         this.playerZ + Math.cos(angle) * orbitDist
       );
       this.camera.position.lerp(_camTarget, 1 - Math.exp(-5 * dt));
-      _lookTarget.set(this.playerX, this.playerY + 0.85, this.playerZ);
+      _lookTarget.set(this.playerX, this.playerY + 1.05, this.playerZ);
       this.camera.lookAt(_lookTarget);
       this.sunLight.position.set(
         this.playerX + this.sunOffset.x,
@@ -3871,12 +3990,12 @@ export class HeroRastarEngine {
           pk.x = loc.x;
           pk.y = loc.y;
           pk.z = loc.z;
+          pk.mesh.position.set(pk.x, pk.y + 0.92 + Math.sin(pk.phase) * 0.16, pk.z);
           pk.mesh.visible = true;
         }
         continue;
       }
 
-      // If rider moved into a different corridor far away, pull pickup ahead onto active route
       if (Math.hypot(pk.x - this.playerX, pk.z - this.playerZ) > 360) {
         const loc = this.samplePickupLocation(pk.id + Math.floor(Math.random() * 7));
         pk.x = loc.x;
@@ -3888,7 +4007,7 @@ export class HeroRastarEngine {
       pk.mesh.position.set(pk.x, pk.y + 0.92 + Math.sin(pk.phase) * 0.16, pk.z);
       pk.mesh.rotation.y += dt * 2.8;
 
-      if (Math.abs(pk.z - this.playerZ) < 1.75 && Math.abs(this.playerX - pk.x) < 1.55 && Math.abs(this.playerY - pk.y) < 1.8) {
+      if (Math.abs(pk.z - this.playerZ) < 1.75 && Math.abs(this.playerX - pk.x) < 1.55 && Math.abs(this.playerY - pk.y) < 2.1) {
         pk.respawnTimer = 7.5;
         pk.mesh.visible = false;
         this.collectiblesCount += 1;
@@ -4835,11 +4954,11 @@ export class HeroRastarEngine {
             const upgradeHintBn =
               spec.smashRank === 2
                 ? 'এটি ভাঙতে ১০০,০০০ পয়েন্টে থ্রিলার ১৬০আর ৪ভি নিন!'
-                : 'এটি ভাঙতে ২০০,০০০ পয়েন্টে এক্সট্রিম ২৫০আর নিন!';
+                : 'এটি ভাঙতে ৩০০,০০০ পয়েন্টে কারিজমা ২১০ নিন!';
             const upgradeHintEn =
               spec.smashRank === 2
                 ? 'Upgrade to Hero Thriller 160R 4V (100,000 pts) to smash it!'
-                : 'Upgrade to Hero Xtreme 250R (200,000 pts) to smash Titans!';
+                : 'Upgrade to Hero Karizma XMR 210 (300,000 pts) to smash Titans!';
             this.triggerBigCrash(
               `${spec.nameBn}-এর সাথে ধাক্কা! ${upgradeHintBn}`,
               `Crashed with ${spec.nameEn}! ${upgradeHintEn}`
@@ -6034,6 +6153,18 @@ export class HeroRastarEngine {
     return null;
   }
 
+  private getAffordableNextBikeId(): BikeTierId | null {
+    const nextBikeId = this.getNextUnlockBikeId();
+    if (
+      !nextBikeId ||
+      nextBikeId === this.dismissedAffordableBikeId ||
+      this.heroBankScore < BIKE_SPECS[nextBikeId].cost
+    ) {
+      return null;
+    }
+    return nextBikeId;
+  }
+
   private emitHud(
     isRefueling = false,
     isInFuelZone = false,
@@ -6084,6 +6215,8 @@ export class HeroRastarEngine {
       topScores: [...this.topScores],
       equippedBikeId: this.equippedBikeId,
       unlockedBikes: [...this.unlockedBikes],
+      equippedJerseyId: this.equippedJerseyId,
+      unlockedJerseys: [...this.unlockedJerseys],
       speedKmh,
       speedNorm: THREE.MathUtils.clamp(speedKmh / maxDisplayKmh, 0, 1),
       fuelPercent: Math.round(this.getFuelPercent()),
@@ -6096,6 +6229,7 @@ export class HeroRastarEngine {
       nearestShowroomMeters: this.getNearestShowroomMeters(),
       isInRestRoomZone,
       nextUnlockBikeId: this.getNextUnlockBikeId(),
+      affordableNextBikeId: this.getAffordableNextBikeId(),
       combo: this.combo,
       comboTimerNorm: THREE.MathUtils.clamp(this.comboTimer / bikeSpec.comboHoldSec, 0, 1),
       feverActive: this.combo >= 5,

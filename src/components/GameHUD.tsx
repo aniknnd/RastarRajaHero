@@ -17,6 +17,7 @@ import {
   Play,
   RotateCcw,
   Shield,
+  Shirt,
   Skull,
   Smartphone,
   Smile,
@@ -37,9 +38,11 @@ import {
   BIKE_SPECS,
   ENVIRONMENT_PRESETS,
   GameState,
+  JERSEY_SPECS,
   type BikeTierId,
   type EnvironmentPresetId,
   type HudSnapshot,
+  type JerseyId,
   type MotionStatus,
 } from '../game/types';
 import { TrackMinimap } from './TrackMinimap';
@@ -66,6 +69,9 @@ interface GameHUDProps {
   onOpenShowroom: () => void;
   onCloseShowroom: () => void;
   onSelectBike: (bikeId: BikeTierId) => { ok: boolean; message: string } | void;
+  onAutoUpgradeBike: (bikeId: BikeTierId) => { ok: boolean; message: string } | void;
+  onDismissUpgradePrompt: (bikeId: BikeTierId) => void;
+  onSelectJersey: (jerseyId: JerseyId) => { ok: boolean; message: string } | void;
   onTogglePause: () => void;
   onResumeGame: () => void;
   onToggleFullscreen: () => void;
@@ -188,6 +194,210 @@ const BikeSilhouetteSVG: React.FC<{ accentHex: string; tier: 1 | 2 | 3 }> = ({ a
     <polygon points="122,26 138,30 132,38 118,34" fill="#fef08a" />
   </svg>
 );
+
+const JERSEY_TORSO_PATH =
+  'M54 11 Q70 19 86 11 L101 18 Q103 34 96 47 C93 66 93 84 96 104 Q70 110 44 104 C47 84 47 66 44 47 Q37 34 39 18 Z';
+const JERSEY_LEFT_SLEEVE_PATH =
+  'M39 18 Q32 23 27 40 L17 95 Q22 98 28 97 L39 51 Q42 42 44 47 Z';
+const JERSEY_RIGHT_SLEEVE_PATH =
+  'M101 18 Q108 23 113 40 L123 95 Q118 98 112 97 L101 51 Q98 42 96 47 Z';
+
+const JerseyPreviewSVG: React.FC<{ jerseyId: JerseyId; className?: string }> = ({
+  jerseyId,
+  className = 'w-full h-24',
+}) => {
+  if (jerseyId === 'thriller_160r') {
+    return (
+      <svg viewBox="0 0 140 120" className={`${className} drop-shadow`} aria-label="Thriller 160R 4V Jersey">
+        <defs>
+          <clipPath id="thrillerTorsoClip">
+            <path d={JERSEY_TORSO_PATH} />
+          </clipPath>
+          <clipPath id="thrillerLeftClip">
+            <path d={JERSEY_LEFT_SLEEVE_PATH} />
+          </clipPath>
+          <clipPath id="thrillerRightClip">
+            <path d={JERSEY_RIGHT_SLEEVE_PATH} />
+          </clipPath>
+        </defs>
+        {/* Sleeves */}
+        <g clipPath="url(#thrillerLeftClip)">
+          <rect x="10" y="10" width="40" height="100" fill="#062940" />
+          <polygon points="24,18 42,16 38,34 24,30" fill="#bfe229" />
+          <text x="27" y="75" fill="#ffffff" fontSize="4.6" fontWeight="900" fontStyle="italic" transform="rotate(78 27 75)">
+            DRAGSTER
+          </text>
+        </g>
+        <g clipPath="url(#thrillerRightClip)">
+          <rect x="92" y="10" width="40" height="100" fill="#062940" />
+          <polygon points="96,16 116,20 112,35 97,32" fill="#bfe229" />
+          <polygon points="108,71 124,79 125,85 109,77" fill="#bfe229" />
+          <polygon points="109,80 125,88 126,92 110,84" fill="#ef4444" />
+        </g>
+        {/* Tailored Torso */}
+        <g clipPath="url(#thrillerTorsoClip)">
+          <rect x="36" y="10" width="68" height="104" fill="#062940" />
+          <polygon points="36,12 68,12 61,38 40,46" fill="#174a66" />
+          <polygon points="68,12 104,12 98,38 73,42" fill="#78b433" />
+          <polygon points="40,24 58,19 55,36 40,42" fill="#bfe229" />
+          <polygon points="71,16 96,16 92,33 74,36" fill="#bfe229" />
+          {/* Hero H */}
+          <polygon points="79,34 83,33 83,44 79,43" fill="#bfe229" />
+          <polygon points="85,33 89,35 89,40 85,41" fill="#bfe229" />
+          {/* Thriller 160R + hollow 4V */}
+          <g transform="rotate(-12 70 76)">
+            <rect x="52" y="57" width="34" height="1.4" fill="#ef4444" />
+            <text x="70" y="64" textAnchor="middle" fill="#ffffff" fontSize="7.4" fontWeight="900" fontStyle="italic">
+              THRILLER
+            </text>
+            <text x="77" y="70" textAnchor="middle" fill="#ffffff" fontSize="5.4" fontWeight="900" fontStyle="italic">
+              160R
+            </text>
+            <text x="71" y="90" textAnchor="middle" fill="none" stroke="#b6da2a" strokeWidth="1.5" fontSize="22" fontWeight="900" fontStyle="italic">
+              4V
+            </text>
+          </g>
+        </g>
+        {/* Inner collar + neon-lime ribbed crew neck */}
+        <path d="M56 12 Q70 16 84 12 Q70 22 56 12 Z" fill="#9ca3af" opacity="0.55" />
+        <path d="M54 11 Q70 25 86 11" fill="none" stroke="#9ec626" strokeWidth="3.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (jerseyId === 'xtreme_160r') {
+    return (
+      <svg viewBox="0 0 140 120" className={`${className} drop-shadow`} aria-label="Xtreme 160R Jersey">
+        <defs>
+          <linearGradient id="x160Grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#6b0f13" />
+            <stop offset="44%" stopColor="#dc1e26" />
+            <stop offset="52%" stopColor="#09090b" />
+            <stop offset="100%" stopColor="#09090b" />
+          </linearGradient>
+          <clipPath id="x160TorsoClip">
+            <path d={JERSEY_TORSO_PATH} />
+          </clipPath>
+          <clipPath id="x160LeftClip">
+            <path d={JERSEY_LEFT_SLEEVE_PATH} />
+          </clipPath>
+          <clipPath id="x160RightClip">
+            <path d={JERSEY_RIGHT_SLEEVE_PATH} />
+          </clipPath>
+        </defs>
+        <g clipPath="url(#x160LeftClip)">
+          <rect x="10" y="10" width="40" height="100" fill="#dc1e26" />
+          <polygon points="22,42 42,35 36,68 18,74" fill="#991117" />
+          <rect x="14" y="90" width="20" height="10" fill="#141417" />
+        </g>
+        <g clipPath="url(#x160RightClip)">
+          <rect x="92" y="10" width="40" height="100" fill="#dc1e26" />
+          <polygon points="98,35 118,42 122,74 104,68" fill="#991117" />
+          <rect x="106" y="90" width="20" height="10" fill="#141417" />
+        </g>
+        <g clipPath="url(#x160TorsoClip)">
+          <rect x="36" y="10" width="68" height="104" fill="url(#x160Grad)" />
+          <polygon points="38,39 63,38 70,48 100,29 100,45 81,58 93,70 82,76 70,65 40,86 40,68 59,57 38,46" fill="#e2e8f0" />
+          <text x="53" y="29" textAnchor="middle" fill="#ffffff" fontSize="4.6" fontWeight="900" fontStyle="italic">
+            XTREME
+          </text>
+          <polygon points="81,24 84,23 84,32 81,31" fill="#ffffff" />
+          <polygon points="86,23 89,25 89,29 86,30" fill="#ffffff" />
+          <text x="70" y="99" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="900" fontStyle="italic" transform="rotate(-4 70 99)">
+            XTREME
+          </text>
+        </g>
+        <path d="M56 12 Q70 16 84 12 Q70 22 56 12 Z" fill="#9ca3af" opacity="0.55" />
+        <path d="M54 11 Q70 25 86 11" fill="none" stroke="#09090b" strokeWidth="3.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (jerseyId === 'karizma_xmr') {
+    return (
+      <svg viewBox="0 0 140 120" className={`${className} drop-shadow`} aria-label="Karizma XMR Jersey">
+        <defs>
+          <clipPath id="kzmTorsoClip">
+            <path d={JERSEY_TORSO_PATH} />
+          </clipPath>
+          <clipPath id="kzmLeftClip">
+            <path d={JERSEY_LEFT_SLEEVE_PATH} />
+          </clipPath>
+          <clipPath id="kzmRightClip">
+            <path d={JERSEY_RIGHT_SLEEVE_PATH} />
+          </clipPath>
+        </defs>
+        <g clipPath="url(#kzmLeftClip)">
+          <rect x="10" y="10" width="40" height="100" fill="#ecc914" />
+          <polygon points="22,16 44,16 42,40 24,46" fill="#09090b" />
+          <polygon points="23,40 42,34 40,44 21,50" fill="#4b5563" />
+          <rect x="14" y="90" width="20" height="10" fill="#9e840c" />
+        </g>
+        <g clipPath="url(#kzmRightClip)">
+          <rect x="92" y="10" width="40" height="100" fill="#ecc914" />
+          <polygon points="96,16 118,16 116,46 98,40" fill="#09090b" />
+          <polygon points="98,34 117,40 119,50 100,44" fill="#4b5563" />
+          <rect x="106" y="90" width="20" height="10" fill="#9e840c" />
+        </g>
+        <g clipPath="url(#kzmTorsoClip)">
+          <rect x="36" y="10" width="68" height="104" fill="#ecc914" />
+          <polygon points="36,10 104,10 104,40 70,58 36,40" fill="#09090b" />
+          <polygon points="36,36 70,54 104,36 104,47 70,66 36,47" fill="#4b5563" />
+          <polygon points="36,47 70,66 104,47 104,52 70,70 36,52" fill="#09090b" />
+          <text x="53" y="29" textAnchor="middle" fill="#ffffff" fontSize="4.4" fontWeight="900" fontStyle="italic">
+            KARIZMA
+          </text>
+          <polygon points="81,24 84,23 84,32 81,31" fill="#facc15" />
+          <polygon points="86,23 89,25 89,29 86,30" fill="#facc15" />
+          <text x="70" y="97" textAnchor="middle" fill="#9e840a" fontSize="14.5" fontWeight="900" fontStyle="italic" transform="rotate(-7 70 97)">
+            XMR
+          </text>
+        </g>
+        <path d="M56 12 Q70 16 84 12 Q70 22 56 12 Z" fill="#9ca3af" opacity="0.55" />
+        <path d="M54 11 Q70 25 86 11" fill="none" stroke="#09090b" strokeWidth="3.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  // Default: xtreme_125r Black & Grey
+  return (
+    <svg viewBox="0 0 140 120" className={`${className} drop-shadow`} aria-label="Xtreme 125R Jersey">
+      <defs>
+        <clipPath id="x125TorsoClip">
+          <path d={JERSEY_TORSO_PATH} />
+        </clipPath>
+        <clipPath id="x125LeftClip">
+          <path d={JERSEY_LEFT_SLEEVE_PATH} />
+        </clipPath>
+        <clipPath id="x125RightClip">
+          <path d={JERSEY_RIGHT_SLEEVE_PATH} />
+        </clipPath>
+      </defs>
+      <g clipPath="url(#x125LeftClip)">
+        <rect x="10" y="10" width="40" height="100" fill="#0a0b0e" />
+        <polygon points="22,42 42,35 36,68 18,74" fill="#34383f" />
+        <rect x="14" y="90" width="20" height="10" fill="#90959d" />
+      </g>
+      <g clipPath="url(#x125RightClip)">
+        <rect x="92" y="10" width="40" height="100" fill="#0a0b0e" />
+        <polygon points="98,35 118,42 122,74 104,68" fill="#34383f" />
+        <rect x="106" y="90" width="20" height="10" fill="#90959d" />
+      </g>
+      <g clipPath="url(#x125TorsoClip)">
+        <rect x="36" y="10" width="68" height="104" fill="#090a0d" />
+        <rect x="36" y="10" width="68" height="46" fill="#24272e" />
+        <polygon points="38,39 63,38 70,48 100,29 100,45 81,58 93,70 82,76 70,65 40,86 40,68 59,57 38,46" fill="#858a92" stroke="#2b2e35" strokeWidth="1.2" />
+        <text x="53" y="29" textAnchor="middle" fill="#ffffff" fontSize="4.6" fontWeight="900" fontStyle="italic">
+          XTREME
+        </text>
+        <polygon points="81,24 84,23 84,32 81,31" fill="#ffffff" />
+        <polygon points="86,23 89,25 89,29 86,30" fill="#ffffff" />
+        <text x="70" y="99" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="900" fontStyle="italic" transform="rotate(-4 70 99)">
+          XTREME
+        </text>
+      </g>
+      <path d="M56 12 Q70 16 84 12 Q70 22 56 12 Z" fill="#9ca3af" opacity="0.55" />
+      <path d="M54 11 Q70 25 86 11" fill="none" stroke="#09090b" strokeWidth="3.8" strokeLinecap="round" />
+    </svg>
+  );
+};
 
 /**
  * Nearest ancestor that can actually scroll vertically right now.
@@ -352,18 +562,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onOpenShowroom,
   onCloseShowroom,
   onSelectBike,
+  onAutoUpgradeBike,
+  onDismissUpgradePrompt,
+  onSelectJersey: _onSelectJersey,
   onTogglePause,
   onResumeGame,
   onToggleFullscreen,
   subscribeMapPose,
 }) => {
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
+  const [menuBikeFeedback, setMenuBikeFeedback] = useState<string | null>(null);
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
   const gameOverZoom = useCardZoom(hud.gameState === GameState.GAME_OVER);
 
   useEffect(() => {
     if (hud.gameState !== GameState.SHOWROOM) {
       setShowroomFeedback(null);
+    }
+    if (hud.gameState !== GameState.MENU) {
+      setMenuBikeFeedback(null);
     }
   }, [hud.gameState]);
   const activeBike = BIKE_SPECS[hud.equippedBikeId];
@@ -372,45 +589,52 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const nextUnlockProgressPct = nextBike
     ? Math.min(100, Math.round((hud.bankScore / Math.max(1, nextBike.cost)) * 100))
     : 100;
+  const affordableUpgradeBike = hud.affordableNextBikeId ? BIKE_SPECS[hud.affordableNextBikeId] : null;
 
   const handleBikeAction = (bikeId: BikeTierId) => {
     const res = onSelectBike(bikeId);
-    if (res && !res.ok && res.message) {
-      setShowroomFeedback(res.message);
-    } else {
+    if (res && res.message) {
+      if (hud.gameState === GameState.MENU) {
+        setMenuBikeFeedback(res.message);
+      } else if (!res.ok) {
+        setShowroomFeedback(res.message);
+      } else {
+        setShowroomFeedback(null);
+      }
+    } else if (hud.gameState === GameState.SHOWROOM) {
       setShowroomFeedback(null);
     }
   };
 
-  // === NILOY HERO SHOWROOM MODAL ===
+  // === NILOY HERO SHOWROOM MODAL (SINGLE-PAGE BIKE-WISE BIKES + T-SHIRTS) ===
   if (hud.gameState === GameState.SHOWROOM) {
     return (
-      <div className="fixed inset-0 z-30 flex flex-col justify-between p-3 sm:p-5 bg-slate-950/75 pointer-events-auto overflow-y-auto">
+      <div className="fixed inset-0 z-30 flex flex-col justify-between p-2.5 sm:p-4 bg-slate-950/68 pointer-events-auto overflow-y-auto">
         {/* Top Showroom Header */}
-        <div className="max-w-5xl w-full mx-auto flex flex-wrap items-center justify-between gap-2.5 bg-gradient-to-r from-slate-950 via-red-950/90 to-slate-950 border-2 border-amber-400 rounded-2xl px-4 py-3 shadow-2xl">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-red-600 border-2 border-amber-300 flex items-center justify-center shrink-0 shadow">
-              <Store className="w-6 h-6 text-amber-200" />
+        <div className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-slate-950 via-red-950/90 to-slate-950 border-2 border-amber-400 rounded-2xl px-3.5 py-2.5 shadow-2xl">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-red-600 border-2 border-amber-300 flex items-center justify-center shrink-0 shadow">
+              <Store className="w-5 h-5 text-amber-200" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-bengali text-lg sm:text-xl font-extrabold text-amber-300 leading-tight">
+                <h2 className="font-bengali text-base sm:text-lg font-extrabold text-amber-300 leading-tight">
                   নিলয় হিরো শোরুম • NILOY HERO SHOWROOM
                 </h2>
                 <span className="bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-[11px] font-bengali font-bold px-2 py-0.5 rounded-md">
-                  স্যালুট বস! স্বাগতম!
+                  বাইক-ভিত্তিক টি-শার্ট ({hud.unlockedBikes.length}/4 আনলক)
                 </span>
               </div>
-              <p className="text-xs text-slate-200 mt-0.5">
-                নিলয় মোটরস লি. টিম আপনাকে স্যালুট জানাচ্ছে — বাইক বেছে নিলেই সাথে সাথে খেলা শুরু হবে!
+              <p className="text-[11px] sm:text-xs text-slate-200 mt-0.5">
+                যে বাইক বেছে নেবেন, সেই মডেলের হিরো টি-শার্ট অটোমেটিক রাইডারের গায়ে পরিবর্তন হবে!
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="hidden bg-slate-900 border border-amber-400/60 rounded-xl px-3.5 py-2 text-right">
-              <div className="font-bengali text-[11px] font-bold text-amber-300">হিরো ব্যাংক (Hero Bank)</div>
-              <div className="text-lg sm:text-xl font-extrabold tabular-nums text-white leading-tight">
+          <div className="flex items-center gap-2">
+            <div className="bg-slate-900 border border-amber-400/60 rounded-xl px-3 py-1.5 text-right">
+              <div className="font-bengali text-[10px] font-bold text-amber-300">হিরো ব্যাংক (Hero Bank)</div>
+              <div className="text-base sm:text-lg font-extrabold tabular-nums text-white leading-tight">
                 {hud.bankScore.toLocaleString()} <span className="text-xs font-bold text-amber-400">pts</span>
               </div>
             </div>
@@ -421,7 +645,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 setShowroomFeedback(null);
                 onCloseShowroom();
               }}
-              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-500 hover:border-amber-300 text-white px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer"
+              className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-500 hover:border-amber-300 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 text-amber-300" />
               <span className="font-bengali">ফিরুন</span>
@@ -430,18 +654,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
 
-        {/* Center space keeps the rotating 3D bike partly visible on desktop, cards below */}
-        <div className="max-w-5xl w-full mx-auto my-auto pt-3 space-y-2.5">
+        {/* Same-page 4 Bike Cards — each bike paired 1-to-1 with its matching Rider T-Shirt */}
+        <div className="max-w-6xl w-full mx-auto my-auto pt-2.5 space-y-2.5">
           {showroomFeedback && (
-            <div className="bg-amber-400 text-slate-950 border-2 border-slate-950 rounded-xl px-4 py-2 text-center font-bengali text-sm font-extrabold shadow-lg">
+            <div className="bg-amber-400 text-slate-950 border-2 border-slate-950 rounded-xl px-4 py-1.5 text-center font-bengali text-xs sm:text-sm font-extrabold shadow-lg">
               {showroomFeedback}
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             {BIKE_ORDER.map((bikeId) => {
               const spec = BIKE_SPECS[bikeId];
+              const pairedJersey = JERSEY_SPECS[spec.jerseyId];
               const isOwned = hud.unlockedBikes.includes(bikeId);
+              const isNextUnlock = hud.nextUnlockBikeId === bikeId;
+              const progressionLocked = !isOwned && !isNextUnlock;
               const isEquipped = hud.equippedBikeId === bikeId;
               const canAfford = hud.bankScore >= spec.cost;
               const remaining = Math.max(0, spec.cost - hud.bankScore);
@@ -450,30 +677,44 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               return (
                 <div
                   key={bikeId}
-                  className={`flex flex-col justify-between rounded-2xl p-4 shadow-2xl border-2 transition-colors ${
+                  onClick={progressionLocked ? undefined : () => handleBikeAction(bikeId)}
+                  role="button"
+                  aria-disabled={progressionLocked}
+                  tabIndex={progressionLocked ? -1 : 0}
+                  onKeyDown={(e) => {
+                    if (!progressionLocked && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      handleBikeAction(bikeId);
+                    }
+                  }}
+                  className={`flex flex-col justify-between rounded-2xl p-3 shadow-2xl border-2 transition-colors ${
+                    progressionLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
+                  } ${
                     isEquipped
-                      ? 'bg-slate-950/95 border-emerald-400'
+                      ? 'bg-slate-950/95 border-emerald-400 shadow-[0_0_22px_rgba(52,211,153,0.22)]'
                       : isOwned
-                        ? 'bg-slate-950/92 border-sky-400/70'
-                        : canAfford
-                          ? 'bg-slate-950/95 border-amber-400'
-                          : 'bg-slate-950/90 border-slate-700'
+                        ? 'bg-slate-950/92 border-sky-400/70 hover:border-sky-300'
+                        : isNextUnlock && canAfford
+                          ? 'bg-slate-950/95 border-amber-400 hover:border-amber-200'
+                          : 'bg-slate-950/90 border-slate-700 hover:border-slate-500'
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <span
-                        className="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-md text-slate-950"
+                        className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md text-slate-950"
                         style={{ backgroundColor: spec.accentHex }}
                       >
-                        Tier {spec.tier}
+                        Tier {spec.tier} · {spec.ccLabel}
                       </span>
                       {isEquipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 font-bengali">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> ব্যবহৃত হচ্ছে
+                          <CheckCircle2 className="w-3.5 h-3.5" /> চালু
                         </span>
                       ) : isOwned ? (
-                        <span className="text-xs font-bold text-sky-300 font-bengali">মালিকানাধীন (Owned)</span>
+                        <span className="text-xs font-bold text-sky-300 font-bengali">আনলকড</span>
+                      ) : progressionLocked ? (
+                        <span className="text-[10px] font-bold text-slate-400 font-bengali">আগের বাইক আগে</span>
                       ) : (
                         <span className="text-xs font-extrabold tabular-nums text-amber-300">
                           {spec.cost.toLocaleString()} pts
@@ -481,73 +722,107 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       )}
                     </div>
 
-                    <div className="bg-slate-900/95 border border-slate-800 rounded-xl px-3 py-2 mb-2.5">
+                    {/* Paired Bike Silhouette + Matching Rider T-Shirt Side-by-Side */}
+                    <div className="bg-slate-900/95 border border-slate-800 rounded-xl px-2 py-1.5 mb-2 grid grid-cols-[1fr_auto] items-center gap-2">
                       <BikeSilhouetteSVG accentHex={spec.accentHex} tier={spec.tier} />
+                      <div className="flex flex-col items-center border-l border-slate-800 pl-2">
+                        <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-12 h-11" />
+                        <span className="text-[9px] font-bold text-slate-300 leading-none mt-0.5">+ টি-শার্ট</span>
+                      </div>
                     </div>
 
-                    <h3 className="font-bengali text-lg font-extrabold text-white leading-snug">{spec.nameBn}</h3>
-                    <p className="text-xs font-semibold text-slate-400">{spec.nameEn}</p>
+                    <h3 className="font-bengali text-base font-extrabold text-white leading-snug">{spec.nameBn}</h3>
+                    <p className="text-[11px] font-semibold text-slate-400">{spec.nameEn}</p>
+
+                    <div className="mt-1.5 flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/80 rounded-lg px-2 py-1 text-[10px]">
+                      <Shirt className="w-3 h-3 text-amber-300 shrink-0" />
+                      <span className="font-bengali text-slate-300 truncate">
+                        টি-শার্ট: <strong className="text-white">{pairedJersey.nameEn}</strong>
+                      </span>
+                    </div>
 
                     {/* Smash Power Box */}
-                    <div className="mt-2 bg-red-950/65 border border-red-400/40 rounded-lg px-2.5 py-1.5 flex items-start gap-2">
-                      <Shield className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                      <div className="text-xs leading-snug">
+                    <div className="mt-1.5 bg-red-950/65 border border-red-400/40 rounded-lg px-2 py-1 flex items-start gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                      <div className="text-[11px] leading-snug">
                         <div className="font-bengali font-bold text-amber-200">{spec.smashSummaryBn}</div>
-                        <div className="text-[11px] text-slate-300">{spec.smashSummaryEn}</div>
+                        <div className="text-[10px] text-slate-300">{spec.smashSummaryEn}</div>
                       </div>
                     </div>
 
                     {/* Specs Grid */}
-                    <div className="grid grid-cols-2 gap-1.5 mt-2.5 text-xs">
-                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                    <div className="grid grid-cols-2 gap-1.5 mt-2 text-xs">
+                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1">
                         <div className="text-[10px] text-slate-400 flex items-center gap-1">
                           <Clock className="w-3 h-3 text-sky-400" /> কম্বো / নাইট্রো
                         </div>
-                        <div className="font-bold tabular-nums text-white mt-0.5">
+                        <div className="font-bold tabular-nums text-white mt-0.5 text-[11px]">
                           {spec.comboHoldSec}s <span className="text-sky-300">/ {spec.nitroDurationSec}s</span>
                         </div>
                       </div>
 
-                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                      <div className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1">
                         <div className="text-[10px] text-slate-400 flex items-center gap-1">
                           <Gauge className="w-3 h-3 text-amber-400" /> সর্বোচ্চ গতি
                         </div>
-                        <div className="font-bold tabular-nums text-amber-300 mt-0.5">{topSpeedKmh} km/h</div>
+                        <div className="font-bold tabular-nums text-amber-300 mt-0.5 text-[11px]">{topSpeedKmh} km/h</div>
                       </div>
                     </div>
                   </div>
 
                   {/* CTA Button */}
-                  <div className="mt-3">
+                  <div className="mt-2.5">
                     {isEquipped ? (
                       <button
                         type="button"
-                        onClick={() => handleBikeAction(bikeId)}
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-200 text-white font-bold text-sm cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleBikeAction(bikeId);
+                        }}
+                        className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-200 text-white font-bold text-xs cursor-pointer"
                       >
                         <span className="font-bengali">বর্তমান বাইক · চালান (PLAY)</span>
                       </button>
                     ) : isOwned ? (
                       <button
                         type="button"
-                        onClick={() => handleBikeAction(bikeId)}
-                        className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 border border-sky-200 text-white font-bold text-sm cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleBikeAction(bikeId);
+                        }}
+                        className="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 border border-sky-200 text-white font-bold text-xs cursor-pointer"
                       >
-                        <span className="font-bengali">এই বাইক চালান (EQUIP FREE)</span>
+                        <span className="font-bengali">বাইক ও টি-শার্ট নিন</span>
+                      </button>
+                    ) : progressionLocked ? (
+                      <button
+                        type="button"
+                        disabled
+                        title="আগের বাইকটি আগে আনলক করুন"
+                        className="w-full py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-not-allowed"
+                      >
+                        <Lock className="w-3.5 h-3.5 text-amber-400" />
+                        <span className="font-bengali">আগের বাইকটি আগে আনলক করুন</span>
                       </button>
                     ) : canAfford ? (
                       <button
                         type="button"
-                        onClick={() => handleBikeAction(bikeId)}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 border border-amber-200 text-slate-950 font-extrabold text-sm cursor-pointer shadow-lg"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleBikeAction(bikeId);
+                        }}
+                        className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 border border-amber-200 text-slate-950 font-extrabold text-xs cursor-pointer shadow-lg"
                       >
-                        <span className="font-bengali">আপগ্রেড করুন</span> (-{spec.cost.toLocaleString()} pts)
+                        <span className="font-bengali">কিনুন ও চালান</span> (-{spec.cost.toLocaleString()})
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleBikeAction(bikeId)}
-                        className="w-full py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer hover:border-slate-500"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleBikeAction(bikeId);
+                        }}
+                        className="w-full py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer hover:border-slate-500"
                       >
                         <Lock className="w-3.5 h-3.5 text-amber-400" />
                         <span className="font-bengali tabular-nums">
@@ -732,7 +1007,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="text-base font-bold tabular-nums text-white">{hud.bestScore.toLocaleString()}</span>
             </div>
 
-            <div className="hidden items-center gap-2 bg-slate-950/88 border border-emerald-400/55 px-3.5 py-2 rounded-xl shadow-lg">
+            <div className="flex items-center gap-2 bg-slate-950/88 border border-emerald-400/55 px-3.5 py-2 rounded-xl shadow-lg">
               <Store className="w-4 h-4 text-emerald-400" />
               <span className="font-bengali text-xs font-bold text-emerald-200">হিরো ব্যাংক</span>
               <span className="text-base font-bold tabular-nums text-amber-300">{hud.bankScore.toLocaleString()}</span>
@@ -831,31 +1106,112 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-bengali font-semibold leading-snug">
-                সব গাড়ি সিগনাল মানবে — আপনি <strong className="text-amber-300">নিয়ম ভেঙে</strong> এগিয়ে যান! ১,০০,০০০ ও ২,০০,০০০ পয়েন্টে <strong className="text-emerald-300">নিলয় হিরো শোরুমে</strong> গিয়ে বড় বাইক নিন — বাস-ট্যাংকারও চুরমার!
+                স্কোর <strong className="text-amber-300">১,০০K, ২,০০K ও ৩,০০K</strong> হলেই <strong className="text-emerald-300">অটো বাইক বদলের</strong> অপশন আসবে — বাইক বদলালেই ম্যাচিং হিরো টি-শার্টও অটো বদলে যাবে!
               </span>
             </div>
 
-            {/* Equipped Bike + Showroom Button */}
-            <div className="flex items-center justify-between gap-2 bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2">
-              <div className="min-w-0">
-                <div className="text-[11px] text-slate-400 font-bengali">
-                  বর্তমান বাইক (Tier {activeBike.tier})
+            {/* Bike-Wise 1-Tap Garage (Bikes + Auto Paired T-Shirts on same page) */}
+            <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-slate-400 font-bengali">
+                    বর্তমান বাইক ({activeBike.ccLabel}) ·{' '}
+                    <span className="text-sky-300">{JERSEY_SPECS[hud.equippedJerseyId].nameEn}</span>
+                  </div>
+                  <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
                 </div>
-                <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
+                <button
+                  type="button"
+                  onClick={onOpenShowroom}
+                  className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border ${
+                    canAffordNext
+                      ? 'bg-amber-400 text-slate-950 border-amber-100 shadow-md'
+                      : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50'
+                  }`}
+                >
+                  <Store className="w-4 h-4" />
+                  <span className="font-bengali">নিলয় হিরো শোরুম</span>
+                  {canAffordNext && <span className="text-[10px] uppercase">(UPGRADE!)</span>}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onOpenShowroom}
-                className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border ${
-                  canAffordNext
-                    ? 'bg-amber-400 text-slate-950 border-amber-100 shadow-md'
-                    : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50'
-                }`}
-              >
-                <Store className="w-4 h-4" />
-                <span className="font-bengali">নিলয় হিরো শোরুম</span>
-                {canAffordNext && <span className="text-[10px] uppercase">(UPGRADE!)</span>}
-              </button>
+
+              {/* 1-Tap 4-Bike + Auto T-Shirt Bar directly on Menu */}
+              <div className="pt-1.5 border-t border-slate-800">
+                <div className="flex items-center justify-between text-[10px] mb-1">
+                  <span className="font-bengali font-bold text-amber-300 flex items-center gap-1">
+                    <Shirt className="w-3 h-3" /> বাইক বদলালেই টি-শার্ট অটো বদলাবে (১-ট্যাপ)
+                  </span>
+                  <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {BIKE_ORDER.map((bikeId) => {
+                    const spec = BIKE_SPECS[bikeId];
+                    const isOwned = hud.unlockedBikes.includes(bikeId);
+                    const isNextUnlock = hud.nextUnlockBikeId === bikeId;
+                    const progressionLocked = !isOwned && !isNextUnlock;
+                    const isEquipped = hud.equippedBikeId === bikeId;
+                    const canAfford = isNextUnlock && hud.bankScore >= spec.cost;
+
+                    return (
+                      <button
+                        key={bikeId}
+                        type="button"
+                        onClick={() => handleBikeAction(bikeId)}
+                        disabled={progressionLocked}
+                        title={
+                          progressionLocked
+                            ? `${spec.nameEn} — unlock the previous bike first`
+                            : `${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`
+                        }
+                        className={`flex flex-col items-center rounded-lg px-1 py-1 border text-center transition-all ${
+                          progressionLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer active:scale-[0.97]'
+                        } ${
+                          isEquipped
+                            ? 'bg-emerald-950/85 border-emerald-400 shadow-sm'
+                            : isOwned
+                              ? 'bg-slate-950/85 border-sky-400/60 hover:border-sky-300'
+                              : canAfford && isNextUnlock
+                                ? 'bg-amber-950/60 border-amber-400 hover:bg-amber-900/60'
+                                : 'bg-slate-950/75 border-slate-700 hover:border-slate-500'
+                        }`}
+                      >
+                        <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
+                        <span className="text-[10px] font-extrabold text-white leading-tight mt-0.5">
+                          {spec.ccLabel}
+                        </span>
+                        <span
+                          className={`text-[9px] font-bold leading-tight ${
+                            isEquipped
+                              ? 'text-emerald-300'
+                              : isOwned
+                                ? 'text-sky-300'
+                                : progressionLocked
+                                  ? 'text-slate-400'
+                                  : canAfford
+                                    ? 'text-amber-300'
+                                    : 'text-slate-400'
+                          }`}
+                        >
+                          {isEquipped
+                            ? '✓ চালু'
+                            : isOwned
+                              ? 'চালান'
+                              : progressionLocked
+                                ? '🔒 আগে'
+                              : canAfford
+                                ? `নিন (${Math.round(spec.cost / 1000)}K)`
+                                : `🔒 ${Math.round(spec.cost / 1000)}K`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {menuBikeFeedback && (
+                  <p className="font-bengali text-[10px] font-bold text-amber-300 text-center mt-1">
+                    {menuBikeFeedback}
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* 4 Time-of-Day GTA Environments */}
@@ -1013,6 +1369,40 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 KM/H
               </span>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Auto Bike Change Option Banner when player earns enough score mid-ride */}
+      {hud.gameState === GameState.PLAYING && affordableUpgradeBike && hud.affordableNextBikeId && (
+        <div className="pointer-events-auto fixed inset-x-0 top-[calc(max(0.35rem,env(safe-area-inset-top,0px))+74px)] z-30 flex justify-center px-2">
+          <div className="flex items-center gap-2 bg-slate-950/92 border-2 border-amber-400 rounded-xl px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] max-w-md">
+            <div className="w-9 h-8 rounded-lg bg-slate-900 border border-slate-700 p-0.5 shrink-0 flex items-center justify-center">
+              <JerseyPreviewSVG jerseyId={affordableUpgradeBike.jerseyId} className="w-full h-full" />
+            </div>
+            <div className="min-w-0 leading-tight">
+              <div className="text-[10px] font-bengali font-extrabold text-amber-300">
+                নতুন বাইক রেডি! ({affordableUpgradeBike.cost.toLocaleString()} pts)
+              </div>
+              <div className="font-bengali text-[11px] font-bold text-white truncate">
+                {affordableUpgradeBike.nameBn} + ম্যাচিং টি-শার্ট
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onAutoUpgradeBike(hud.affordableNextBikeId!)}
+              className="shrink-0 bg-gradient-to-r from-amber-400 to-emerald-400 hover:from-amber-300 hover:to-emerald-300 active:scale-[0.97] text-slate-950 font-bengali font-extrabold text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg border border-white/70 cursor-pointer shadow"
+            >
+              আপডেট (U)
+            </button>
+            <button
+              type="button"
+              onClick={() => onDismissUpgradePrompt(hud.affordableNextBikeId!)}
+              aria-label="Close upgrade prompt"
+              className="shrink-0 text-slate-400 hover:text-white text-xs font-bold px-1 py-0.5 cursor-pointer"
+            >
+              ✕
+            </button>
           </div>
         </div>
       )}

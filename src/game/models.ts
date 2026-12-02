@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import type { ProceduralTextureSet } from './textures';
-import { GAME_CONFIG, VEHICLE_SPECS, type BikeTierId, type TrafficLightPhase, type VehicleKind } from './types';
+import {
+  BIKE_SPECS,
+  GAME_CONFIG,
+  JERSEY_SPECS,
+  VEHICLE_SPECS,
+  type BikeTierId,
+  type JerseyId,
+  type TrafficLightPhase,
+  type VehicleKind,
+} from './types';
 
 export interface HeroBikeRig {
   group: THREE.Group;
@@ -14,6 +23,7 @@ export interface HeroBikeRig {
   brakeLightMat: THREE.MeshStandardMaterial;
   headlightLensMat: THREE.MeshStandardMaterial;
   boostFlame: THREE.Mesh;
+  applyJersey: (textures: ProceduralTextureSet, jerseyId: JerseyId) => void;
 }
 
 export interface TrafficModelRig {
@@ -180,10 +190,345 @@ function makeSportBikeWheel(outerRadius: number, tubeRadius: number, isFront: bo
   return wheel;
 }
 
+interface TailoredTorsoOpts {
+  height: number;
+  chestHalfW: number;
+  waistHalfW: number;
+  hemHalfW: number;
+  chestDepth: number;
+  waistDepth: number;
+  neckHalfW: number;
+  shoulderDrop: number;
+  frontNeckScoop: number;
+  backNeckScoop: number;
+  hemCurve: number;
+  tuckInBottom: boolean;
+  frontFacesPlusZ: boolean;
+}
+
+const JERSEY_NECK_FRAC = 0.38;
+
+function evalTorsoHalfW(v: number, opts: TailoredTorsoOpts): number {
+  const { hemHalfW, waistHalfW, chestHalfW } = opts;
+  const shoulderHalfW = chestHalfW * 1.02;
+  const smooth = (a: number, b: number, t: number) => {
+    const s = t * t * (3 - 2 * t);
+    return a + (b - a) * s;
+  };
+  if (v < 0.26) return smooth(hemHalfW, waistHalfW, v / 0.26);
+  if (v < 0.64) return smooth(waistHalfW, chestHalfW, (v - 0.26) / 0.38);
+  if (v < 0.88) return smooth(chestHalfW, shoulderHalfW, (v - 0.64) / 0.24);
+  return smooth(shoulderHalfW, shoulderHalfW * 0.95, (v - 0.88) / 0.12);
+}
+
+function evalTorsoTopY(s: number, isFront: boolean, opts: TailoredTorsoOpts): number {
+  const absS = Math.abs(s);
+  const halfH = opts.height * 0.5;
+  const scoop = isFront ? opts.frontNeckScoop : opts.backNeckScoop;
+  if (absS <= JERSEY_NECK_FRAC) {
+    const tn = absS / JERSEY_NECK_FRAC;
+    return halfH - scoop * (1 - tn * tn);
+  }
+  const ts = (absS - JERSEY_NECK_FRAC) / (1 - JERSEY_NECK_FRAC);
+  return halfH - opts.shoulderDrop * Math.pow(ts, 0.92);
+}
+
+function evalTorsoBottomY(s: number, opts: TailoredTorsoOpts): number {
+  return -opts.height * 0.5 - opts.hemCurve * (1 - s * s);
+}
+
+function buildTailoredJerseyTorsoGeometry(opts: TailoredTorsoOpts): THREE.BufferGeometry {
+  const ROWS = 20;
+  const COLS = 18;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const frontIndices: number[] = [];
+  const backIndices: number[] = [];
+  const innerIndices: number[] = [];
+
+  const evalDepthScale = (v: number): number => {
+    const smooth = (a: number, b: number, t: number) => {
+      const s = t * t * (3 - 2 * t);
+      return a + (b - a) * s;
+    };
+    const baseRatio = opts.waistDepth / opts.chestDepth;
+    if (v < 0.26) return smooth(opts.tuckInBottom ? baseRatio * 0.78 : baseRatio * 0.92, baseRatio, v / 0.26);
+    if (v < 0.68) return smooth(baseRatio, 1.04, (v - 0.26) / 0.42);
+    return smooth(1.04, 0.72, (v - 0.68) / 0.32);
+  };
+
+  const addPanel = (isFront: boolean): number[][] => {
+    const grid: number[][] = [];
+    const zSign = isFront ? (opts.frontFacesPlusZ ? 1 : -1) : (opts.frontFacesPlusZ ? -1 : 1);
+
+    for (let r = 0; r <= ROWS; r++) {
+      const v = r / ROWS;
+      const hw = evalTorsoHalfW(v, opts);
+      const dScale = evalDepthScale(v);
+      const rowVerts: number[] = [];
+
+      for (let c = 0; c <= COLS; c++) {
+        const s = -1 + (2 * c) / COLS;
+        const absS = Math.abs(s);
+        const x = s * hw;
+        const botY = evalTorsoBottomY(s, opts);
+        const topY = evalTorsoTopY(s, isFront, opts);
+        const y = THREE.MathUtils.lerp(botY, topY, v);
+
+        // Rounded anatomical ribcage/chest cross-section (zero rectangular box corners)
+        const sideRound = Math.pow(Math.max(0, 1 - s * s), 0.46);
+        let depth = opts.chestDepth * dScale * sideRound;
+
+        // Subtle anatomical pectoral / shoulder-blade / spine & fabric drape detail
+        if (isFront) {
+          const pecBell = Math.sin(THREE.MathUtils.clamp((v - 0.48) / 0.38, 0, 1) * Math.PI);
+          depth += opts.chestDepth * 0.12 * pecBell * Math.exp(-Math.pow(absS - 0.38, 2) * 8);
+        } else {
+          const backBell = Math.sin(THREE.MathUtils.clamp((v - 0.44) / 0.44, 0, 1) * Math.PI);
+          const spineGroove = Math.exp(-s * s * 16);
+          const scapula = Math.exp(-Math.pow(absS - 0.42, 2) * 10);
+          depth += opts.chestDepth * backBell * (0.09 * scapula - 0.11 * spineGroove);
+        }
+
+        if (!opts.tuckInBottom) {
+          const drape = Math.pow(1 - v, 2) * Math.sin(s * 9.5) * 0.0045;
+          depth += drape;
+        }
+
+        // Blend top boundary smoothly: open oval at crew-neck, stitched flat ridge along shoulders
+        if (v > 0.82) {
+          const tTop = (v - 0.82) / 0.18;
+          const sBlend = tTop * tTop * (3 - 2 * tTop);
+          const neckOpening =
+            absS < JERSEY_NECK_FRAC
+              ? opts.chestDepth * 0.52 * Math.sqrt(Math.max(0, 1 - Math.pow(absS / JERSEY_NECK_FRAC, 2)))
+              : 0;
+          depth = THREE.MathUtils.lerp(depth, neckOpening, sBlend);
+        }
+
+        const z = zSign * Math.max(0, depth);
+        const idx = positions.length / 3;
+        positions.push(x, y, z);
+
+        // Map texture left-to-right cleanly on whichever face viewer looks at
+        const u = zSign > 0 ? (s + 1) * 0.5 : (1 - s) * 0.5;
+        uvs.push(u, v);
+        rowVerts.push(idx);
+      }
+      grid.push(rowVerts);
+    }
+
+    const targetList = isFront ? frontIndices : backIndices;
+    const flipWinding = zSign < 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const a = grid[r][c];
+        const b = grid[r][c + 1];
+        const d = grid[r + 1][c + 1];
+        const e = grid[r + 1][c];
+        if (!flipWinding) {
+          targetList.push(a, b, d, a, d, e);
+        } else {
+          targetList.push(a, d, b, a, e, d);
+        }
+      }
+    }
+    return grid;
+  };
+
+  const frontGrid = addPanel(true);
+  const backGrid = addPanel(false);
+
+  // Build dark inner-neck fabric liner inside the crew-neck opening (for realistic 3D collar depth)
+  const neckCols: number[] = [];
+  for (let c = 0; c <= COLS; c++) {
+    const s = -1 + (2 * c) / COLS;
+    if (Math.abs(s) <= JERSEY_NECK_FRAC + 0.02) neckCols.push(c);
+  }
+  if (neckCols.length >= 2) {
+    const neckDepthY = opts.height * 0.11;
+    const backZSign = opts.frontFacesPlusZ ? -1 : 1;
+    const innerTopRow: number[] = [];
+    const innerBotRow: number[] = [];
+    for (const c of neckCols) {
+      const s = -1 + (2 * c) / COLS;
+      const hw = evalTorsoHalfW(1, opts);
+      const x = s * hw * 0.96;
+      const topY = evalTorsoTopY(s, false, opts) - 0.004;
+      const tn = Math.min(1, Math.abs(s) / JERSEY_NECK_FRAC);
+      const zCurve = backZSign * opts.chestDepth * 0.48 * Math.sqrt(Math.max(0, 1 - tn * tn));
+      const iTop = positions.length / 3;
+      positions.push(x, topY, zCurve);
+      uvs.push((s + 1) * 0.5, 0.95);
+      innerTopRow.push(iTop);
+
+      const iBot = positions.length / 3;
+      positions.push(x * 0.88, topY - neckDepthY, zCurve * 0.72);
+      uvs.push((s + 1) * 0.5, 0.72);
+      innerBotRow.push(iBot);
+    }
+    const faceFront = backZSign < 0; // inner back collar faces +Z when back is -Z
+    for (let k = 0; k < innerTopRow.length - 1; k++) {
+      const t0 = innerTopRow[k];
+      const t1 = innerTopRow[k + 1];
+      const b1 = innerBotRow[k + 1];
+      const b0 = innerBotRow[k];
+      if (faceFront) {
+        innerIndices.push(b0, b1, t1, b0, t1, t0);
+      } else {
+        innerIndices.push(b0, t1, b1, b0, t0, t1);
+      }
+    }
+  }
+
+  // Close bottom hem cleanly on pickup jersey so underside never looks hollow
+  if (!opts.tuckInBottom) {
+    const fRow = frontGrid[0];
+    const bRow = backGrid[0];
+    const hemCenterRow: number[] = [];
+    for (let c = 0; c <= COLS; c++) {
+      const s = -1 + (2 * c) / COLS;
+      const hw = evalTorsoHalfW(0, opts);
+      const idx = positions.length / 3;
+      positions.push(s * hw * 0.92, evalTorsoBottomY(s, opts) + 0.02, 0);
+      uvs.push(0.5, 0.05);
+      hemCenterRow.push(idx);
+    }
+    const frontIsPlus = opts.frontFacesPlusZ;
+    for (let c = 0; c < COLS; c++) {
+      if (frontIsPlus) {
+        innerIndices.push(fRow[c], hemCenterRow[c], hemCenterRow[c + 1], fRow[c], hemCenterRow[c + 1], fRow[c + 1]);
+        innerIndices.push(bRow[c], hemCenterRow[c + 1], hemCenterRow[c], bRow[c], bRow[c + 1], hemCenterRow[c + 1]);
+      } else {
+        innerIndices.push(fRow[c], hemCenterRow[c + 1], hemCenterRow[c], fRow[c], fRow[c + 1], hemCenterRow[c + 1]);
+        innerIndices.push(bRow[c], hemCenterRow[c], hemCenterRow[c + 1], bRow[c], hemCenterRow[c + 1], bRow[c + 1]);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+
+  const allIndices = [...frontIndices, ...backIndices, ...innerIndices];
+  geo.setIndex(allIndices);
+  geo.addGroup(0, frontIndices.length, 0);
+  geo.addGroup(frontIndices.length, backIndices.length, 1);
+  if (innerIndices.length > 0) {
+    geo.addGroup(frontIndices.length + backIndices.length, innerIndices.length, 2);
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function buildCrewCollarGeometry(opts: TailoredTorsoOpts, tubeRadius: number): THREE.TubeGeometry {
+  const hw = evalTorsoHalfW(1, opts);
+  const neckHalfX = JERSEY_NECK_FRAC * hw;
+  const neckDepthZ = opts.chestDepth * 0.52;
+  const pts: THREE.Vector3[] = [];
+  const N = 28;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const cosA = Math.cos(a);
+    const sinA = Math.sin(a);
+    const s = cosA * JERSEY_NECK_FRAC;
+    const isFront = opts.frontFacesPlusZ ? sinA >= 0 : sinA <= 0;
+    const y = evalTorsoTopY(s, isFront, opts) + 0.002;
+    pts.push(new THREE.Vector3(cosA * neckHalfX, y, sinA * neckDepthZ));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  return new THREE.TubeGeometry(curve, 36, tubeRadius, 8, true);
+}
+
+function buildLoftedSleeveGeometry(
+  points: THREE.Vector3[],
+  profileAt: (t: number) => { rOut: number; rPerp: number },
+  radialSegs: number,
+  tubularSegs: number,
+  isLeft: boolean,
+  capWrist = false
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const outHint = new THREE.Vector3(isLeft ? -1 : 1, 0.35, 0).normalize();
+  const ringStarts: number[] = [];
+
+  for (let i = 0; i <= tubularSegs; i++) {
+    const t = i / tubularSegs;
+    const center = curve.getPointAt(t);
+    const tangent = curve.getTangentAt(t).normalize();
+    const outAxis = outHint.clone().addScaledVector(tangent, -outHint.dot(tangent));
+    if (outAxis.lengthSq() < 1e-5) {
+      outAxis.set(isLeft ? -1 : 1, 0, 0);
+    } else {
+      outAxis.normalize();
+    }
+    const perpAxis = new THREE.Vector3().crossVectors(tangent, outAxis).normalize();
+    const { rOut, rPerp } = profileAt(t);
+
+    ringStarts.push(positions.length / 3);
+    for (let j = 0; j <= radialSegs; j++) {
+      const u = j / radialSegs;
+      const phi = (u - 0.5) * Math.PI * 2; // phi=0 (u=0.5) points along outAxis
+      const c = Math.cos(phi);
+      const s = Math.sin(phi);
+      const px = center.x + outAxis.x * rOut * c + perpAxis.x * rPerp * s;
+      const py = center.y + outAxis.y * rOut * c + perpAxis.y * rPerp * s;
+      const pz = center.z + outAxis.z * rOut * c + perpAxis.z * rPerp * s;
+      positions.push(px, py, pz);
+      uvs.push(u, 1 - t);
+    }
+  }
+
+  for (let i = 0; i < tubularSegs; i++) {
+    const r0 = ringStarts[i];
+    const r1 = ringStarts[i + 1];
+    for (let j = 0; j < radialSegs; j++) {
+      const a = r0 + j;
+      const b = r1 + j;
+      const c = r1 + j + 1;
+      const d = r0 + j + 1;
+      indices.push(a, d, c, a, c, b);
+    }
+  }
+
+  if (capWrist) {
+    const endCenter = curve.getPointAt(1);
+    const endTan = curve.getTangentAt(1).normalize();
+    const capCenterIdx = positions.length / 3;
+    positions.push(
+      endCenter.x - endTan.x * 0.015,
+      endCenter.y - endTan.y * 0.015,
+      endCenter.z - endTan.z * 0.015
+    );
+    uvs.push(0.5, 0.02);
+    const lastRing = ringStarts[tubularSegs];
+    for (let j = 0; j < radialSegs; j++) {
+      indices.push(lastRing + j, lastRing + j + 1, capCenterIdx);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 export function buildHeroMotorcycle(
   textures: ProceduralTextureSet,
-  bikeId: BikeTierId = 'glamour_125'
+  bikeId: BikeTierId = 'glamour_125',
+  jerseyIdOverride?: JerseyId
 ): HeroBikeRig {
+  const jerseyId: JerseyId = jerseyIdOverride ?? BIKE_SPECS[bikeId].jerseyId;
   const root = new THREE.Group();
   root.scale.setScalar(GAME_CONFIG.BIKE_SCALE);
   addContactShadow(root, textures.contactShadow, 1.65, 3.0);
@@ -191,21 +536,24 @@ export function buildHeroMotorcycle(
   const leanGroup = new THREE.Group();
   root.add(leanGroup);
 
-  const isXtreme = bikeId === 'xtreme_160r';
+  const isThriller = bikeId === 'thriller_160r';
+  const isXtreme160 = bikeId === 'xtreme_160r';
   const isKarizma = bikeId === 'karizma_210';
+  const isMidSport = isThriller || isXtreme160;
 
   const tankTex = isKarizma
     ? textures.heroTankKarizma
-    : isXtreme
-      ? textures.heroTankXtreme
-      : textures.heroTank;
+    : isThriller
+      ? textures.heroTankThriller
+      : isXtreme160
+        ? textures.heroTankXtreme
+        : textures.heroTank;
 
-  const primaryTint = isKarizma ? 0x059669 : isXtreme ? 0x1e293b : 0xdc2626;
-  const cowlColor = isKarizma ? 0x047857 : isXtreme ? 0xf59e0b : 0xb91c1c;
-  const trimAccentColor = isKarizma ? 0xfacc15 : isXtreme ? 0xef4444 : 0xf59e0b;
+  const cowlColor = isKarizma ? 0xecc914 : isThriller ? 0x062940 : isXtreme160 ? 0xdc1e26 : 0x374151;
+  const trimAccentColor = isKarizma ? 0x09090b : isThriller ? 0xbfe229 : isXtreme160 ? 0xe5e7eb : 0xdc2626;
 
   const redPaint = new THREE.MeshPhysicalMaterial({
-    color: isKarizma || isXtreme ? 0xffffff : primaryTint,
+    color: 0xffffff,
     roughness: 0.18,
     metalness: 0.52,
     clearcoat: 0.96,
@@ -222,7 +570,7 @@ export function buildHeroMotorcycle(
   const gunmetal = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.36, metalness: 0.78 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.14, metalness: 0.95 });
   const goldForkMat = new THREE.MeshStandardMaterial({
-    color: isKarizma ? 0xfde047 : 0xf59e0b,
+    color: isKarizma ? 0xfacc15 : isThriller ? 0xbfe229 : 0xf59e0b,
     roughness: 0.22,
     metalness: 0.88,
   });
@@ -321,20 +669,20 @@ export function buildHeroMotorcycle(
 
   for (const sx of [-0.21, 0.21]) {
     const shroud = new THREE.Mesh(
-      new THREE.BoxGeometry(isKarizma ? 0.075 : 0.05, isKarizma ? 0.32 : isXtreme ? 0.28 : 0.24, isKarizma ? 0.56 : 0.36),
-      redCowl
+      new THREE.BoxGeometry(isKarizma ? 0.08 : 0.055, isKarizma ? 0.34 : isMidSport ? 0.28 : 0.24, isKarizma ? 0.62 : 0.36),
+      isThriller ? new THREE.MeshPhysicalMaterial({ color: 0xbfe229, roughness: 0.24, metalness: 0.35, clearcoat: 0.85 }) : redCowl
     );
-    shroud.position.set(sx, isKarizma ? 0.74 : 0.78, -0.32);
+    shroud.position.set(sx, isKarizma ? 0.74 : 0.78, -0.34);
     shroud.rotation.x = 0.24;
     shroud.rotation.y = sx > 0 ? -0.15 : 0.15;
     leanGroup.add(shroud);
   }
 
   // Tier 2 / Tier 3 sculpted belly pan & aerodynamic lower fairings
-  if (isXtreme || isKarizma) {
+  if (isMidSport || isKarizma) {
     const bellyPan = new THREE.Mesh(
       new THREE.BoxGeometry(0.32, 0.16, 0.56),
-      isKarizma ? matteBlack : redCowl
+      isKarizma ? matteBlack : isThriller ? new THREE.MeshPhysicalMaterial({ color: 0xbfe229, roughness: 0.28, metalness: 0.3 }) : redCowl
     );
     bellyPan.position.set(0, 0.25, -0.06);
     bellyPan.rotation.x = -0.14;
@@ -342,20 +690,31 @@ export function buildHeroMotorcycle(
   }
 
   if (isKarizma) {
-    // Full-faired side wings + front titanium ram/bull bumper
-    for (const sx of [-0.24, 0.24]) {
-      const sideFairing = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.64), redCowl);
-      sideFairing.position.set(sx, 0.58, -0.38);
-      sideFairing.rotation.x = 0.12;
+    // Karizma XMR 210cc full-faired sport wings, black stealth louvers, & front ram guard
+    for (const sx of [-0.245, 0.245]) {
+      const sideFairing = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.46, 0.7), redCowl);
+      sideFairing.position.set(sx, 0.58, -0.42);
+      sideFairing.rotation.x = 0.14;
       leanGroup.add(sideFairing);
 
-      const goldAccent = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.07, 0.58),
-        new THREE.MeshStandardMaterial({ color: trimAccentColor, roughness: 0.25, metalness: 0.85 })
+      const blackStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.064, 0.085, 0.64),
+        new THREE.MeshStandardMaterial({ color: trimAccentColor, roughness: 0.35, metalness: 0.45 })
       );
-      goldAccent.position.set(sx, 0.62, -0.38);
-      leanGroup.add(goldAccent);
+      blackStripe.position.set(sx, 0.64, -0.42);
+      blackStripe.rotation.x = 0.14;
+      leanGroup.add(blackStripe);
+
+      const upperWing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.36), matteBlack);
+      upperWing.position.set(sx * 0.96, 0.86, -0.58);
+      upperWing.rotation.x = 0.28;
+      leanGroup.add(upperWing);
     }
+
+    const noseCowl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.34), redCowl);
+    noseCowl.position.set(0, 0.9, -0.74);
+    noseCowl.rotation.x = 0.34;
+    leanGroup.add(noseCowl);
 
     const ramBar = new THREE.Mesh(
       new THREE.TorusGeometry(0.24, 0.032, 8, 16, Math.PI),
@@ -429,7 +788,7 @@ export function buildHeroMotorcycle(
   mufflerShield.position.set(0.31, 0.46, 0.78);
   leanGroup.add(mufflerShield);
 
-  if (isXtreme || isKarizma) {
+  if (isMidSport || isKarizma) {
     // Left twin sport exhaust cannon for upgraded Hero bikes
     const mufflerL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.54, 12), gunmetal);
     mufflerL.rotation.x = Math.PI / 2 - 0.28;
@@ -446,7 +805,7 @@ export function buildHeroMotorcycle(
   leanGroup.add(exhaustTip);
 
   const flameMat = new THREE.MeshBasicMaterial({
-    color: isKarizma ? 0x34d399 : isXtreme ? 0xfbbf24 : 0x38bdf8,
+    color: isKarizma ? 0xfacc15 : isThriller ? 0xa3e635 : isXtreme160 ? 0xfb7185 : 0x38bdf8,
     transparent: true,
     opacity: 0.9,
   });
@@ -481,7 +840,7 @@ export function buildHeroMotorcycle(
   fender.rotation.x = 0.2;
   frontFork.add(fender);
 
-  const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.26), redCowl);
+  const cowl = new THREE.Mesh(new THREE.BoxGeometry(isKarizma ? 0.33 : 0.28, 0.24, 0.26), redCowl);
   cowl.position.set(0, 0.94, -0.7);
   cowl.rotation.x = 0.28;
   frontFork.add(cowl);
@@ -503,8 +862,8 @@ export function buildHeroMotorcycle(
   frontFork.add(headlightBezel);
 
   const headlightLensMat = new THREE.MeshStandardMaterial({
-    color: isKarizma ? 0xf1f7ff : isXtreme ? 0xfff8eb : 0xfff4d6,
-    emissive: isKarizma ? 0xdbeafe : isXtreme ? 0xffefd2 : 0xffe4a8,
+    color: isKarizma ? 0xfef9c3 : isMidSport ? 0xfff8eb : 0xfff4d6,
+    emissive: isKarizma ? 0xfef08a : isMidSport ? 0xffefd2 : 0xffe4a8,
     emissiveIntensity: 0.75,
     roughness: 0.08,
     metalness: 0.12,
@@ -558,86 +917,195 @@ export function buildHeroMotorcycle(
     frontFork.add(mirrorHead);
   }
 
-  // Rider (wearing Hero Motorsport T-Shirt!)
+  // Rider (Sculpted forward-leaning athletic upper body wearing faithful Hero Motorsport Jersey!)
   const riderGroup = new THREE.Group();
   leanGroup.add(riderGroup);
 
-  const jacketMat = new THREE.MeshStandardMaterial({
-    map: textures.heroRiderTshirt,
-    roughness: 0.62,
+  const initJerseySpec = JERSEY_SPECS[jerseyId];
+  const initJerseyTex = textures.riderJerseys[jerseyId];
+
+  const torsoFrontMat = new THREE.MeshStandardMaterial({
+    map: initJerseyTex.front,
+    roughness: 0.66,
+    metalness: 0.04,
+    emissive: 0xffffff,
+    emissiveMap: initJerseyTex.front,
+    emissiveIntensity: 0.16,
+    side: THREE.DoubleSide,
   });
-  const sleeveMat = new THREE.MeshStandardMaterial({
-    color: 0xdc2626,
-    roughness: 0.58,
+  const torsoBackMat = new THREE.MeshStandardMaterial({
+    map: initJerseyTex.back,
+    roughness: 0.66,
+    metalness: 0.04,
+    emissive: 0xffffff,
+    emissiveMap: initJerseyTex.back,
+    emissiveIntensity: 0.16,
+    side: THREE.DoubleSide,
   });
-  const accentMat = new THREE.MeshStandardMaterial({
-    color: trimAccentColor,
-    roughness: 0.4,
+  const innerNeckMat = new THREE.MeshStandardMaterial({
+    color: 0x27272a,
+    roughness: 0.88,
+    side: THREE.DoubleSide,
+  });
+  const collarMat = new THREE.MeshStandardMaterial({
+    color: initJerseySpec.collarHex,
+    roughness: 0.64,
+  });
+  const leftSleeveMat = new THREE.MeshStandardMaterial({
+    map: initJerseyTex.leftSleeve,
+    roughness: 0.66,
+    metalness: 0.04,
+    emissive: 0xffffff,
+    emissiveMap: initJerseyTex.leftSleeve,
+    emissiveIntensity: 0.16,
+    side: THREE.DoubleSide,
+  });
+  const rightSleeveMat = new THREE.MeshStandardMaterial({
+    map: initJerseyTex.rightSleeve,
+    roughness: 0.66,
+    metalness: 0.04,
+    emissive: 0xffffff,
+    emissiveMap: initJerseyTex.rightSleeve,
+    emissiveIntensity: 0.16,
+    side: THREE.DoubleSide,
   });
   const helmetMat = new THREE.MeshPhysicalMaterial({
-    color: isKarizma ? 0x10b981 : isXtreme ? 0xf59e0b : 0xef4444,
+    color: isKarizma ? 0xecc914 : isThriller ? 0xb6da2a : isXtreme160 ? 0xdc1e26 : 0x27272a,
     roughness: 0.15,
     metalness: 0.45,
     clearcoat: 0.94,
   });
   const visorMat = new THREE.MeshPhysicalMaterial({ color: 0x09090b, roughness: 0.08, metalness: 0.88, clearcoat: 1.0 });
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.54, 0.25), jacketMat);
-  torso.position.set(0, 1.18, 0.16);
-  torso.rotation.x = 0.44;
+  const riderTorsoOpts: TailoredTorsoOpts = {
+    height: 0.56,
+    chestHalfW: 0.212,
+    waistHalfW: 0.156,
+    hemHalfW: 0.144,
+    chestDepth: 0.126,
+    waistDepth: 0.092,
+    neckHalfW: 0.084,
+    shoulderDrop: 0.046,
+    frontNeckScoop: 0.046,
+    backNeckScoop: 0.016,
+    hemCurve: 0.014,
+    tuckInBottom: true,
+    frontFacesPlusZ: false, // Bike faces -Z, chase camera views rider's back (+Z)
+  };
+  const torsoGeo = buildTailoredJerseyTorsoGeometry(riderTorsoOpts);
+  const torso = new THREE.Mesh(torsoGeo, [torsoFrontMat, torsoBackMat, innerNeckMat]);
+  torso.position.set(0, 1.15, 0.16);
+  torso.rotation.x = -0.44; // Negative X rotates +Y forward toward -Z over the fuel tank!
   torso.castShadow = true;
   riderGroup.add(torso);
 
-  const tshirtBackPrint = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.36, 0.48),
-    new THREE.MeshBasicMaterial({ map: textures.heroRiderTshirt })
-  );
-  tshirtBackPrint.position.set(0, 1.19, 0.292);
-  tshirtBackPrint.rotation.x = 0.44;
-  riderGroup.add(tshirtBackPrint);
+  // Ribbed crew-neck collar mounted directly on torso so it tilts seamlessly with the chest
+  const collarRing = new THREE.Mesh(buildCrewCollarGeometry(riderTorsoOpts, 0.022), collarMat);
+  torso.add(collarRing);
 
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), helmetMat);
-  helmet.position.set(0, 1.52, -0.04);
+  // Neck + full-face helmet properly aligned above forward-tilted collar
+  const neckMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.78 });
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.076, 0.11, 12), neckMat);
+  neck.position.set(0, 1.44, 0.018);
+  neck.rotation.x = -0.32;
+  riderGroup.add(neck);
+
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.168, 16, 12), helmetMat);
+  helmet.position.set(0, 1.535, -0.04);
   helmet.castShadow = true;
   riderGroup.add(helmet);
 
-  const chinBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.11, 0.18), helmetMat);
-  chinBar.position.set(0, 1.44, -0.11);
+  const chinBar = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.105, 0.175), helmetMat);
+  chinBar.position.set(0, 1.455, -0.105);
   riderGroup.add(chinBar);
 
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.14), visorMat);
-  visor.position.set(0, 1.52, -0.15);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.095, 0.135), visorMat);
+  visor.position.set(0, 1.535, -0.145);
   riderGroup.add(visor);
 
-  const armGeo = new THREE.BoxGeometry(0.105, 0.42, 0.105);
   const legMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.82 });
   const bootMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.65 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
+
+  // Pelvis/hip denim base cleanly beneath the tucked jersey waist on the motorcycle seat
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.14), legMat);
+  pelvis.position.set(0, 0.835, 0.29);
+  pelvis.rotation.x = -0.16;
+  riderGroup.add(pelvis);
 
   for (const sx of [-1, 1]) {
-    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 6), sleeveMat);
-    shoulder.position.set(sx * 0.21, 1.33, 0.04);
-    riderGroup.add(shoulder);
+    const isLeft = sx < 0;
+    const armPoints = [
+      new THREE.Vector3(sx * 0.178, 1.305, 0.082), // anchored inside sloped shoulder armhole
+      new THREE.Vector3(sx * 0.268, 1.235, -0.045), // deltoid sweep
+      new THREE.Vector3(sx * 0.296, 1.135, -0.225), // natural bent elbow
+      new THREE.Vector3(sx * 0.315, 1.045, -0.475), // wrist cuff meeting riding glove
+    ];
 
-    const arm = new THREE.Mesh(armGeo, sleeveMat);
-    arm.position.set(sx * 0.26, 1.17, -0.24);
-    arm.rotation.x = 1.08;
-    arm.rotation.z = sx * 0.18;
-    riderGroup.add(arm);
+    const sleeveGeo = buildLoftedSleeveGeometry(
+      armPoints,
+      (t) => {
+        if (t < 0.25) {
+          const k = t / 0.25;
+          return { rOut: THREE.MathUtils.lerp(0.088, 0.066, k), rPerp: THREE.MathUtils.lerp(0.072, 0.058, k) };
+        }
+        if (t < 0.65) {
+          const k = (t - 0.25) / 0.4;
+          return { rOut: THREE.MathUtils.lerp(0.066, 0.055, k), rPerp: THREE.MathUtils.lerp(0.058, 0.051, k) };
+        }
+        const k = (t - 0.65) / 0.35;
+        return { rOut: THREE.MathUtils.lerp(0.055, 0.043, k), rPerp: THREE.MathUtils.lerp(0.051, 0.039, k) };
+      },
+      12,
+      16,
+      isLeft,
+      false
+    );
 
-    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.36, 0.15), legMat);
-    thigh.position.set(sx * 0.21, 0.77, 0.16);
-    thigh.rotation.x = -0.68;
+    const sleeveMesh = new THREE.Mesh(sleeveGeo, isLeft ? leftSleeveMat : rightSleeveMat);
+    sleeveMesh.castShadow = true;
+    riderGroup.add(sleeveMesh);
+
+    // Riding glove gripping handlebar
+    const glove = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.06, 0.095), gloveMat);
+    glove.position.set(sx * 0.32, 1.045, -0.52);
+    glove.rotation.x = 0.25;
+    riderGroup.add(glove);
+
+    // Thigh from hip (+Z) down forward to fuel-tank knee pocket (-Z)
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.35, 0.145), legMat);
+    thigh.position.set(sx * 0.195, 0.785, 0.17);
+    thigh.rotation.x = 0.72;
     riderGroup.add(thigh);
 
-    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.13), legMat);
-    shin.position.set(sx * 0.22, 0.54, 0.09);
-    shin.rotation.x = 0.26;
+    // Shin from knee down to footpeg boot
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.34, 0.125), legMat);
+    shin.position.set(sx * 0.205, 0.52, 0.085);
+    shin.rotation.x = -0.22;
     riderGroup.add(shin);
 
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.22), bootMat);
-    boot.position.set(sx * 0.22, 0.36, 0.08);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.108, 0.088, 0.215), bootMat);
+    boot.position.set(sx * 0.205, 0.36, 0.09);
     riderGroup.add(boot);
   }
+
+  const applyJersey = (texSet: ProceduralTextureSet, nextJerseyId: JerseyId): void => {
+    const nextSpec = JERSEY_SPECS[nextJerseyId];
+    const nextTex = texSet.riderJerseys[nextJerseyId];
+    torsoFrontMat.map = nextTex.front;
+    torsoFrontMat.emissiveMap = nextTex.front;
+    torsoFrontMat.needsUpdate = true;
+    torsoBackMat.map = nextTex.back;
+    torsoBackMat.emissiveMap = nextTex.back;
+    torsoBackMat.needsUpdate = true;
+    leftSleeveMat.map = nextTex.leftSleeve;
+    leftSleeveMat.emissiveMap = nextTex.leftSleeve;
+    leftSleeveMat.needsUpdate = true;
+    rightSleeveMat.map = nextTex.rightSleeve;
+    rightSleeveMat.emissiveMap = nextTex.rightSleeve;
+    rightSleeveMat.needsUpdate = true;
+    collarMat.color.set(nextSpec.collarHex);
+  };
 
   return {
     group: root,
@@ -651,6 +1119,7 @@ export function buildHeroMotorcycle(
     brakeLightMat,
     headlightLensMat,
     boostFlame,
+    applyJersey,
   };
 }
 
@@ -2180,9 +2649,9 @@ export function buildNiloyHeroShowroom(
   pylonBack.rotation.y = Math.PI;
   showroom.add(pylonPedestal, pylonBody, pylonFront, pylonBack);
 
-  // 5. Two Rotating Display Bikes inside the glass showroom (Thriller 160R 4V & Xtreme 250R)
+  // 5. Two Rotating Display Bikes inside the glass showroom (Thriller 160R 4V & Karizma XMR 210)
   const displayDefs: { id: BikeTierId; z: number }[] = [
-    { id: 'xtreme_160r', z: -4.4 },
+    { id: 'thriller_160r', z: -4.4 },
     { id: 'karizma_210', z: 4.4 },
   ];
   for (const def of displayDefs) {
@@ -2607,10 +3076,153 @@ export function buildHighwayDirectionGantry(tex: THREE.CanvasTexture): THREE.Gro
   return gantry;
 }
 
-export type PickupKind = 'coin' | 'fuel' | 'nitro';
+export type PickupKind = 'coin' | 'fuel' | 'nitro' | 'jersey';
 
-export function buildCollectiblePickup(kind: PickupKind): THREE.Group {
+export function buildCollectiblePickup(
+  kind: PickupKind,
+  textures?: ProceduralTextureSet,
+  jerseyId: JerseyId = 'thriller_160r'
+): THREE.Group {
   const group = new THREE.Group();
+
+  if (kind === 'jersey' && textures) {
+    const jSpec = JERSEY_SPECS[jerseyId];
+    const jTex = textures.riderJerseys[jerseyId];
+    const frontMat = new THREE.MeshStandardMaterial({
+      map: jTex.front,
+      roughness: 0.5,
+      emissive: 0xffffff,
+      emissiveMap: jTex.front,
+      emissiveIntensity: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const backMat = new THREE.MeshStandardMaterial({
+      map: jTex.back,
+      roughness: 0.5,
+      emissive: 0xffffff,
+      emissiveMap: jTex.back,
+      emissiveIntensity: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const innerLinerMat = new THREE.MeshStandardMaterial({
+      color: 0x3f3f46,
+      roughness: 0.85,
+      side: THREE.DoubleSide,
+    });
+
+    // Tailored 3D athletic motocross jersey (sloped shoulders, scooped crew-neck, tapered waist, draped hem)
+    const pickupTorsoOpts: TailoredTorsoOpts = {
+      height: 0.88,
+      chestHalfW: 0.295,
+      waistHalfW: 0.232,
+      hemHalfW: 0.268,
+      chestDepth: 0.096,
+      waistDepth: 0.068,
+      neckHalfW: 0.115,
+      shoulderDrop: 0.095,
+      frontNeckScoop: 0.092,
+      backNeckScoop: 0.028,
+      hemCurve: 0.032,
+      tuckInBottom: false,
+      frontFacesPlusZ: true,
+    };
+
+    const shirtBody = new THREE.Mesh(
+      buildTailoredJerseyTorsoGeometry(pickupTorsoOpts),
+      [frontMat, backMat, innerLinerMat]
+    );
+    shirtBody.position.set(0, 0.12, 0);
+    group.add(shirtBody);
+
+    // Ribbed 3D crew-neck collar hugging the scooped neckline
+    const collar = new THREE.Mesh(
+      buildCrewCollarGeometry(pickupTorsoOpts, 0.028),
+      new THREE.MeshStandardMaterial({
+        color: jSpec.collarHex,
+        roughness: 0.52,
+        emissive: new THREE.Color(jSpec.collarHex),
+        emissiveIntensity: 0.28,
+      })
+    );
+    shirtBody.add(collar);
+
+    // Integrated contoured long sleeves flowing seamlessly out of sloped shoulder armholes
+    for (const sx of [-1, 1]) {
+      const isLeft = sx < 0;
+      const sleeveTex = isLeft ? jTex.leftSleeve : jTex.rightSleeve;
+      const slMat = new THREE.MeshStandardMaterial({
+        map: sleeveTex,
+        roughness: 0.5,
+        emissive: 0xffffff,
+        emissiveMap: sleeveTex,
+        emissiveIntensity: 0.34,
+        side: THREE.DoubleSide,
+      });
+      const sleeveCurvePts = [
+        new THREE.Vector3(sx * 0.245, 0.34, 0.0),
+        new THREE.Vector3(sx * 0.365, 0.235, 0.008),
+        new THREE.Vector3(sx * 0.445, 0.025, 0.02),
+        new THREE.Vector3(sx * 0.495, -0.22, 0.032),
+      ];
+      const sleeveGeo = buildLoftedSleeveGeometry(
+        sleeveCurvePts,
+        (t) => {
+          if (t < 0.28) {
+            const k = t / 0.28;
+            return { rOut: THREE.MathUtils.lerp(0.114, 0.078, k), rPerp: THREE.MathUtils.lerp(0.072, 0.062, k) };
+          }
+          if (t < 0.72) {
+            const k = (t - 0.28) / 0.44;
+            return { rOut: THREE.MathUtils.lerp(0.078, 0.06, k), rPerp: THREE.MathUtils.lerp(0.062, 0.052, k) };
+          }
+          const k = (t - 0.72) / 0.28;
+          return { rOut: THREE.MathUtils.lerp(0.06, 0.05, k), rPerp: THREE.MathUtils.lerp(0.052, 0.044, k) };
+        },
+        14,
+        16,
+        isLeft,
+        true
+      );
+      const sleeve = new THREE.Mesh(sleeveGeo, slMat);
+      group.add(sleeve);
+    }
+
+    const accentHex = jSpec.secondaryHex === '#0b0b0d' ? 0xfacc15 : new THREE.Color(jSpec.secondaryHex).getHex();
+
+    // High-contrast ground halo rings + tall light beacon so road jersey pickups are unmistakable ahead
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.7, 0.055, 8, 28),
+      new THREE.MeshBasicMaterial({ color: accentHex })
+    );
+    halo.position.set(0, -0.46, 0);
+    halo.rotation.x = Math.PI / 2;
+    group.add(halo);
+
+    const outerHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.92, 0.032, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 })
+    );
+    outerHalo.position.set(0, -0.46, 0);
+    outerHalo.rotation.x = Math.PI / 2;
+    group.add(outerHalo);
+
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.56, 2.5, 16, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: accentHex,
+        transparent: true,
+        opacity: 0.28,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    beacon.position.set(0, 0.65, 0);
+    group.add(beacon);
+
+    group.scale.setScalar(1.52);
+    return group;
+  }
 
   if (kind === 'coin') {
     const goldMat = new THREE.MeshPhysicalMaterial({
@@ -3843,7 +4455,7 @@ export function buildTejgaonFlagshipShowroom(textures: ProceduralTextureSet): {
 
   // 5. Three Rotating Hero Display Bikes inside Pavilion + Two Parked Outdoor Bikes on Apron
   const displayDefs: { id: BikeTierId; z: number }[] = [
-    { id: 'glamour_125', z: -9.5 },
+    { id: 'thriller_160r', z: -9.5 },
     { id: 'xtreme_160r', z: 0 },
     { id: 'karizma_210', z: 9.5 },
   ];
@@ -3864,7 +4476,7 @@ export function buildTejgaonFlagshipShowroom(textures: ProceduralTextureSet): {
   }
 
   for (const [idx, pz] of [-13.5, 13.5].entries()) {
-    const outdoorBike = buildHeroMotorcycle(textures, idx === 0 ? 'karizma_210' : 'xtreme_160r');
+    const outdoorBike = buildHeroMotorcycle(textures, idx === 0 ? 'karizma_210' : 'glamour_125');
     outdoorBike.group.scale.setScalar(0.86);
     outdoorBike.group.position.set(-2.55, 0.04, pz);
     outdoorBike.group.rotation.y = -Math.PI * 0.22;

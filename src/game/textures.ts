@@ -6,7 +6,16 @@ import {
   NITOL_NILOY_SIGNS,
   REAL_TRAFFIC_SIGNS,
   RICKSHAW_BACK_SIGNS,
+  type JerseyId,
 } from './types';
+
+export interface RiderJerseyTextures {
+  front: THREE.CanvasTexture;
+  back: THREE.CanvasTexture;
+  side: THREE.CanvasTexture;
+  leftSleeve: THREE.CanvasTexture;
+  rightSleeve: THREE.CanvasTexture;
+}
 
 export interface ProceduralTextureSet {
   road: THREE.CanvasTexture;
@@ -49,9 +58,11 @@ export interface ProceduralTextureSet {
   cngBacks: THREE.CanvasTexture[];
   vangariBack: THREE.CanvasTexture;
   heroTank: THREE.CanvasTexture;
+  heroTankThriller: THREE.CanvasTexture;
   heroTankXtreme: THREE.CanvasTexture;
   heroTankKarizma: THREE.CanvasTexture;
   heroRiderTshirt: THREE.CanvasTexture;
+  riderJerseys: Record<JerseyId, RiderJerseyTextures>;
   buildingFacades: THREE.CanvasTexture[];
   shopSigns: THREE.CanvasTexture[];
   roadSigns: THREE.CanvasTexture[];
@@ -978,7 +989,7 @@ export function createProceduralTextures(
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 30px "Noto Sans Bengali", sans-serif';
-    ctx.fillText('১,০০,০০০-এ থ্রিলার ১৬০আর ৪ভি  •  ২,০০,০০০-এ এক্সট্রিম ২৫০আর!', 595, 162, 790);
+    ctx.fillText('১ লাখে Thriller 160R  •  ২ লাখে Xtreme 160R  •  ৩ লাখে Karizma 210', 595, 162, 790);
 
     ctx.fillStyle = '#4ade80';
     ctx.font = 'bold 22px "Chakra Petch", sans-serif';
@@ -1024,9 +1035,9 @@ export function createProceduralTextures(
     ctx.fillText('বাইক আপগ্রেড', 192, 490);
     ctx.fillStyle = '#4ade80';
     ctx.font = 'bold 28px "Chakra Petch", sans-serif';
-    ctx.fillText('TIER 2: 100K', 192, 545);
+    ctx.fillText('TIER 2: 100K / 200K', 192, 545);
     ctx.fillStyle = '#facc15';
-    ctx.fillText('TIER 3: 200K', 192, 588);
+    ctx.fillText('TIER 3: 300K', 192, 588);
 
     ctx.fillStyle = '#4ade80';
     ctx.font = 'bold 34px "Noto Sans Bengali", sans-serif';
@@ -1401,14 +1412,14 @@ export function createProceduralTextures(
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 16. Hero Tank Liveries (Tier 1 Xtreme 125R, Tier 2 Thriller 160R 4V, Tier 3 Xtreme 250R)
+  // 16. Hero Tank Liveries (125R, Thriller 160R 4V, Xtreme 160R, Karizma XMR 210)
   const heroTank = (() => {
     const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = '#18181b';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#111827';
+    ctx.fillStyle = '#3f3f46';
     ctx.fillRect(0, 92, 256, 72);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#dc2626';
     ctx.fillRect(0, 84, 256, 10);
     ctx.fillRect(0, 162, 256, 10);
     ctx.fillStyle = '#ffffff';
@@ -1416,47 +1427,66 @@ export function createProceduralTextures(
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 30px "Chakra Petch", sans-serif';
     ctx.fillText('XTREME 125R', 128, 118);
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = '#e5e7eb';
     ctx.font = 'bold 15px "Chakra Petch", sans-serif';
     ctx.fillText('NILOY HERO · TIER 1', 128, 148);
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  const heroTankXtreme = (() => {
+  const heroTankThriller = (() => {
     const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#062940';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = '#bfe229';
     ctx.fillRect(0, 74, 256, 108);
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = '#08334e';
     ctx.fillRect(0, 92, 256, 72);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = 'bold 26px "Chakra Petch", sans-serif';
     ctx.fillText('THRILLER 160R', 128, 118);
-    ctx.fillStyle = '#fde047';
+    ctx.fillStyle = '#bfe229';
     ctx.font = 'bold 14px "Chakra Petch", sans-serif';
-    ctx.fillText('XTREME 160R 4V · TIER 2', 128, 148);
+    ctx.fillText('160R 4V · TIER 2', 128, 148);
+    return track(finalizeColorTexture(c, aniso));
+  })();
+
+  const heroTankXtreme = (() => {
+    const [c, ctx] = makeCanvas(256, 256);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillRect(0, 74, 256, 108);
+    ctx.fillStyle = '#dc1e26';
+    ctx.fillRect(0, 92, 256, 72);
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 27px "Chakra Petch", sans-serif';
+    ctx.fillText('XTREME 160R', 128, 118);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 14px "Chakra Petch", sans-serif';
+    ctx.fillText('CRIMSON EDITION · TIER 2', 128, 148);
     return track(finalizeColorTexture(c, aniso));
   })();
 
   const heroTankKarizma = (() => {
     const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#064e3b';
+    ctx.fillStyle = '#ecc914';
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#4b5563';
     ctx.fillRect(0, 72, 256, 112);
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 88, 256, 80);
-    ctx.fillStyle = '#34d399';
+    ctx.fillStyle = '#facc15';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 29px "Chakra Petch", sans-serif';
-    ctx.fillText('XTREME 250R', 128, 118);
-    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 28px "Chakra Petch", sans-serif';
+    ctx.fillText('KARIZMA 210', 128, 118);
+    ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 15px "Chakra Petch", sans-serif';
-    ctx.fillText('250CC TITAN · TIER 3', 128, 148);
+    ctx.fillText('XMR 210CC · TIER 3', 128, 148);
     return track(finalizeColorTexture(c, aniso));
   })();
 
@@ -2498,48 +2528,689 @@ export function createProceduralTextures(
     ),
   ];
 
-  const heroRiderTshirt = (() => {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const ctx = c.getContext('2d')!;
-    // Crisp dark motorsport base with Hero Crimson racing panels
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(0, 0, 256, 56);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(0, 56, 256, 10);
-    // Side athletic stripes
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(0, 66, 24, 190);
-    ctx.fillRect(232, 66, 24, 190);
-    // Iconic Hero Geometric 'H' Emblem
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(96, 80, 22, 58);
-    ctx.fillRect(138, 80, 22, 58);
-    ctx.beginPath();
-    ctx.moveTo(96, 106);
-    ctx.lineTo(160, 96);
-    ctx.lineTo(160, 116);
-    ctx.lineTo(96, 126);
-    ctx.closePath();
-    ctx.fill();
-    // Bold "Hero" Wordmark clearly visible behind rider
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 48px "Chakra Petch", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Hero', 128, 174);
-    ctx.fillStyle = '#facc15';
-    ctx.font = 'bold 18px "Chakra Petch", sans-serif';
-    ctx.fillText('NILOY MOTORS • DHAKA', 128, 214);
-
+  const makeCanvasTex = (c: HTMLCanvasElement): THREE.CanvasTexture => {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = aniso;
+    tex.needsUpdate = true;
     return track(tex);
-  })();
+  };
+
+  const drawHeroEmblem = (
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    size: number,
+    color: string
+  ) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = color;
+    const w = size * 0.68;
+    const h = size;
+    // Left tall angular bar of Hero 'H'
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.5, -h * 0.42);
+    ctx.lineTo(-w * 0.14, -h * 0.5);
+    ctx.lineTo(-w * 0.14, h * 0.5);
+    ctx.lineTo(-w * 0.5, h * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    // Right split angular bar of Hero 'H'
+    ctx.beginPath();
+    ctx.moveTo(w * 0.14, -h * 0.5);
+    ctx.lineTo(w * 0.5, -h * 0.34);
+    ctx.lineTo(w * 0.5, -h * 0.04);
+    ctx.lineTo(w * 0.14, h * 0.12);
+    ctx.closePath();
+    ctx.fill();
+    // Lower right triangle accent of Hero 'H'
+    ctx.beginPath();
+    ctx.moveTo(w * 0.14, h * 0.24);
+    ctx.lineTo(w * 0.5, h * 0.08);
+    ctx.lineTo(w * 0.5, h * 0.38);
+    ctx.lineTo(w * 0.14, h * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const addFabricWeave = (ctx: CanvasRenderingContext2D, w: number, h: number, alpha = 0.045) => {
+    ctx.save();
+    ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+    for (let y = 0; y < h; y += 6) {
+      ctx.fillRect(0, y, w, 1);
+    }
+    ctx.fillStyle = `rgba(0,0,0,${alpha * 1.4})`;
+    for (let x = 0; x < w; x += 8) {
+      ctx.fillRect(x, 0, 1, h);
+    }
+    ctx.restore();
+  };
+
+  const drawXtremeBottomLogo = (
+    ctx: CanvasRenderingContext2D,
+    yBase: number,
+    w: number,
+    color = '#ffffff'
+  ) => {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.translate(w * 0.5, yBase);
+    ctx.rotate(-0.065);
+    ctx.scale(0.82, 0.92);
+    // Bold stylized 'X' on left
+    ctx.beginPath();
+    ctx.moveTo(-215, -34);
+    ctx.lineTo(-165, -34);
+    ctx.lineTo(-125, 2);
+    ctx.lineTo(-82, -34);
+    ctx.lineTo(-42, -34);
+    ctx.lineTo(-105, 16);
+    ctx.lineTo(-65, 52);
+    ctx.lineTo(-115, 52);
+    ctx.lineTo(-148, 22);
+    ctx.lineTo(-195, 52);
+    ctx.lineTo(-240, 52);
+    ctx.lineTo(-168, 8);
+    ctx.closePath();
+    ctx.fill();
+    // Bold italic 'TREME'
+    ctx.font = 'italic 900 54px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TREME', -64, 6);
+    ctx.restore();
+  };
+
+  const drawXtremeChestWordmark = (
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    sub: '125R' | '160R'
+  ) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic 900 22px "Chakra Petch", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('XTREME', -46, -4);
+    ctx.font = 'italic 800 13px "Chakra Petch", sans-serif';
+    ctx.fillStyle = sub === '160R' ? '#fca5a5' : '#d4d4d8';
+    ctx.fillText(sub, 0, 11);
+    ctx.restore();
+  };
+
+  const buildXtremeJersey = (variant: '125r' | '160r'): RiderJerseyTextures => {
+    const isRed = variant === '160r';
+    const drawTorso = (isBack: boolean): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+
+      if (isRed) {
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(0, 0, 512, 512);
+        const topGrad = ctx.createLinearGradient(0, 0, 0, 260);
+        topGrad.addColorStop(0, '#3f080a');
+        topGrad.addColorStop(0.45, '#b91c1c');
+        topGrad.addColorStop(1, '#dc1e26');
+        ctx.fillStyle = topGrad;
+        ctx.fillRect(0, 0, 512, 235);
+      } else {
+        ctx.fillStyle = '#090a0d';
+        ctx.fillRect(0, 0, 512, 512);
+        // Charcoal upper chest & shoulder panel matching Xtreme 125R reference
+        const topCharcoal = ctx.createLinearGradient(0, 0, 0, 260);
+        topCharcoal.addColorStop(0, '#2e323a');
+        topCharcoal.addColorStop(0.62, '#22252b');
+        topCharcoal.addColorStop(1, '#090a0d');
+        ctx.fillStyle = topCharcoal;
+        ctx.fillRect(0, 0, 512, 250);
+      }
+
+      // Giant center stylized 'X'
+      const drawBigX = () => {
+        ctx.beginPath();
+        ctx.moveTo(0, 145);
+        ctx.lineTo(188, 138);
+        ctx.lineTo(256, 194);
+        ctx.lineTo(512, 92);
+        ctx.lineTo(512, 184);
+        ctx.lineTo(352, 250);
+        ctx.lineTo(445, 308);
+        ctx.lineTo(368, 342);
+        ctx.lineTo(256, 280);
+        ctx.lineTo(0, 392);
+        ctx.lineTo(0, 296);
+        ctx.lineTo(155, 240);
+        ctx.lineTo(0, 172);
+        ctx.closePath();
+      };
+
+      // Thin outer contour accent around X (double contour on Xtreme 125R)
+      ctx.save();
+      drawBigX();
+      ctx.lineWidth = isRed ? 8 : 14;
+      ctx.strokeStyle = isRed ? 'rgba(255,255,255,0.16)' : '#2b2e35';
+      ctx.stroke();
+
+      if (isRed) {
+        const xGrad = ctx.createLinearGradient(0, 100, 512, 380);
+        xGrad.addColorStop(0, '#cbd5e1');
+        xGrad.addColorStop(0.45, '#f8fafc');
+        xGrad.addColorStop(1, '#94a3b8');
+        ctx.fillStyle = xGrad;
+      } else {
+        const xGrad = ctx.createLinearGradient(0, 100, 512, 380);
+        xGrad.addColorStop(0, '#a1a6ae');
+        xGrad.addColorStop(0.5, '#858a92');
+        xGrad.addColorStop(1, '#686d75');
+        ctx.fillStyle = xGrad;
+      }
+      drawBigX();
+      ctx.fill();
+      ctx.restore();
+
+      // Chest / upper-back emblems
+      if (!isBack) {
+        drawXtremeChestWordmark(ctx, 148, 104, isRed ? '160R' : '125R');
+        drawHeroEmblem(ctx, 356, 104, 40, '#ffffff');
+      } else {
+        // Back upper shoulders: Hero emblem + Xtreme model label
+        drawHeroEmblem(ctx, 256, 84, 42, '#ffffff');
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic 900 26px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isRed ? 'XTREME 160R' : 'XTREME 125R', 256, 130);
+        ctx.restore();
+      }
+
+      // Bold bottom hem 'XTREME' wordmark
+      drawXtremeBottomLogo(ctx, 452, 512, '#ffffff');
+      addFabricWeave(ctx, 512, 512, 0.035);
+      return makeCanvasTex(c);
+    };
+
+    const drawSleeve = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      if (isRed) {
+        ctx.fillStyle = '#dc1e26';
+        ctx.fillRect(0, 0, 256, 512);
+        ctx.fillStyle = '#991117';
+        ctx.beginPath();
+        ctx.moveTo(0, 185);
+        ctx.lineTo(256, 155);
+        ctx.lineTo(256, 330);
+        ctx.lineTo(0, 380);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#141417';
+        ctx.fillRect(0, 444, 256, 68);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(0, 444, 256, 3);
+      } else {
+        ctx.fillStyle = '#0a0b0e';
+        ctx.fillRect(0, 0, 256, 512);
+        const midGrad = ctx.createLinearGradient(0, 160, 0, 355);
+        midGrad.addColorStop(0, '#50555e');
+        midGrad.addColorStop(0.5, '#34383f');
+        midGrad.addColorStop(1, '#0a0b0e');
+        ctx.fillStyle = midGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 175);
+        ctx.lineTo(256, 150);
+        ctx.lineTo(256, 335);
+        ctx.lineTo(0, 365);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#90959d';
+        ctx.fillRect(0, 444, 256, 68);
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.fillRect(0, 444, 256, 3);
+      }
+      // Hero sleeve mark centered at u=0.5 (x=128) on outer upper sleeve
+      drawHeroEmblem(ctx, 96, 108, 22, '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 23px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Hero', 114, 108);
+      addFabricWeave(ctx, 256, 512, 0.035);
+      return makeCanvasTex(c);
+    };
+
+    const drawSide = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#070709';
+      ctx.fillRect(0, 0, 128, 256);
+      if (isRed) {
+        const g = ctx.createLinearGradient(0, 0, 0, 130);
+        g.addColorStop(0, '#7f1d1d');
+        g.addColorStop(0.7, '#dc1e26');
+        g.addColorStop(1, '#09090b');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 128, 120);
+      }
+      addFabricWeave(ctx, 128, 256, 0.035);
+      return makeCanvasTex(c);
+    };
+
+    const sleeveTex = drawSleeve();
+    return {
+      front: drawTorso(false),
+      back: drawTorso(true),
+      side: drawSide(),
+      leftSleeve: sleeveTex,
+      rightSleeve: sleeveTex,
+    };
+  };
+
+  const buildThrillerJersey = (): RiderJerseyTextures => {
+    const drawTorso = (isBack: boolean): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+
+      // Deep midnight navy base
+      ctx.fillStyle = '#062940';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Jagged geometric shatter pattern on upper chest/shoulders
+      const drawPoly = (pts: [number, number][], fill: string) => {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      // Teal mid-tone under-shards
+      drawPoly([[0, 0], [220, 0], [185, 135], [40, 235], [0, 195]], '#144968');
+      drawPoly([[240, 0], [512, 0], [512, 110], [340, 175], [210, 125]], '#144968');
+      // Olive-lime shards
+      drawPoly([[0, 20], [140, 0], [95, 110], [0, 175]], '#6aa331');
+      drawPoly([[135, 135], [235, 55], [190, 170], [105, 225]], '#78b433');
+      drawPoly([[300, 0], [450, 0], [495, 65], [355, 85]], '#78b433');
+      // Neon lime-yellow sharp geometric camo shards
+      drawPoly([[20, 55], [125, 35], [155, 105], [75, 125]], '#bfe229');
+      drawPoly([[235, 15], [360, 10], [420, 70], [310, 115], [215, 105]], '#bfe229');
+      drawPoly([[385, 55], [505, 42], [470, 145], [390, 155]], '#bfe229');
+      drawPoly([[175, 40], [230, 38], [215, 115], [175, 105]], '#062940');
+      drawPoly([[270, 48], [340, 42], [320, 82], [260, 85]], '#062940');
+
+      // Subtle halftone fade below shards
+      ctx.fillStyle = 'rgba(182, 218, 42, 0.16)';
+      for (let rx = 135; rx < 425; rx += 14) {
+        for (let ry = 130; ry < 205; ry += 14) {
+          ctx.beginPath();
+          ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Hero 'H' emblem on chest/upper back
+      drawHeroEmblem(ctx, isBack ? 256 : 338, isBack ? 132 : 166, 44, '#bfe229');
+
+      // 'THRILLER 160R' + hollow '4V FOUR VALVE' graphic
+      ctx.save();
+      ctx.translate(256, isBack ? 320 : 344);
+      ctx.rotate(-0.22);
+      ctx.scale(0.88, 0.88);
+
+      // Red accent underline above THRILLER
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-130, -68, 250, 5);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic 900 38px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('THRILLER', -6, -48);
+
+      ctx.font = 'italic 900 28px "Chakra Petch", sans-serif';
+      ctx.fillText('160R', 56, -20);
+
+      // Hollow neon-lime '4V'
+      ctx.strokeStyle = '#b6da2a';
+      ctx.lineWidth = 4.5;
+      ctx.font = 'italic 900 116px "Chakra Petch", sans-serif';
+      ctx.strokeText('4V', 2, 42);
+
+      // 'FOUR VALVE' tucked bottom-left of 4V
+      ctx.fillStyle = '#b6da2a';
+      ctx.font = 'italic 800 18px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('FOUR VALVE', -48, 84);
+      ctx.restore();
+
+      addFabricWeave(ctx, 512, 512, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    const drawRightSleeve = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#062940';
+      ctx.fillRect(0, 0, 256, 512);
+      // Shoulder lime/teal geometric shards
+      ctx.fillStyle = '#144968';
+      ctx.fillRect(0, 0, 256, 130);
+      ctx.fillStyle = '#bfe229';
+      ctx.beginPath();
+      ctx.moveTo(20, 10);
+      ctx.lineTo(145, 25);
+      ctx.lineTo(95, 115);
+      ctx.lineTo(10, 95);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#78b433';
+      ctx.beginPath();
+      ctx.moveTo(155, 0);
+      ctx.lineTo(256, 20);
+      ctx.lineTo(220, 120);
+      ctx.lineTo(135, 95);
+      ctx.closePath();
+      ctx.fill();
+
+      // Vertical white brush-style "I'M A DRAGSTER" along outer forearm (u=0.5)
+      ctx.save();
+      ctx.translate(128, 325);
+      ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic 900 26px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText("I'M A DRAGSTER", 0, 0);
+      ctx.restore();
+
+      // Subtle navy cuff stitch seam
+      ctx.fillStyle = '#041d2e';
+      ctx.fillRect(0, 452, 256, 60);
+      ctx.fillStyle = 'rgba(191,226,41,0.18)';
+      ctx.fillRect(0, 452, 256, 2);
+
+      addFabricWeave(ctx, 256, 512, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    const drawLeftSleeve = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#062940';
+      ctx.fillRect(0, 0, 256, 512);
+      // Shoulder shards
+      ctx.fillStyle = '#144968';
+      ctx.fillRect(0, 0, 256, 125);
+      ctx.fillStyle = '#bfe229';
+      ctx.beginPath();
+      ctx.moveTo(35, 15);
+      ctx.lineTo(215, 0);
+      ctx.lineTo(180, 110);
+      ctx.lineTo(40, 85);
+      ctx.closePath();
+      ctx.fill();
+
+      // Diagonal forearm stripes (dark navy, lime-green, white + red)
+      ctx.save();
+      ctx.translate(128, 345);
+      ctx.rotate(0.55);
+      ctx.fillStyle = '#0e3c59';
+      ctx.fillRect(-160, -48, 320, 24);
+      ctx.fillStyle = '#bfe229';
+      ctx.fillRect(-160, -16, 320, 34);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-160, 28, 140, 20);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(-10, 28, 170, 20);
+      ctx.restore();
+
+      // Subtle navy cuff stitch seam
+      ctx.fillStyle = '#041d2e';
+      ctx.fillRect(0, 452, 256, 60);
+      ctx.fillStyle = 'rgba(191,226,41,0.18)';
+      ctx.fillRect(0, 452, 256, 2);
+
+      addFabricWeave(ctx, 256, 512, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    const drawSide = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#062940';
+      ctx.fillRect(0, 0, 128, 256);
+      ctx.fillStyle = '#78b433';
+      ctx.fillRect(0, 0, 128, 52);
+      addFabricWeave(ctx, 128, 256, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    return {
+      front: drawTorso(false),
+      back: drawTorso(true),
+      side: drawSide(),
+      leftSleeve: drawLeftSleeve(),
+      rightSleeve: drawRightSleeve(),
+    };
+  };
+
+  const buildKarizmaJersey = (): RiderJerseyTextures => {
+    const drawTorso = (isBack: boolean): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+
+      // Lower racing yellow body
+      const yelGrad = ctx.createLinearGradient(0, 180, 0, 512);
+      yelGrad.addColorStop(0, '#f3d117');
+      yelGrad.addColorStop(0.75, '#e2b90c');
+      yelGrad.addColorStop(1, '#c89f08');
+      ctx.fillStyle = yelGrad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle darker gold 'XMR' graphic at lower hem
+      ctx.save();
+      ctx.translate(256, 448);
+      ctx.rotate(-0.16);
+      ctx.scale(0.84, 0.90);
+      ctx.fillStyle = '#9e840a';
+      ctx.fillRect(-260, 18, 520, 62);
+      ctx.font = 'italic 900 104px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('XMR', 0, -4);
+      ctx.restore();
+
+      // Jet black upper chest V-yoke
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(512, 0);
+      ctx.lineTo(512, 138);
+      ctx.lineTo(256, 260);
+      ctx.lineTo(0, 138);
+      ctx.closePath();
+      ctx.fill();
+
+      // Two-tone charcoal grey & silver V-chevron band
+      ctx.fillStyle = '#4b5563';
+      ctx.beginPath();
+      ctx.moveTo(0, 118);
+      ctx.lineTo(256, 240);
+      ctx.lineTo(512, 118);
+      ctx.lineTo(512, 178);
+      ctx.lineTo(256, 298);
+      ctx.lineTo(0, 178);
+      ctx.closePath();
+      ctx.fill();
+
+      // Black border under charcoal chevron
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.moveTo(0, 178);
+      ctx.lineTo(256, 298);
+      ctx.lineTo(512, 178);
+      ctx.lineTo(512, 206);
+      ctx.lineTo(256, 326);
+      ctx.lineTo(0, 206);
+      ctx.closePath();
+      ctx.fill();
+
+      // Light grey side wing triangles near armholes
+      ctx.fillStyle = '#9ca3af';
+      ctx.beginPath();
+      ctx.moveTo(18, 172);
+      ctx.lineTo(108, 214);
+      ctx.lineTo(36, 245);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(494, 172);
+      ctx.lineTo(404, 214);
+      ctx.lineTo(476, 245);
+      ctx.closePath();
+      ctx.fill();
+
+      if (!isBack) {
+        // Right chest: KARIZMA XMR
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic 900 22px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('KARIZMA', 102, 102);
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'italic 900 16px "Chakra Petch", sans-serif';
+        ctx.fillText('XMR', 156, 120);
+        ctx.restore();
+        // Left chest: Yellow Hero emblem
+        drawHeroEmblem(ctx, 358, 102, 40, '#facc15');
+      } else {
+        drawHeroEmblem(ctx, 256, 86, 42, '#facc15');
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'italic 900 25px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('KARIZMA', 228, 134);
+        ctx.fillStyle = '#facc15';
+        ctx.fillText('XMR', 320, 134);
+        ctx.restore();
+      }
+
+      addFabricWeave(ctx, 512, 512, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    const drawSleeve = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      // Yellow forearm
+      ctx.fillStyle = '#ecc914';
+      ctx.fillRect(0, 0, 256, 512);
+      // Black upper shoulder
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(256, 0);
+      ctx.lineTo(256, 150);
+      ctx.lineTo(0, 195);
+      ctx.closePath();
+      ctx.fill();
+      // Charcoal chevron stripe
+      ctx.fillStyle = '#4b5563';
+      ctx.beginPath();
+      ctx.moveTo(0, 150);
+      ctx.lineTo(256, 112);
+      ctx.lineTo(256, 165);
+      ctx.lineTo(0, 205);
+      ctx.closePath();
+      ctx.fill();
+      // Thin black + grey accent stripes
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.moveTo(0, 205);
+      ctx.lineTo(256, 165);
+      ctx.lineTo(256, 205);
+      ctx.lineTo(0, 245);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#9ca3af';
+      ctx.beginPath();
+      ctx.moveTo(0, 212);
+      ctx.lineTo(256, 174);
+      ctx.lineTo(256, 186);
+      ctx.lineTo(0, 224);
+      ctx.closePath();
+      ctx.fill();
+      // Olive-gold wrist cuff
+      ctx.fillStyle = '#9e840c';
+      ctx.fillRect(0, 444, 256, 68);
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(0, 444, 256, 3);
+      // White Hero sleeve emblem centered on u=0.5 (x=128)
+      drawHeroEmblem(ctx, 96, 102, 22, '#ffffff');
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 23px "Chakra Petch", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Hero', 114, 102);
+      addFabricWeave(ctx, 256, 512, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    const drawSide = (): THREE.CanvasTexture => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#ecc914';
+      ctx.fillRect(0, 0, 128, 256);
+      ctx.fillStyle = '#09090b';
+      ctx.fillRect(0, 0, 128, 92);
+      ctx.fillStyle = '#4b5563';
+      ctx.fillRect(0, 92, 128, 28);
+      addFabricWeave(ctx, 128, 256, 0.03);
+      return makeCanvasTex(c);
+    };
+
+    const sleeveTex = drawSleeve();
+    return {
+      front: drawTorso(false),
+      back: drawTorso(true),
+      side: drawSide(),
+      leftSleeve: sleeveTex,
+      rightSleeve: sleeveTex,
+    };
+  };
+
+  const riderJerseys: Record<JerseyId, RiderJerseyTextures> = {
+    xtreme_125r: buildXtremeJersey('125r'),
+    thriller_160r: buildThrillerJersey(),
+    xtreme_160r: buildXtremeJersey('160r'),
+    karizma_xmr: buildKarizmaJersey(),
+  };
+
+  const heroRiderTshirt = riderJerseys.xtreme_125r.back;
 
   return {
     road: roadTex,
@@ -2582,9 +3253,11 @@ export function createProceduralTextures(
     cngBacks,
     vangariBack,
     heroTank,
+    heroTankThriller,
     heroTankXtreme,
     heroTankKarizma,
     heroRiderTshirt,
+    riderJerseys,
     buildingFacades,
     shopSigns,
     roadSigns,
