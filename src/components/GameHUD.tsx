@@ -919,6 +919,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   // === PLAYING / CRASHED / GAME OVER HUD ===
   const missionPct = Math.min(100, Math.round((hud.mission.progress / Math.max(1, hud.mission.target)) * 100));
   const pointsToBest = Math.max(0, hud.bestScore - hud.score);
+  const speedMeterProgress = Math.max(0, Math.min(1, hud.speedNorm));
+  const speedMeterColor = hud.feverActive ? '#fbbf24' : speedMeterProgress > 0.8 ? '#fb7185' : '#38bdf8';
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none p-2 sm:p-3.5">
@@ -948,15 +950,70 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         subscribeMapPose={subscribeMapPose}
       />
 
-      {/* Upper-Middle: Transparent Speed Number Only */}
+      {/* Upper-Middle: Transparent dynamic speed meter */}
       {hud.gameState === GameState.PLAYING && (
         <div
-          className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top,0px))] z-10 flex justify-center"
-          aria-label={`Speed ${hud.speedKmh}`}
+          className="pointer-events-none fixed inset-x-0 top-[max(0.35rem,env(safe-area-inset-top,0px))] z-10 flex justify-center"
+          role="meter"
+          aria-label="Speed"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(speedMeterProgress * 100)}
+          aria-valuetext={`${hud.speedKmh} km/h`}
         >
-          <span className="font-arcade text-3xl sm:text-5xl font-bold tabular-nums leading-none tracking-tight text-white/55 drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)] select-none">
-            {hud.speedKmh}
-          </span>
+          <div className="relative h-[76px] w-[140px] select-none sm:scale-110">
+            <svg viewBox="0 0 140 80" className="absolute inset-0 h-full w-full" aria-hidden="true">
+              <path
+                d="M 18 70 A 52 52 0 0 1 122 70"
+                fill="none"
+                stroke="rgba(255,255,255,0.2)"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 18 70 A 52 52 0 0 1 122 70"
+                fill="none"
+                stroke={speedMeterColor}
+                strokeWidth="3"
+                strokeLinecap="round"
+                pathLength="100"
+                strokeDasharray={`${speedMeterProgress * 100} 100`}
+                className="transition-[stroke-dasharray,stroke] duration-200"
+                style={{ filter: `drop-shadow(0 0 4px ${speedMeterColor})` }}
+              />
+              {Array.from({ length: 11 }, (_, index) => {
+                const angle = Math.PI - (index / 10) * Math.PI;
+                const innerRadius = 45;
+                const outerRadius = 51;
+                const x1 = 70 + Math.cos(angle) * innerRadius;
+                const y1 = 70 - Math.sin(angle) * innerRadius;
+                const x2 = 70 + Math.cos(angle) * outerRadius;
+                const y2 = 70 - Math.sin(angle) * outerRadius;
+
+                return (
+                  <line
+                    key={index}
+                    x1={x1}
+                    y1={y1}
+                    x2={x2}
+                    y2={y2}
+                    stroke={index / 10 <= speedMeterProgress ? speedMeterColor : 'rgba(255,255,255,0.48)'}
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    className="transition-colors duration-200"
+                  />
+                );
+              })}
+            </svg>
+            <div className="absolute inset-x-0 top-[34px] flex flex-col items-center leading-none">
+              <span className="font-arcade text-3xl sm:text-4xl font-bold tabular-nums tracking-tight text-white/80 drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+                {hud.speedKmh}
+              </span>
+              <span className="mt-0.5 font-arcade text-[8px] font-semibold tracking-[0.18em] text-white/55">
+                KM/H
+              </span>
+            </div>
+          </div>
         </div>
       )}
 
