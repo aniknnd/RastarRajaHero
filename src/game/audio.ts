@@ -320,7 +320,7 @@ export class GameAudio {
           }
           const exhaustSnarlWave = ctx.createPeriodicWave(snarlReal, snarlImag, { disableNormalization: false });
 
-          // Multi-formant acoustic muffler & exhaust pipe body
+          // Resonant muffler and exhaust formants for a bright, high-rev motorcycle note.
           const filter = ctx.createBiquadFilter();
           filter.type = 'lowpass';
           filter.frequency.value = 340;
@@ -343,6 +343,13 @@ export class GameAudio {
 
           const engineGain = ctx.createGain();
           engineGain.gain.value = 0.0;
+
+          const engineCompressor = ctx.createDynamicsCompressor();
+          engineCompressor.threshold.value = -12;
+          engineCompressor.knee.value = 8;
+          engineCompressor.ratio.value = 4;
+          engineCompressor.attack.value = 0.004;
+          engineCompressor.release.value = 0.12;
 
           const osc1 = ctx.createOscillator();
           osc1.setPeriodicWave(combustionPulseWave);
@@ -414,7 +421,8 @@ export class GameAudio {
           intakeFilter.connect(intakeGain);
           intakeGain.connect(engineGain);
 
-          engineGain.connect(master);
+          engineGain.connect(engineCompressor);
+          engineCompressor.connect(master);
 
           osc1.start();
           oscHarmonic.start();
@@ -1046,6 +1054,7 @@ export class GameAudio {
     // Approximate a six-speed engine: revs build within each gear and fall on upshifts.
     const tierTopKmh = tier === 3 ? 300 : tier === 2 ? 250 : 150;
     const speedRatio = Math.min(1.18, absSpeed / tierTopKmh);
+    const highSpeedBlend = Math.max(0, Math.min(1, (speedRatio - 0.55) / 0.45));
     const gearPosition = speedRatio * 6;
     const virtualGear = Math.min(5, Math.floor(gearPosition));
     const gearProgress = Math.max(0, Math.min(1, gearPosition - virtualGear));
@@ -1054,12 +1063,18 @@ export class GameAudio {
     // Acceleration / deceleration load shapes rev-surge and exhaust throat dynamically
     const accelNorm = Math.max(-1, Math.min(1, this.engineAccelSmoothed / 52));
     const decelFactor = accelNorm < -0.08 ? Math.min(1, (-accelNorm - 0.08) / 0.92) : 0;
+    const lowSpeedBlend = Math.max(0, 1 - absSpeed / 65);
     const positiveLoad = Math.max(
       0,
-      Math.min(1.4, Math.max(0, accelNorm) * 0.72 + (throttleActive ? 0.34 : 0) + (isBoosting ? 0.45 : 0))
+      Math.min(
+        1.4,
+        Math.max(0, accelNorm) * 0.72 +
+          (throttleActive ? 0.48 + lowSpeedBlend * 0.18 : 0) +
+          (isBoosting ? 0.5 : 0)
+      )
     );
 
-    const throttleRev = throttleActive ? 0.18 : absSpeed > 8 ? -0.045 : 0.0;
+    const throttleRev = throttleActive ? 0.36 + lowSpeedBlend * 0.3 : absSpeed > 8 ? -0.045 : 0.0;
     const accelRev = Math.max(-0.06, Math.min(0.12, accelNorm * 0.11));
     const boostRev = isBoosting ? 0.12 : 0;
 
@@ -1080,7 +1095,12 @@ export class GameAudio {
     // Exhaust muffler warmth & throat opening smoothly with RPM and positive load
     const tierFilterScale = tier === 3 ? 1.15 : tier === 2 ? 1.06 : 0.96;
     const cutoff =
-      (300 + rpm * 1500 + positiveLoad * 700 - decelFactor * 220 + (isBoosting ? 420 : 0)) *
+      (300 +
+        rpm * 1500 +
+        positiveLoad * 700 +
+        (throttleActive ? 550 + lowSpeedBlend * 350 : 0) -
+        decelFactor * 220 +
+        (isBoosting ? 420 : 0)) *
       tierFilterScale;
 
     // Audible, gutsy volume dynamics: quiet warm idle -> roaring full acceleration -> smooth drop on decel
@@ -1088,11 +1108,12 @@ export class GameAudio {
       0.22,
       Math.min(
         0.96,
-        0.26 +
-          Math.pow(Math.min(1.25, rpm), 0.78) * 0.46 +
-          positiveLoad * 0.14 -
-          decelFactor * 0.12 +
-          (isBoosting ? 0.08 : 0)
+        0.24 +
+          Math.pow(Math.min(1.25, rpm), 0.78) * 0.5 +
+          positiveLoad * 0.16 +
+          (throttleActive ? 0.06 : 0) -
+          decelFactor * 0.1 +
+          (isBoosting ? 0.1 : 0)
       )
     );
 
@@ -1105,7 +1126,7 @@ export class GameAudio {
       this.engineHarmonicOsc.frequency.setTargetAtTime(baseFreq * harmonicRatio, now, 0.032);
       const harmLevel = Math.max(
         0.1,
-        Math.min(0.62, 0.12 + rpm * 0.28 + positiveLoad * 0.18 - decelFactor * 0.1)
+        Math.min(0.72, 0.12 + rpm * 0.34 + positiveLoad * 0.22 - decelFactor * 0.1)
       );
       this.engineHarmonicGain.gain.setTargetAtTime(harmLevel, now, 0.038);
     }
@@ -1120,31 +1141,48 @@ export class GameAudio {
       this.engineLowPeakFilter.frequency.setTargetAtTime(140 + rpm * 135, now, 0.045);
     }
     if (this.enginePeakFilter) {
-      this.enginePeakFilter.frequency.setTargetAtTime((480 + rpm * 950) * tierFilterScale, now, 0.045);
-      this.enginePeakFilter.gain.setTargetAtTime(3.2 + positiveLoad * 2.8 - decelFactor * 1.2, now, 0.045);
+      this.enginePeakFilter.frequency.setTargetAtTime(
+        (480 + rpm * 950 + (throttleActive ? 220 + lowSpeedBlend * 180 : 0)) * tierFilterScale,
+        now,
+        0.045
+      );
+      this.enginePeakFilter.gain.setTargetAtTime(3.6 + positiveLoad * 3.4 - decelFactor * 1.4, now, 0.045);
     }
 
-    this.engineGain.gain.setTargetAtTime(Math.min(1.2, gain * 1.25), now, 0.04);
+    this.engineGain.gain.setTargetAtTime(Math.min(1.35, gain * 1.35), now, 0.04);
 
     if (this.engineIntakeFilter && this.engineIntakeGain) {
       this.engineIntakeFilter.frequency.setTargetAtTime(
-        350 + rpm * 1300 + positiveLoad * 700 + (isBoosting ? 350 : 0),
+        420 + rpm * 1500 + positiveLoad * 900 + (throttleActive ? 350 : 0) + (isBoosting ? 400 : 0),
         now,
         0.045
       );
       const roarLevel = Math.max(
         0.03,
-        Math.min(0.3, 0.035 + rpm * 0.14 + positiveLoad * 0.09 - decelFactor * 0.035 + (isBoosting ? 0.06 : 0))
-      );
+        Math.min(
+          0.38,
+          0.04 +
+            rpm * 0.15 +
+            positiveLoad * 0.12 +
+            (throttleActive ? 0.07 : 0) -
+            decelFactor * 0.035 +
+            (isBoosting ? 0.06 : 0)
+        )
+      ) * (1 - highSpeedBlend * 0.5);
       this.engineIntakeGain.gain.setTargetAtTime(roarLevel, now, 0.045);
     }
 
     if (this.engineLfo && this.engineLfoGain && this.engineAmpLfoGain && this.enginePulseGain) {
       // Organic uneven combustion chug at idle & deceleration; smooths out cleanly as speed rises
       const idleOrDecel = Math.max(0, Math.min(1, 1 - speedRatio * 1.5 + decelFactor * 0.65));
+      const highRpmLoad = throttleActive ? Math.max(0, Math.min(1, (rpm - 0.72) / 0.52)) : 0;
       this.engineLfo.frequency.setTargetAtTime(7.2 + rpm * 3.8, now, 0.06);
-      this.engineLfoGain.gain.setTargetAtTime(5 + idleOrDecel * 28, now, 0.055);
-      this.engineAmpLfoGain.gain.setTargetAtTime(0.012 + idleOrDecel * 0.095, now, 0.055);
+      this.engineLfoGain.gain.setTargetAtTime(5 + idleOrDecel * 28 + highRpmLoad * 7, now, 0.055);
+      this.engineAmpLfoGain.gain.setTargetAtTime(
+        0.012 + idleOrDecel * 0.095 + highRpmLoad * 0.035,
+        now,
+        0.055
+      );
       this.enginePulseGain.gain.setTargetAtTime(0.92, now, 0.055);
     }
   }

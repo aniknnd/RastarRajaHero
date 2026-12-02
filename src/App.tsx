@@ -13,20 +13,17 @@ import {
   type EnvironmentPresetId,
   type HudSnapshot,
   type InputState,
-  type JerseyId,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
   gameState: GameState.MENU,
   score: 0,
-  bankScore: 0,
   bestScore: 0,
   isNewBest: false,
   topScores: [],
   equippedBikeId: 'glamour_125',
   unlockedBikes: ['glamour_125'],
   equippedJerseyId: 'xtreme_125r',
-  unlockedJerseys: ['xtreme_125r'],
   speedKmh: 0,
   speedNorm: 0,
   fuelPercent: 100,
@@ -258,19 +255,15 @@ export default function App() {
 
   const handleSelectBike = useCallback((bikeId: BikeTierId) => {
     const startNow = hud.gameState === GameState.SHOWROOM;
-    return engineRef.current?.purchaseOrEquipBike(bikeId, startNow);
+    return engineRef.current?.selectBike(bikeId, startNow);
   }, [hud.gameState]);
 
   const handleAutoUpgradeBike = useCallback((bikeId: BikeTierId) => {
-    return engineRef.current?.upgradeToAffordableBike(bikeId);
+    return engineRef.current?.upgradeToAvailableBike(bikeId);
   }, []);
 
   const handleDismissUpgradePrompt = useCallback((bikeId: BikeTierId) => {
     engineRef.current?.dismissAffordableBikePrompt(bikeId);
-  }, []);
-
-  const handleSelectJersey = useCallback((jerseyId: JerseyId) => {
-    return engineRef.current?.purchaseOrEquipJersey(jerseyId);
   }, []);
 
   const handleToggleFullscreen = useCallback(async () => {
@@ -375,7 +368,6 @@ export default function App() {
         onSelectBike={handleSelectBike}
         onAutoUpgradeBike={handleAutoUpgradeBike}
         onDismissUpgradePrompt={handleDismissUpgradePrompt}
-        onSelectJersey={handleSelectJersey}
         onTogglePause={handlePause}
         onResumeGame={handleResume}
         onToggleFullscreen={handleToggleFullscreen}

@@ -71,7 +71,6 @@ interface GameHUDProps {
   onSelectBike: (bikeId: BikeTierId) => { ok: boolean; message: string } | void;
   onAutoUpgradeBike: (bikeId: BikeTierId) => { ok: boolean; message: string } | void;
   onDismissUpgradePrompt: (bikeId: BikeTierId) => void;
-  onSelectJersey: (jerseyId: JerseyId) => { ok: boolean; message: string } | void;
   onTogglePause: () => void;
   onResumeGame: () => void;
   onToggleFullscreen: () => void;
@@ -564,7 +563,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onSelectBike,
   onAutoUpgradeBike,
   onDismissUpgradePrompt,
-  onSelectJersey: _onSelectJersey,
   onTogglePause,
   onResumeGame,
   onToggleFullscreen,
@@ -584,11 +582,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
     }
   }, [hud.gameState]);
   const activeBike = BIKE_SPECS[hud.equippedBikeId];
-  const nextBike = hud.nextUnlockBikeId ? BIKE_SPECS[hud.nextUnlockBikeId] : null;
-  const canAffordNext = nextBike ? hud.bankScore >= nextBike.cost : false;
-  const nextUnlockProgressPct = nextBike
-    ? Math.min(100, Math.round((hud.bankScore / Math.max(1, nextBike.cost)) * 100))
-    : 100;
   const affordableUpgradeBike = hud.affordableNextBikeId ? BIKE_SPECS[hud.affordableNextBikeId] : null;
 
   const handleBikeAction = (bikeId: BikeTierId) => {
@@ -622,7 +615,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   নিলয় হিরো শোরুম • NILOY HERO SHOWROOM
                 </h2>
                 <span className="bg-emerald-500/20 border border-emerald-400 text-emerald-200 text-[11px] font-bengali font-bold px-2 py-0.5 rounded-md">
-                  বাইক-ভিত্তিক টি-শার্ট ({hud.unlockedBikes.length}/4 আনলক)
+                  বাইক আনলক: {hud.unlockedBikes.length}/4
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-200 mt-0.5">
@@ -632,13 +625,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="bg-slate-900 border border-amber-400/60 rounded-xl px-3 py-1.5 text-right">
-              <div className="font-bengali text-[10px] font-bold text-amber-300">হিরো ব্যাংক (Hero Bank)</div>
-              <div className="text-base sm:text-lg font-extrabold tabular-nums text-white leading-tight">
-                {hud.bankScore.toLocaleString()} <span className="text-xs font-bold text-amber-400">pts</span>
-              </div>
-            </div>
-
             <button
               type="button"
               onClick={() => {
@@ -670,19 +656,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               const isNextUnlock = hud.nextUnlockBikeId === bikeId;
               const progressionLocked = !isOwned && !isNextUnlock;
               const isEquipped = hud.equippedBikeId === bikeId;
-              const canAfford = hud.bankScore >= spec.cost;
-              const remaining = Math.max(0, spec.cost - hud.bankScore);
+              const canUnlock = isNextUnlock && hud.score >= spec.unlockScore;
+              const remainingScore = Math.max(0, spec.unlockScore - hud.score);
               const topSpeedKmh = Math.round(spec.maxNormalMps * 3.4);
 
               return (
                 <div
                   key={bikeId}
-                  onClick={progressionLocked ? undefined : () => handleBikeAction(bikeId)}
+                  onClick={() => handleBikeAction(bikeId)}
                   role="button"
-                  aria-disabled={progressionLocked}
-                  tabIndex={progressionLocked ? -1 : 0}
+                  tabIndex={0}
                   onKeyDown={(e) => {
-                    if (!progressionLocked && (e.key === 'Enter' || e.key === ' ')) {
+                    if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       handleBikeAction(bikeId);
                     }
@@ -694,9 +679,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       ? 'bg-slate-950/95 border-emerald-400 shadow-[0_0_22px_rgba(52,211,153,0.22)]'
                       : isOwned
                         ? 'bg-slate-950/92 border-sky-400/70 hover:border-sky-300'
-                        : isNextUnlock && canAfford
+                        : canUnlock
                           ? 'bg-slate-950/95 border-amber-400 hover:border-amber-200'
-                          : 'bg-slate-950/90 border-slate-700 hover:border-slate-500'
+                          : 'bg-slate-950/90 border-slate-700'
                   }`}
                 >
                   <div>
@@ -715,9 +700,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         <span className="text-xs font-bold text-sky-300 font-bengali">আনলকড</span>
                       ) : progressionLocked ? (
                         <span className="text-[10px] font-bold text-slate-400 font-bengali">আগের বাইক আগে</span>
+                      ) : canUnlock ? (
+                        <span className="text-xs font-extrabold tabular-nums text-amber-300">চালু করুন</span>
                       ) : (
-                        <span className="text-xs font-extrabold tabular-nums text-amber-300">
-                          {spec.cost.toLocaleString()} pts
+                        <span className="text-xs font-bold text-amber-300">
+                          {spec.unlockScore.toLocaleString()} স্কোর
                         </span>
                       )}
                     </div>
@@ -798,13 +785,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       <button
                         type="button"
                         disabled
-                        title="আগের বাইকটি আগে আনলক করুন"
                         className="w-full py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-not-allowed"
                       >
                         <Lock className="w-3.5 h-3.5 text-amber-400" />
                         <span className="font-bengali">আগের বাইকটি আগে আনলক করুন</span>
                       </button>
-                    ) : canAfford ? (
+                    ) : canUnlock ? (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -813,20 +799,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         }}
                         className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 border border-amber-200 text-slate-950 font-extrabold text-xs cursor-pointer shadow-lg"
                       >
-                        <span className="font-bengali">কিনুন ও চালান</span> (-{spec.cost.toLocaleString()})
+                        <span className="font-bengali">স্কোর দিয়ে চালু করুন</span>
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleBikeAction(bikeId);
-                        }}
-                        className="w-full py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer hover:border-slate-500"
+                        disabled
+                        className="w-full py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-not-allowed"
                       >
                         <Lock className="w-3.5 h-3.5 text-amber-400" />
                         <span className="font-bengali tabular-nums">
-                          আরও {remaining.toLocaleString()} পয়েন্ট লাগবে
+                          আরও {remainingScore.toLocaleString()} স্কোর দরকার
                         </span>
                       </button>
                     )}
@@ -997,7 +980,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           className="fixed inset-0 bg-gradient-to-b from-slate-950/45 via-slate-950/35 to-slate-950/90 pointer-events-none"
         />
         <div className="relative min-h-full flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
-          {/* Top bar: Best Score + Hero Bank + Audio Toggle */}
+          {/* Top bar: Best Score + Audio Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 pointer-events-auto shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 bg-slate-950/88 border border-amber-400/55 px-3.5 py-2 rounded-xl shadow-lg">
@@ -1007,11 +990,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="text-base font-bold tabular-nums text-white">{hud.bestScore.toLocaleString()}</span>
             </div>
 
-            <div className="flex items-center gap-2 bg-slate-950/88 border border-emerald-400/55 px-3.5 py-2 rounded-xl shadow-lg">
-              <Store className="w-4 h-4 text-emerald-400" />
-              <span className="font-bengali text-xs font-bold text-emerald-200">হিরো ব্যাংক</span>
-              <span className="text-base font-bold tabular-nums text-amber-300">{hud.bankScore.toLocaleString()}</span>
-            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -1102,11 +1080,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
-            {/* Rule-Breaker / Smash-Everything + Showroom Upgrade Pitch */}
+            {/* Smash-Everything + Showroom */}
             <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-bengali font-semibold leading-snug">
-                স্কোর <strong className="text-amber-300">১,০০K, ২,০০K ও ৩,০০K</strong> হলেই <strong className="text-emerald-300">অটো বাইক বদলের</strong> অপশন আসবে — বাইক বদলালেই ম্যাচিং হিরো টি-শার্টও অটো বদলে যাবে!
+                প্রতি রাইডের স্কোর ১,০০,০০০ / ২,০০,০০০ / ৩,০০,০০০ হলে পরের বাইক আনলক হবে।
               </span>
             </div>
 
@@ -1123,15 +1101,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={onOpenShowroom}
-                  className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border ${
-                    canAffordNext
-                      ? 'bg-amber-400 text-slate-950 border-amber-100 shadow-md'
-                      : 'bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50'
-                  }`}
+                  className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50"
                 >
                   <Store className="w-4 h-4" />
                   <span className="font-bengali">নিলয় হিরো শোরুম</span>
-                  {canAffordNext && <span className="text-[10px] uppercase">(UPGRADE!)</span>}
                 </button>
               </div>
 
@@ -1148,9 +1121,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     const spec = BIKE_SPECS[bikeId];
                     const isOwned = hud.unlockedBikes.includes(bikeId);
                     const isNextUnlock = hud.nextUnlockBikeId === bikeId;
+                    const canUnlock = isNextUnlock && hud.score >= spec.unlockScore;
                     const progressionLocked = !isOwned && !isNextUnlock;
                     const isEquipped = hud.equippedBikeId === bikeId;
-                    const canAfford = isNextUnlock && hud.bankScore >= spec.cost;
 
                     return (
                       <button
@@ -1158,11 +1131,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         type="button"
                         onClick={() => handleBikeAction(bikeId)}
                         disabled={progressionLocked}
-                        title={
-                          progressionLocked
-                            ? `${spec.nameEn} — unlock the previous bike first`
-                            : `${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`
-                        }
+                        title={`${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`}
                         className={`flex flex-col items-center rounded-lg px-1 py-1 border text-center transition-all ${
                           progressionLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer active:scale-[0.97]'
                         } ${
@@ -1170,9 +1139,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                             ? 'bg-emerald-950/85 border-emerald-400 shadow-sm'
                             : isOwned
                               ? 'bg-slate-950/85 border-sky-400/60 hover:border-sky-300'
-                              : canAfford && isNextUnlock
+                              : canUnlock
                                 ? 'bg-amber-950/60 border-amber-400 hover:bg-amber-900/60'
-                                : 'bg-slate-950/75 border-slate-700 hover:border-slate-500'
+                                : 'bg-slate-950/75 border-slate-700'
                         }`}
                       >
                         <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
@@ -1181,26 +1150,18 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         </span>
                         <span
                           className={`text-[9px] font-bold leading-tight ${
-                            isEquipped
-                              ? 'text-emerald-300'
-                              : isOwned
-                                ? 'text-sky-300'
-                                : progressionLocked
-                                  ? 'text-slate-400'
-                                  : canAfford
-                                    ? 'text-amber-300'
-                                    : 'text-slate-400'
+                            isEquipped ? 'text-emerald-300' : isOwned ? 'text-sky-300' : canUnlock ? 'text-amber-300' : 'text-slate-400'
                           }`}
                         >
                           {isEquipped
                             ? '✓ চালু'
                             : isOwned
                               ? 'চালান'
-                              : progressionLocked
-                                ? '🔒 আগে'
-                              : canAfford
-                                ? `নিন (${Math.round(spec.cost / 1000)}K)`
-                                : `🔒 ${Math.round(spec.cost / 1000)}K`}
+                              : canUnlock
+                                ? 'নিন'
+                                : progressionLocked
+                                  ? '🔒 আগে'
+                                  : `${Math.round(spec.unlockScore / 1000)}K`}
                         </span>
                       </button>
                     );
@@ -1373,7 +1334,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
       )}
 
-      {/* Auto Bike Change Option Banner when player earns enough score mid-ride */}
+      {/* Top Perimeter Row */}
       {hud.gameState === GameState.PLAYING && affordableUpgradeBike && hud.affordableNextBikeId && (
         <div className="pointer-events-auto fixed inset-x-0 top-[calc(max(0.35rem,env(safe-area-inset-top,0px))+74px)] z-30 flex justify-center px-2">
           <div className="flex items-center gap-2 bg-slate-950/92 border-2 border-amber-400 rounded-xl px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] max-w-md">
@@ -1382,7 +1343,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
             <div className="min-w-0 leading-tight">
               <div className="text-[10px] font-bengali font-extrabold text-amber-300">
-                নতুন বাইক রেডি! ({affordableUpgradeBike.cost.toLocaleString()} pts)
+                নতুন বাইক আনলক! ({affordableUpgradeBike.unlockScore.toLocaleString()} স্কোর)
               </div>
               <div className="font-bengali text-[11px] font-bold text-white truncate">
                 {affordableUpgradeBike.nameBn} + ম্যাচিং টি-শার্ট
@@ -1398,7 +1359,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               type="button"
               onClick={() => onDismissUpgradePrompt(hud.affordableNextBikeId!)}
-              aria-label="Close upgrade prompt"
+              aria-label="Close bike update prompt"
               className="shrink-0 text-slate-400 hover:text-white text-xs font-bold px-1 py-0.5 cursor-pointer"
             >
               ✕
@@ -1406,10 +1367,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
       )}
-
-      {/* Top Perimeter Row */}
       <div className="relative z-10 flex items-start justify-between gap-1.5 sm:gap-3 pt-[env(safe-area-inset-top,0px)]">
-        {/* Top-Left: Compact Score, Bank, Active Bike/Zone, Combo & Mission */}
+        {/* Top-Left: Compact Score, Active Bike/Zone, Combo & Mission */}
         <div className="flex flex-col gap-1 max-w-[42%] sm:max-w-[244px]">
           <div className="bg-slate-950/82 border border-amber-400/50 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md">
             <div className="flex items-baseline justify-between gap-2">
@@ -1428,28 +1387,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </span>
             </div>
 
-            {/* Compact Hero Bank & Next Bike Progress (hidden from UI) */}
-            <div className="hidden mt-1 pt-1 border-t border-slate-800/90">
-              <div className="flex items-center justify-between gap-1.5 text-[9px] sm:text-[10px] leading-none">
-                <span className="font-bengali text-emerald-300 font-bold truncate">
-                  {canAffordNext ? 'আপগ্রেড রেডি!' : `ব্যাংক · T${activeBike.tier}`}
-                </span>
-                <span className="tabular-nums font-bold text-amber-300 shrink-0">
-                  {hud.bankScore.toLocaleString()}
-                  {nextBike ? <span className="text-slate-400 font-normal">/{Math.round(nextBike.cost / 1000)}k</span> : ''}
-                </span>
-              </div>
-              {nextBike && (
-                <div className="w-full h-1 bg-slate-800 rounded-full overflow-hidden mt-1">
-                  <div
-                    className={`h-full transition-all duration-150 ${
-                      canAffordNext ? 'bg-amber-400' : 'bg-sky-400'
-                    }`}
-                    style={{ width: `${nextUnlockProgressPct}%` }}
-                  />
-                </div>
-              )}
-            </div>
           </div>
 
           {/* Compact Zone + Combo + Drift + Rule-Break + Mob Chips */}
@@ -1586,7 +1523,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <div className="flex flex-col items-end gap-1 max-w-[42%] sm:max-w-[196px]">
           <div className="bg-slate-950/82 border border-slate-600/80 rounded-lg px-2 py-1 shadow-md">
             <div className="flex items-center justify-end gap-1.5 text-[9px] sm:text-[10px] text-slate-300 tabular-nums whitespace-nowrap">
-              <span className={`font-semibold ${canAffordNext ? 'text-amber-300' : 'text-sky-300'}`}>
+              <span className="font-semibold text-sky-300">
                 <span className="font-bengali text-slate-300 font-normal">শোরুম</span> {hud.nearestShowroomMeters}m
               </span>
             </div>

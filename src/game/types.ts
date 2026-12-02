@@ -17,7 +17,7 @@ export interface BikeSpec {
   tier: 1 | 2 | 3;
   smashRank: SmashRank;
   ccLabel: string;
-  cost: number;
+  unlockScore: number;
   jerseyId: JerseyId;
   nameBn: string;
   nameEn: string;
@@ -49,15 +49,15 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 1,
     smashRank: 1,
     ccLabel: '125cc',
-    cost: 0,
+    unlockScore: 0,
     jerseyId: 'xtreme_125r',
     nameBn: 'হিরো এক্সট্রিম ১২৫আর',
     nameEn: 'Hero Xtreme 125R',
     taglineBn: '১২৪.৭ সিসি — ছোট যানবাহন চুরমারের জন্য ডিফল্ট স্ট্রিটফাইটার',
     taglineEn: '124.7cc Default Streetfighter + Stealth Jersey',
     smashClass: 'small_vehicle',
-    smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি, বাইকার ও হ্যাচব্যাক চুরমার',
-    smashSummaryEn: 'Smashes small vehicles only',
+    smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি, বাইকার, হ্যাচব্যাক ও ছোট প্রাইভেট কার চুরমার',
+    smashSummaryEn: 'Smashes small vehicles and private cars',
     fuelCapacity: 100,
     fuelBurnMult: 1.0,
     comboHoldSec: 4.5,
@@ -72,7 +72,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 2,
     smashRank: 2,
     ccLabel: '160cc 4V',
-    cost: 100000,
+    unlockScore: 100000,
     jerseyId: 'thriller_160r',
     nameBn: 'হিরো থ্রিলার ১৬০আর ৪ভি',
     nameEn: 'Hero Thriller 160R 4V',
@@ -95,7 +95,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 2,
     smashRank: 3,
     ccLabel: '160cc',
-    cost: 200000,
+    unlockScore: 200000,
     jerseyId: 'xtreme_160r',
     nameBn: 'হিরো এক্সট্রিম ১৬০আর',
     nameEn: 'Hero Xtreme 160R Crimson',
@@ -118,7 +118,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 3,
     smashRank: 4,
     ccLabel: '210cc',
-    cost: 300000,
+    unlockScore: 300000,
     jerseyId: 'karizma_xmr',
     nameBn: 'হিরো কারিজমা এক্সএমআর ২১০',
     nameEn: 'Hero Karizma XMR 210',
@@ -147,7 +147,6 @@ export interface JerseySpec {
   nameEn: string;
   subtitleBn: string;
   subtitleEn: string;
-  cost: number;
   isDefault: boolean;
   primaryHex: string;
   secondaryHex: string;
@@ -172,7 +171,6 @@ export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
     nameEn: 'Xtreme 125R Stealth',
     subtitleBn: 'এক্সট্রিম ১২৫আর বাইকের সাথে অটো পরিহিত',
     subtitleEn: 'Paired with Hero Xtreme 125R',
-    cost: 0,
     isDefault: true,
     primaryHex: '#0a0a0c',
     secondaryHex: '#5a5e60',
@@ -188,7 +186,6 @@ export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
     nameEn: 'Thriller 160R 4V',
     subtitleBn: 'থ্রিলার ১৬০আর ৪ভি বাইকের সাথে অটো পরিহিত',
     subtitleEn: 'Paired with Hero Thriller 160R 4V',
-    cost: 100000,
     isDefault: false,
     primaryHex: '#072b42',
     secondaryHex: '#b6da2a',
@@ -204,7 +201,6 @@ export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
     nameEn: 'Xtreme 160R Crimson',
     subtitleBn: 'এক্সট্রিম ১৬০আর বাইকের সাথে অটো পরিহিত',
     subtitleEn: 'Paired with Hero Xtreme 160R',
-    cost: 200000,
     isDefault: false,
     primaryHex: '#dc1e26',
     secondaryHex: '#0b0b0d',
@@ -220,7 +216,6 @@ export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
     nameEn: 'Karizma XMR Race',
     subtitleBn: 'কারিজমা এক্সএমআর ২১০ বাইকের সাথে অটো পরিহিত',
     subtitleEn: 'Paired with Hero Karizma XMR 210',
-    cost: 300000,
     isDefault: false,
     primaryHex: '#ecc914',
     secondaryHex: '#09090b',
@@ -326,14 +321,12 @@ export const ENVIRONMENT_PRESETS: readonly {
 export interface HudSnapshot {
   gameState: GameState;
   score: number;
-  bankScore: number;
   bestScore: number;
   isNewBest: boolean;
   topScores: number[];
   equippedBikeId: BikeTierId;
   unlockedBikes: BikeTierId[];
   equippedJerseyId: JerseyId;
-  unlockedJerseys: JerseyId[];
   speedKmh: number;
   speedNorm: number; // 0..1
   fuelPercent: number;
@@ -425,12 +418,6 @@ export const GAME_CONFIG = {
   TITAN_TRAFFIC_CAP: 6, // Max rank-3+ heavy vehicles on the road at once
   BEST_SCORE_STORAGE_KEY: 'hero_rastar_raja_best_score_v2',
   TOP_SCORES_STORAGE_KEY: 'hero_rastar_raja_top_scores_v1',
-  HERO_BANK_STORAGE_KEY: 'hero_rastar_raja_bank_v1',
-  UNLOCKED_BIKES_STORAGE_KEY: 'hero_rastar_raja_unlocked_bikes_v1',
-  EQUIPPED_BIKE_STORAGE_KEY: 'hero_rastar_raja_equipped_bike_v1',
-  BIKE_PROGRESSION_VERSION_STORAGE_KEY: 'hero_rastar_raja_bike_progression_version',
-  UNLOCKED_JERSEYS_STORAGE_KEY: 'hero_rastar_raja_unlocked_jerseys_v1',
-  EQUIPPED_JERSEY_STORAGE_KEY: 'hero_rastar_raja_equipped_jersey_v1',
 } as const;
 
 export const CORRIDOR_CONFIG = {
@@ -577,7 +564,7 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
   },
   car: {
     tier: 'medium',
-    smashRank: 2,
+    smashRank: 1,
     nameBn: 'প্রাইভেট কার',
     nameEn: 'Sedan',
     scoreValue: 220,
