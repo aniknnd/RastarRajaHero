@@ -43,6 +43,7 @@ import {
   JERSEY_SPECS,
   UNLOCK_ALL_BIKES,
   VEHICLE_SPECS,
+  type BikeColor,
   type BikeSpec,
   type BikeTierId,
   type EnvironmentPresetId,
@@ -326,6 +327,8 @@ interface EnvironmentThemeConfig {
   envIntensity: number;
   bloomStrength: number;
   headlightIntensity: number;
+  /** Fraction of the pooled traffic that is on the road at this time of day. */
+  trafficDensity: number;
 }
 
 const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
@@ -355,6 +358,8 @@ const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
     envIntensity: 0.75,
     bloomStrength: 0.12,
     headlightIntensity: 0,
+    // Morning: roads are comparatively free.
+    trafficDensity: 0.42,
   },
   afternoon: {
     skyTop: '#1a5ca3',
@@ -382,6 +387,8 @@ const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
     envIntensity: 0.78,
     bloomStrength: 0.08,
     headlightIntensity: 0,
+    // Afternoon: Dhaka gridlock — every pooled vehicle is on the road.
+    trafficDensity: 1,
   },
   sunset: {
     skyTop: '#1d3b66',
@@ -409,6 +416,8 @@ const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
     envIntensity: 0.72,
     bloomStrength: 0.15,
     headlightIntensity: 16,
+    // Just before evening: still heavy, only slightly lighter than afternoon.
+    trafficDensity: 0.9,
   },
   night: {
     skyTop: '#02050c',
@@ -436,10 +445,13 @@ const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
     envIntensity: 0.4,
     bloomStrength: 0.28,
     headlightIntensity: 44,
+    // Night: streets open up again.
+    trafficDensity: 0.28,
   },
 };
 
 const ENV_STORAGE_KEY = 'hero_rastar_raja_env_v1';
+const BIKE_COLOR_STORAGE_KEY = 'hero_rastar_raja_bike_color_v1';
 
 export class HeroRastarEngine {
   private container: HTMLElement;
@@ -471,6 +483,7 @@ export class HeroRastarEngine {
   private roadLightBestIdx: number[] = new Array(8).fill(-1);
   private roadLightBaseIntensity = 0;
   private environmentPreset: EnvironmentPresetId = 'sunset';
+  private bikeColor: BikeColor = 'black';
   private motionSensitivity: 'low' | 'medium' | 'high' = 'medium';
   private sunOffset = new THREE.Vector3(42, 17, -34);
   private isSoftwareGl: boolean;
@@ -485,6 +498,8 @@ export class HeroRastarEngine {
   private audio = new GameAudio();
 
   private traffic: TrafficEntity[] = [];
+  /** Pooled vehicles benched by the current time-of-day traffic density. */
+  private trafficReserve: TrafficEntity[] = [];
   private trafficRigPool = new Map<VehicleKind, TrafficModelRig[]>();
   private policeUnits: PolicePursuitUnit[] = [];
   private pedestrians: PedestrianEntity[] = [];
@@ -679,6 +694,7 @@ export class HeroRastarEngine {
     container.appendChild(this.renderer.domElement);
 
     this.environmentPreset = this.loadEnvironmentPreset();
+    this.bikeColor = this.loadBikeColor();
     this.scene = new THREE.Scene();
     const skyColor = new THREE.Color(0xf48466);
     this.scene.background = skyColor;
@@ -765,7 +781,7 @@ export class HeroRastarEngine {
     this.world = buildDhakaWorld(this.textures);
     this.scene.add(this.world.root);
 
-    this.heroRig = buildHeroMotorcycle(this.textures, this.equippedBikeId, this.equippedJerseyId);
+    this.heroRig = buildHeroMotorcycle(this.textures, this.equippedBikeId, this.equippedJerseyId, this.bikeColor);
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.scene.add(this.heroRig.group);
@@ -909,6 +925,7 @@ export class HeroRastarEngine {
     this.scene.add(this.fuelHoseGroup);
 
     this.initTrafficPools();
+    this.applyTrafficDensity();
     this.initPoliceUnits();
     this.initPedestrians();
     this.initPickups();
@@ -1039,7 +1056,7 @@ export class HeroRastarEngine {
 
     this.equippedBikeId = bikeId;
     this.equippedJerseyId = BIKE_SPECS[bikeId].jerseyId;
-    this.heroRig = buildHeroMotorcycle(this.textures, bikeId, this.equippedJerseyId);
+    this.heroRig = buildHeroMotorcycle(this.textures, bikeId, this.equippedJerseyId, this.bikeColor);
     this.heroRig.group.position.set(this.playerX, 0, this.playerZ);
     this.heroRig.group.rotation.set(0, this.playerYaw, 0);
     this.heroRig.frontFork.add(this.bikeHeadlightGroup);
@@ -1063,6 +1080,32 @@ export class HeroRastarEngine {
     return 'sunset';
   }
 
+  private loadBikeColor(): BikeColor {
+    try {
+      const saved = localStorage.getItem(BIKE_COLOR_STORAGE_KEY);
+      if (saved === 'black' || saved === 'white') return saved;
+    } catch {
+      // Ignore storage errors
+    }
+    return 'black';
+  }
+
+  public getBikeColor(): BikeColor {
+    return this.bikeColor;
+  }
+
+  public setBikeColor(color: BikeColor): void {
+    if (this.bikeColor === color) return;
+    this.bikeColor = color;
+    try {
+      localStorage.setItem(BIKE_COLOR_STORAGE_KEY, color);
+    } catch {
+      // Ignore
+    }
+    this.equipBikeModel(this.equippedBikeId);
+    this.emitHud();
+  }
+
   public getEnvironmentPreset(): EnvironmentPresetId {
     return this.environmentPreset;
   }
@@ -1075,6 +1118,7 @@ export class HeroRastarEngine {
       // Ignore
     }
     this.applyEnvironmentTheme(preset);
+    this.applyTrafficDensity();
     const meta = ENVIRONMENT_PRESETS.find((p) => p.id === preset);
     if (meta) {
       this.pushPopup(`পরিবেশ: ${meta.labelBn}`, meta.labelEn, 'bonus');
@@ -1139,6 +1183,36 @@ export class HeroRastarEngine {
     this.world.applyThemeVisuals(preset);
     this.redrawSkyDome(cfg, preset);
     this.updateSkyEnvironmentIBL(cfg, preset);
+  }
+
+  /**
+   * Moves surplus traffic in/out of a reserve so the active count matches the
+   * time of day. Benched vehicles are removed from `traffic` entirely, so they
+   * cannot be hit, followed, or counted toward the titan cap. Reactivated ones
+   * are re-spawned ahead of the rider by recycleVehicle().
+   */
+  private applyTrafficDensity(): void {
+    const all = [...this.traffic, ...this.trafficReserve];
+    if (all.length === 0) return;
+
+    const density = ENV_THEMES[this.environmentPreset].trafficDensity;
+    const target = THREE.MathUtils.clamp(Math.round(all.length * density), 12, all.length);
+
+    // Stable pseudo-random order spreads the active subset across artery and
+    // city lanes (and vehicle types) instead of benching whole groups.
+    all.sort((a, b) => ((a.id * 2654435761) >>> 0) - ((b.id * 2654435761) >>> 0));
+
+    const active = all.slice(0, target);
+    const benched = all.slice(target);
+    const wasActive = new Set(this.traffic);
+
+    for (const t of benched) t.rig.group.visible = false;
+    for (const t of active) {
+      if (!wasActive.has(t)) this.recycleVehicle(t);
+      t.rig.group.visible = true;
+    }
+    this.traffic = active;
+    this.trafficReserve = benched;
   }
 
   private updateRoadLights(): void {
@@ -2105,6 +2179,13 @@ export class HeroRastarEngine {
       d.mesh.visible = false;
     }
 
+    // Bring benched vehicles back so every pooled vehicle is reset cleanly,
+    // then re-bench the surplus for the current time of day.
+    if (this.trafficReserve.length > 0) {
+      this.traffic.push(...this.trafficReserve);
+      this.trafficReserve.length = 0;
+    }
+
     // Reset Traffic cleanly away from spawn across Metro, Tejgaon Link, Uttara & Kuril Flyover corridors
     for (let i = 0; i < this.traffic.length; i++) {
       const t = this.traffic[i];
@@ -2130,6 +2211,7 @@ export class HeroRastarEngine {
         t.currentSpeed = t.baseSpeed;
       }
     }
+    this.applyTrafficDensity();
 
     // Reset Pickups
     for (const pk of this.pickups) {
@@ -6097,6 +6179,7 @@ export class HeroRastarEngine {
       playerZ: this.playerZ,
       playerYaw: this.playerYaw,
       environmentPreset: this.environmentPreset,
+      bikeColor: this.bikeColor,
     });
   }
 

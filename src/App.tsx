@@ -85,6 +85,7 @@ const INITIAL_HUD: HudSnapshot = {
   playerZ: -1240,
   playerYaw: 0,
   environmentPreset: 'sunset',
+  bikeColor: 'black',
 };
 
 export default function App() {
@@ -242,6 +243,10 @@ export default function App() {
     engineRef.current?.setEnvironmentPreset(preset);
   }, []);
 
+  const handleSetBikeColor = useCallback((color: 'black' | 'white') => {
+    engineRef.current?.setBikeColor(color);
+  }, []);
+
   const handlePause = useCallback(() => {
     engineRef.current?.togglePause();
   }, []);
@@ -326,6 +331,7 @@ export default function App() {
         onCycleMotionSensitivity={handleCycleMotionSensitivity}
         onCycleEnvironment={handleCycleEnvironment}
         onSelectEnvironment={handleSelectEnvironment}
+        onSetBikeColor={handleSetBikeColor}
         onOpenShowroom={handleOpenShowroom}
         onCloseShowroom={handleCloseShowroom}
         onSelectBike={handleSelectBike}

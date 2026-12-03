@@ -87,7 +87,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 2,
     smashRank: 2,
     ccLabel: '125cc',
-    unlockScore: 100000,
+    unlockScore: 50000,
     jerseyId: 'thriller_160r',
     modelScale: 0.65,
     nameBn: 'হিরো এক্সট্রিম ১২৫আর',
@@ -324,6 +324,7 @@ export interface HudMission {
 export type MotionStatus = 'off' | 'waiting' | 'active' | 'unsupported' | 'denied' | 'insecure';
 
 export type EnvironmentPresetId = 'morning' | 'afternoon' | 'sunset' | 'night';
+export type BikeColor = 'black' | 'white';
 
 export const ENVIRONMENT_PRESETS: readonly {
   id: EnvironmentPresetId;
@@ -399,6 +400,7 @@ export interface HudSnapshot {
   playerZ: number;
   playerYaw: number;
   environmentPreset: EnvironmentPresetId;
+  bikeColor: BikeColor;
 }
 
 export const GAME_CONFIG = {
@@ -430,8 +432,8 @@ export const GAME_CONFIG = {
   MAX_REVERSE_MPS: 8.5,
   SPEED_KMH_FACTOR: 3.4,
   TRAFFIC_SPEED_BOOST: 1.25,
-  ARTERY_TRAFFIC_COUNT: 42,
-  CITY_TRAFFIC_COUNT: 32,
+  ARTERY_TRAFFIC_COUNT: 48,
+  CITY_TRAFFIC_COUNT: 36,
   HIGH_SPEED_MSG_THRESHOLD_KMH: 80,
   TITAN_TRAFFIC_CAP: 6, // Max rank-3+ heavy vehicles on the road at once
   BEST_SCORE_STORAGE_KEY: 'hero_rastar_raja_best_score_v2',

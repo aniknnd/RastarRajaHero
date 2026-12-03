@@ -5,6 +5,7 @@ import {
   JERSEY_SPECS,
   VEHICLE_SPECS,
   type BikeTierId,
+  type BikeColor,
   type JerseyId,
   type TrafficLightPhase,
   type VehicleKind,
@@ -525,9 +526,11 @@ function buildLoftedSleeveGeometry(
 export function buildHeroMotorcycle(
   textures: ProceduralTextureSet,
   bikeId: BikeTierId = 'glamour_125',
-  jerseyIdOverride?: JerseyId
+  jerseyIdOverride?: JerseyId,
+  color: BikeColor = 'black'
 ): HeroBikeRig {
   const jerseyId: JerseyId = jerseyIdOverride ?? BIKE_SPECS[bikeId].jerseyId;
+  const isWhite = color === 'white';
   const root = new THREE.Group();
   root.scale.setScalar(BIKE_SPECS[bikeId].modelScale);
   addContactShadow(root, textures.contactShadow, 1.65, 3.0);
@@ -540,16 +543,42 @@ export function buildHeroMotorcycle(
   const isKarizma = bikeId === 'karizma_210';
   const isMidSport = isThriller || isXtreme160;
 
-  const tankTex = isKarizma
-    ? textures.heroTankKarizma
-    : isThriller
-      ? textures.heroTankThriller
-      : isXtreme160
-        ? textures.heroTankXtreme
-        : textures.heroTank;
+  const tankTex = isWhite
+    ? isKarizma
+      ? textures.heroTankKarizmaWhite
+      : isThriller
+        ? textures.heroTankThrillerWhite
+        : isXtreme160
+          ? textures.heroTankXtremeWhite
+          : textures.heroTankWhite
+    : isKarizma
+      ? textures.heroTankKarizma
+      : isThriller
+        ? textures.heroTankThriller
+        : isXtreme160
+          ? textures.heroTankXtreme
+          : textures.heroTank;
 
-  const cowlColor = isKarizma ? 0xecc914 : isThriller ? 0x062940 : isXtreme160 ? 0xdc1e26 : 0x374151;
-  const trimAccentColor = isKarizma ? 0x09090b : isThriller ? 0xbfe229 : isXtreme160 ? 0xe5e7eb : 0xdc2626;
+  // Black & white paint scheme; the Settings toggle swaps the dominant tone.
+  const cowlColor = isWhite
+    ? 0xf4f4f5
+    : isKarizma
+      ? 0x09090b
+      : isThriller
+        ? 0xf4f4f5
+        : isXtreme160
+          ? 0x18181b
+          : 0x3f3f46;
+  const trimAccentColor = isWhite
+    ? 0x18181b
+    : isKarizma
+      ? 0xffffff
+      : isThriller
+        ? 0x18181b
+        : isXtreme160
+          ? 0xffffff
+          : 0xd4d4d8;
+  const accentSolid = isWhite ? 0x18181b : 0xe5e7eb;
 
   const redPaint = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -569,7 +598,7 @@ export function buildHeroMotorcycle(
   const gunmetal = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.36, metalness: 0.78 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.14, metalness: 0.95 });
   const goldForkMat = new THREE.MeshStandardMaterial({
-    color: isKarizma ? 0xfacc15 : isThriller ? 0xbfe229 : 0xf59e0b,
+    color: isWhite ? 0x18181b : isKarizma ? 0xffffff : isThriller ? 0x18181b : 0xe5e7eb,
     roughness: 0.22,
     metalness: 0.88,
   });
@@ -669,7 +698,7 @@ export function buildHeroMotorcycle(
   for (const sx of [-0.21, 0.21]) {
     const shroud = new THREE.Mesh(
       new THREE.BoxGeometry(isKarizma ? 0.08 : 0.055, isKarizma ? 0.34 : isMidSport ? 0.28 : 0.24, isKarizma ? 0.62 : 0.36),
-      isThriller ? new THREE.MeshPhysicalMaterial({ color: 0xbfe229, roughness: 0.24, metalness: 0.35, clearcoat: 0.85 }) : redCowl
+      isThriller ? new THREE.MeshPhysicalMaterial({ color: accentSolid, roughness: 0.24, metalness: 0.35, clearcoat: 0.85 }) : redCowl
     );
     shroud.position.set(sx, isKarizma ? 0.74 : 0.78, -0.34);
     shroud.rotation.x = 0.24;
@@ -681,7 +710,7 @@ export function buildHeroMotorcycle(
   if (isMidSport || isKarizma) {
     const bellyPan = new THREE.Mesh(
       new THREE.BoxGeometry(0.32, 0.16, 0.56),
-      isKarizma ? matteBlack : isThriller ? new THREE.MeshPhysicalMaterial({ color: 0xbfe229, roughness: 0.28, metalness: 0.3 }) : redCowl
+      isKarizma ? matteBlack : isThriller ? new THREE.MeshPhysicalMaterial({ color: accentSolid, roughness: 0.28, metalness: 0.3 }) : redCowl
     );
     bellyPan.position.set(0, 0.25, -0.06);
     bellyPan.rotation.x = -0.14;

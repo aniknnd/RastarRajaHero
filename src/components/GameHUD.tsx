@@ -39,6 +39,7 @@ import {
   GameState,
   JERSEY_SPECS,
   type BikeTierId,
+  type BikeColor,
   type EnvironmentPresetId,
   type HudSnapshot,
   type JerseyId,
@@ -63,6 +64,7 @@ interface GameHUDProps {
   onCycleMotionSensitivity: () => void;
   onCycleEnvironment: () => void;
   onSelectEnvironment: (preset: EnvironmentPresetId) => void;
+  onSetBikeColor: (color: BikeColor) => void;
   onOpenShowroom: () => void;
   onCloseShowroom: () => void;
   onSelectBike: (bikeId: BikeTierId) => { ok: boolean; message: string } | void;
@@ -552,6 +554,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onCycleMotionSensitivity,
   onCycleEnvironment,
   onSelectEnvironment,
+  onSetBikeColor,
   onOpenShowroom,
   onCloseShowroom,
   onSelectBike,
@@ -1035,6 +1038,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           {/* Top bar: Best Score + Audio Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 pointer-events-auto shrink-0">
           <div className="flex flex-wrap items-center gap-2">
+            {/* Bhai Brothers logo — transparent, top-left of the front page */}
+            <img
+              src={`${import.meta.env.BASE_URL}assets/coverphoto/bhaibrotherslogo.webp`}
+              alt="Bhai Brothers"
+              aria-label="Bhai Brothers"
+              draggable={false}
+              className="h-9 sm:h-12 w-auto max-w-[34vw] object-contain select-none pointer-events-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+            />
             <div className="flex items-center gap-2 bg-slate-950/88 border border-amber-400/55 px-3.5 py-2 rounded-xl shadow-lg">
               <Trophy className="w-4 h-4 text-amber-400" />
               <span className="font-bengali text-xs font-bold text-amber-200">সেরা স্কোর</span>
@@ -1059,6 +1070,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Center Title & Play Card */}
           <div className="my-auto w-full max-w-lg mx-auto pointer-events-auto">
+            {/* Front-page headline: teaser for the next bike */}
+            <div className="mb-2.5 flex justify-center px-2">
+              <div className="rounded-xl border border-amber-300/55 bg-slate-950/85 px-3 py-1.5 shadow-[0_0_18px_rgba(251,191,36,0.25)]">
+                <h1 className="font-arcade text-center text-sm sm:text-lg font-extrabold uppercase tracking-[0.12em] bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(251,191,36,0.35)]">
+                  160 cc 4V Carbon Coming Soon
+                </h1>
+              </div>
+            </div>
+
             <div className="mx-auto w-full max-w-[300px] sm:max-w-[440px]">
               <TitleLockupSVG />
             </div>
@@ -1110,7 +1130,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-bengali font-semibold leading-snug">
-                প্রতি রাইডের স্কোর ১,০০,০০০ / ২,০০,০০০ / ৩,০০,০০০ হলে পরের বাইক আনলক হবে।
+                প্রতি রাইডের স্কোর ৫০,০০০ / ২,০০,০০০ / ৩,০০,০০০ হলে পরের বাইক আনলক হবে।
               </span>
             </div>
 
@@ -1219,6 +1239,40 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       {musicMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Music className="w-4 h-4 text-emerald-400" />}
                       <span className="font-bengali">গান {musicMuted ? 'বন্ধ' : 'চালু'}</span>
                     </button>
+                  </div>
+                </div>
+
+                {/* Bike paint colour — black & white only */}
+                <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bengali font-bold text-amber-300">বাইকের রঙ (Bike Color)</span>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      {hud.bikeColor === 'white' ? 'White' : 'Black'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['black', 'white'] as const).map((color) => {
+                      const active = hud.bikeColor === color;
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => onSetBikeColor(color)}
+                          className={`flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-amber-400/20 border-amber-300 text-amber-200'
+                              : 'bg-slate-950/75 border-slate-700 text-slate-200 hover:border-slate-500'
+                          }`}
+                        >
+                          <span
+                            className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
+                              color === 'black' ? 'bg-black border-slate-500' : 'bg-white border-slate-300'
+                            }`}
+                          />
+                          <span className="font-bengali">{color === 'black' ? 'কালো' : 'সাদা'}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

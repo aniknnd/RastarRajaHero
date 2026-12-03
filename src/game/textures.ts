@@ -61,6 +61,10 @@ export interface ProceduralTextureSet {
   heroTankThriller: THREE.CanvasTexture;
   heroTankXtreme: THREE.CanvasTexture;
   heroTankKarizma: THREE.CanvasTexture;
+  heroTankWhite: THREE.CanvasTexture;
+  heroTankThrillerWhite: THREE.CanvasTexture;
+  heroTankXtremeWhite: THREE.CanvasTexture;
+  heroTankKarizmaWhite: THREE.CanvasTexture;
   heroRiderTshirt: THREE.CanvasTexture;
   riderJerseys: Record<JerseyId, RiderJerseyTextures>;
   buildingFacades: THREE.CanvasTexture[];
@@ -1412,83 +1416,125 @@ export function createProceduralTextures(
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 16. Hero Tank Liveries (125R, Thriller 160R 4V, Xtreme 160R, Karizma XMR 210)
-  const heroTank = (() => {
+  // 16. Hero Tank Liveries — black & white only. Each livery is generated in
+  // both a black-dominant and a white-dominant variant for the Settings toggle.
+  type TankPalette = {
+    base: string;
+    panel: string;
+    panel2: string;
+    stripe: string;
+    ink: string;
+    sub: string;
+  };
+  const TANK_PALETTES: Record<'black' | 'white', TankPalette> = {
+    black: {
+      base: '#000000',
+      panel: '#3f3f46',
+      panel2: '#09090b',
+      stripe: '#ffffff',
+      ink: '#ffffff',
+      sub: '#d4d4d8',
+    },
+    white: {
+      base: '#ffffff',
+      panel: '#d4d4d8',
+      panel2: '#ffffff',
+      stripe: '#18181b',
+      ink: '#000000',
+      sub: '#3f3f46',
+    },
+  };
+
+  const makeTankLivery = (
+    draw: (ctx: CanvasRenderingContext2D, p: TankPalette) => void,
+    variant: 'black' | 'white'
+  ): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#18181b';
+    draw(ctx, TANK_PALETTES[variant]);
+    return track(finalizeColorTexture(c, aniso));
+  };
+
+  const drawSplendorTank = (ctx: CanvasRenderingContext2D, p: TankPalette) => {
+    ctx.fillStyle = p.base;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#3f3f46';
+    ctx.fillStyle = p.panel;
     ctx.fillRect(0, 92, 256, 72);
-    ctx.fillStyle = '#dc2626';
+    ctx.fillStyle = p.stripe;
     ctx.fillRect(0, 84, 256, 10);
     ctx.fillRect(0, 162, 256, 10);
-    ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 30px "Chakra Petch", sans-serif';
-    ctx.fillText('XTREME 125R', 128, 118);
-    ctx.fillStyle = '#e5e7eb';
+    ctx.fillStyle = p.ink;
+    ctx.font = 'bold 28px "Chakra Petch", sans-serif';
+    ctx.fillText('SPLENDOR 100', 128, 118);
+    ctx.fillStyle = p.sub;
     ctx.font = 'bold 15px "Chakra Petch", sans-serif';
     ctx.fillText('NILOY HERO · TIER 1', 128, 148);
-    return track(finalizeColorTexture(c, aniso));
-  })();
+  };
 
-  const heroTankThriller = (() => {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#062940';
+  const drawXtreme125Tank = (ctx: CanvasRenderingContext2D, p: TankPalette) => {
+    ctx.fillStyle = p.base;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#bfe229';
-    ctx.fillRect(0, 74, 256, 108);
-    ctx.fillStyle = '#08334e';
+    ctx.fillStyle = p.panel;
     ctx.fillRect(0, 92, 256, 72);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = p.stripe;
+    ctx.fillRect(0, 74, 256, 10);
+    ctx.fillRect(0, 162, 256, 10);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 26px "Chakra Petch", sans-serif';
-    ctx.fillText('THRILLER 160R', 128, 118);
-    ctx.fillStyle = '#bfe229';
-    ctx.font = 'bold 14px "Chakra Petch", sans-serif';
-    ctx.fillText('160R 4V · TIER 2', 128, 148);
-    return track(finalizeColorTexture(c, aniso));
-  })();
-
-  const heroTankXtreme = (() => {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillRect(0, 74, 256, 108);
-    ctx.fillStyle = '#dc1e26';
-    ctx.fillRect(0, 92, 256, 72);
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.fillStyle = p.ink;
     ctx.font = 'bold 27px "Chakra Petch", sans-serif';
-    ctx.fillText('XTREME 160R', 128, 118);
-    ctx.fillStyle = '#f8fafc';
+    ctx.fillText('XTREME 125R', 128, 118);
+    ctx.fillStyle = p.sub;
     ctx.font = 'bold 14px "Chakra Petch", sans-serif';
-    ctx.fillText('CRIMSON EDITION · TIER 2', 128, 148);
-    return track(finalizeColorTexture(c, aniso));
-  })();
+    ctx.fillText('125CC · TIER 2', 128, 148);
+  };
 
-  const heroTankKarizma = (() => {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#ecc914';
+  const drawXtreme160Tank = (ctx: CanvasRenderingContext2D, p: TankPalette) => {
+    ctx.fillStyle = p.base;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#4b5563';
-    ctx.fillRect(0, 72, 256, 112);
-    ctx.fillStyle = '#09090b';
-    ctx.fillRect(0, 88, 256, 80);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = p.panel;
+    ctx.fillRect(0, 74, 256, 108);
+    ctx.fillStyle = p.panel2;
+    ctx.fillRect(0, 92, 256, 72);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    ctx.fillStyle = p.ink;
+    ctx.font = 'bold 27px "Chakra Petch", sans-serif';
+    ctx.fillText('XTREME 160R 4V', 128, 118);
+    ctx.fillStyle = p.sub;
+    ctx.font = 'bold 14px "Chakra Petch", sans-serif';
+    ctx.fillText('160CC 4V · TIER 2', 128, 148);
+  };
+
+  const drawXtreme250Tank = (ctx: CanvasRenderingContext2D, p: TankPalette) => {
+    ctx.fillStyle = p.base;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = p.panel;
+    ctx.fillRect(0, 72, 256, 112);
+    ctx.fillStyle = p.panel2;
+    ctx.fillRect(0, 88, 256, 80);
+    ctx.fillStyle = p.stripe;
+    ctx.fillRect(0, 84, 256, 8);
+    ctx.fillRect(0, 164, 256, 8);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = p.ink;
     ctx.font = 'bold 28px "Chakra Petch", sans-serif';
-    ctx.fillText('KARIZMA 210', 128, 118);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillText('XTREME 250R', 128, 118);
+    ctx.fillStyle = p.sub;
     ctx.font = 'bold 15px "Chakra Petch", sans-serif';
-    ctx.fillText('XMR 210CC · TIER 3', 128, 148);
-    return track(finalizeColorTexture(c, aniso));
-  })();
+    ctx.fillText('250CC · TIER 3', 128, 148);
+  };
+
+  const heroTank = makeTankLivery(drawSplendorTank, 'black');
+  const heroTankThriller = makeTankLivery(drawXtreme125Tank, 'black');
+  const heroTankXtreme = makeTankLivery(drawXtreme160Tank, 'black');
+  const heroTankKarizma = makeTankLivery(drawXtreme250Tank, 'black');
+  const heroTankWhite = makeTankLivery(drawSplendorTank, 'white');
+  const heroTankThrillerWhite = makeTankLivery(drawXtreme125Tank, 'white');
+  const heroTankXtremeWhite = makeTankLivery(drawXtreme160Tank, 'white');
+  const heroTankKarizmaWhite = makeTankLivery(drawXtreme250Tank, 'white');
 
   // 17. Realistic Architectural Dhaka / Leonida Building Facades + Paired PBR Roughness / Bump / Emissive
   const facadePalettes = [
@@ -3256,6 +3302,10 @@ export function createProceduralTextures(
     heroTankThriller,
     heroTankXtreme,
     heroTankKarizma,
+    heroTankWhite,
+    heroTankThrillerWhite,
+    heroTankXtremeWhite,
+    heroTankKarizmaWhite,
     heroRiderTshirt,
     riderJerseys,
     buildingFacades,
