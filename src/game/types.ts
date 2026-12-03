@@ -19,6 +19,8 @@ export interface BikeSpec {
   ccLabel: string;
   unlockScore: number;
   jerseyId: JerseyId;
+  /** Visual model scale — bigger for larger-displacement models. */
+  modelScale: number;
   nameBn: string;
   nameEn: string;
   taglineBn: string;
@@ -43,18 +45,31 @@ export const BIKE_ORDER: readonly BikeTierId[] = [
   'karizma_210',
 ];
 
+/**
+ * TESTING PHASE ONLY: every bike is unlocked from the start and stays unlocked
+ * across rides. Set this back to `false` to restore score-based progressive
+ * unlocks (gated in engine.selectBike / upgradeToAvailableBike / startGame).
+ */
+export const UNLOCK_ALL_BIKES = true;
+
+/**
+ * Bike keys are legacy internal IDs; the names/speeds below are the current
+ * Hero Bangladesh models. Speeds are stored as km/h / 3.4 (m/s) because the
+ * engine works in metres per second (GAME_CONFIG.SPEED_KMH_FACTOR = 3.4).
+ */
 export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
   glamour_125: {
     id: 'glamour_125',
     tier: 1,
     smashRank: 1,
-    ccLabel: '125cc',
+    ccLabel: '100cc',
     unlockScore: 0,
     jerseyId: 'xtreme_125r',
-    nameBn: 'হিরো এক্সট্রিম ১২৫আর',
-    nameEn: 'Hero Xtreme 125R',
-    taglineBn: '১২৪.৭ সিসি — ছোট যানবাহন চুরমারের জন্য ডিফল্ট স্ট্রিটফাইটার',
-    taglineEn: '124.7cc Default Streetfighter + Stealth Jersey',
+    modelScale: 0.6,
+    nameBn: 'হিরো স্প্লেন্ডার প্লাস ১০০সিসি',
+    nameEn: 'Hero Splendor Plus 100cc',
+    taglineBn: '১০০ সিসি — নির্ভরযোগ্য দৈনন্দিন কমিউটার',
+    taglineEn: '100cc Everyday Commuter',
     smashClass: 'small_vehicle',
     smashSummaryBn: 'সাইকেল, রিকশা, সিএনজি, বাইকার, হ্যাচব্যাক ও ছোট প্রাইভেট কার চুরমার',
     smashSummaryEn: 'Smashes small vehicles and private cars',
@@ -62,8 +77,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 1.0,
     comboHoldSec: 4.5,
     nitroDurationSec: 2.6,
-    maxNormalMps: 150 / 3.4,
-    maxBoostMps: 150 / 3.4,
+    maxNormalMps: 90 / 3.4,
+    maxBoostMps: 110 / 3.4,
     accelMult: 1.05,
     accentHex: '#ef4444',
   },
@@ -71,13 +86,14 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     id: 'thriller_160r',
     tier: 2,
     smashRank: 2,
-    ccLabel: '160cc 4V',
+    ccLabel: '125cc',
     unlockScore: 100000,
     jerseyId: 'thriller_160r',
-    nameBn: 'হিরো থ্রিলার ১৬০আর ৪ভি',
-    nameEn: 'Hero Thriller 160R 4V',
-    taglineBn: '১৬৩.২ সিসি ৪-ভাল্ভ — বড় গাড়ি, বাস ও ট্রাক চুরমার + ড্র্যাগস্টার ৪ভি টি-শার্ট',
-    taglineEn: '163.2cc 4V · Smashes medium & commercial vehicles + 4V Jersey',
+    modelScale: 0.65,
+    nameBn: 'হিরো এক্সট্রিম ১২৫আর',
+    nameEn: 'Hero Xtreme 125R',
+    taglineBn: '১২৪.৭ সিসি — স্পোর্টি সিটি কমিউটার',
+    taglineEn: '124.7cc Sporty City Commuter',
     smashClass: 'medium_commercial',
     smashSummaryBn: 'কার, এসইউভি, ভ্যান, সিটি বাস ও কার্গো ট্রাক চুরমার',
     smashSummaryEn: 'Smashes cars, vans, city buses & cargo trucks',
@@ -85,8 +101,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 0.8,
     comboHoldSec: 6.5,
     nitroDurationSec: 3.8,
-    maxNormalMps: 215 / 3.4,
-    maxBoostMps: 215 / 3.4,
+    maxNormalMps: 110 / 3.4,
+    maxBoostMps: 120 / 3.4,
     accelMult: 1.22,
     accentHex: '#b6da2a',
   },
@@ -97,10 +113,11 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     ccLabel: '160cc',
     unlockScore: 200000,
     jerseyId: 'xtreme_160r',
-    nameBn: 'হিরো এক্সট্রিম ১৬০আর',
-    nameEn: 'Hero Xtreme 160R Crimson',
-    taglineBn: '১৬৩.২ সিসি রেস এডিশন — ভারী বাস ও ফায়ার ট্রাক চুরমার + রেড-ব্ল্যাক টি-শার্ট',
-    taglineEn: '163.2cc Crimson · Heavy vehicle smasher + Crimson Jersey',
+    modelScale: 0.66,
+    nameBn: 'হিরো এক্সট্রিম ১৬০আর ৪ভি',
+    nameEn: 'Hero Xtreme 160R 4V',
+    taglineBn: '১৬৩.২ সিসি ৪-ভাল্ভ — স্পোর্টি স্ট্রিটফাইটার',
+    taglineEn: '163.2cc 4V Streetfighter',
     smashClass: 'heavy_duty',
     smashSummaryBn: 'ভারী স্টাফ বাস ও ফায়ার সার্ভিস ট্রাক চুরমার',
     smashSummaryEn: 'Smashes heavy staff buses and fire trucks',
@@ -108,8 +125,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 0.7,
     comboHoldSec: 7.5,
     nitroDurationSec: 4.6,
-    maxNormalMps: 255 / 3.4,
-    maxBoostMps: 255 / 3.4,
+    maxNormalMps: 130 / 3.4,
+    maxBoostMps: 160 / 3.4,
     accelMult: 1.35,
     accentHex: '#dc1e26',
   },
@@ -117,13 +134,14 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     id: 'karizma_210',
     tier: 3,
     smashRank: 4,
-    ccLabel: '210cc',
+    ccLabel: '250cc',
     unlockScore: 300000,
     jerseyId: 'karizma_xmr',
-    nameBn: 'হিরো কারিজমা এক্সএমআর ২১০',
-    nameEn: 'Hero Karizma XMR 210',
-    taglineBn: '২১০ সিসি সুপারস্পোর্ট — ডাবল-ডেকার, ট্যাংকার ও মনস্টার সহ সব চুরমার + এক্সএমআর টি-শার্ট!',
-    taglineEn: '210cc Full-Faired Supersport · Smashes ALL Titans + XMR Jersey',
+    modelScale: 0.67,
+    nameBn: 'হিরো এক্সট্রিম ২৫০আর',
+    nameEn: 'Hero Xtreme 250R',
+    taglineBn: '২৪৯ সিসি — শক্তিশালী স্ট্রিটফাইটার',
+    taglineEn: '249cc Powerful Streetfighter',
     smashClass: 'apex_titan',
     smashSummaryBn: 'ডাবল-ডেকার, ট্যাংকার, আর্মি ও মনস্টার ট্রাকসহ সব চুরমার!',
     smashSummaryEn: 'Smashes every vehicle, including the biggest titans',
@@ -131,8 +149,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     fuelBurnMult: 0.55,
     comboHoldSec: 9.5,
     nitroDurationSec: 6.0,
-    maxNormalMps: 300 / 3.4,
-    maxBoostMps: 300 / 3.4,
+    maxNormalMps: 160 / 3.4,
+    maxBoostMps: 175 / 3.4,
     accelMult: 1.55,
     accentHex: '#ecc914',
   },

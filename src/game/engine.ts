@@ -41,6 +41,7 @@ import {
   GAME_OVER_PUBLIC_ROASTS_BN,
   GameState,
   JERSEY_SPECS,
+  UNLOCK_ALL_BIKES,
   VEHICLE_SPECS,
   type BikeSpec,
   type BikeTierId,
@@ -575,7 +576,7 @@ export class HeroRastarEngine {
 
   // Showroom and Bikers Rest Room
   private equippedBikeId: BikeTierId = 'glamour_125';
-  private unlockedBikes: BikeTierId[] = ['glamour_125'];
+  private unlockedBikes: BikeTierId[] = UNLOCK_ALL_BIKES ? [...BIKE_ORDER] : ['glamour_125'];
   private equippedJerseyId: JerseyId = 'xtreme_125r';
   private dismissedAffordableBikeId: BikeTierId | null = null;
   private showroomReturnState: GameState = GameState.MENU;
@@ -2003,9 +2004,14 @@ export class HeroRastarEngine {
     this.playerY = 0;
     this.playerZ = CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z + 4;
     this.playerYaw = -0.14;
-    this.unlockedBikes = ['glamour_125'];
+    // Testing phase: keep every bike unlocked and keep the rider's chosen bike
+    // across rides. Restore the original per-ride reset when UNLOCK_ALL_BIKES
+    // is turned off.
+    if (!UNLOCK_ALL_BIKES) {
+      this.unlockedBikes = ['glamour_125'];
+      if (this.equippedBikeId !== 'glamour_125') this.equipBikeModel('glamour_125');
+    }
     this.dismissedAffordableBikeId = null;
-    if (this.equippedBikeId !== 'glamour_125') this.equipBikeModel('glamour_125');
     this.forwardSpeed = 6;
     this.lateralSlip = 0;
     this.smoothedSteer = 0;
@@ -2305,17 +2311,20 @@ export class HeroRastarEngine {
     const jerseySpec = JERSEY_SPECS[spec.jerseyId];
     const isNewUnlock = !this.unlockedBikes.includes(bikeId);
     if (isNewUnlock) {
-      if (bikeId !== this.getNextUnlockBikeId()) {
-        return { ok: false, message: 'আগের বাইকটি আগে আনলক করুন!' };
-      }
-      if (this.score < spec.unlockScore) {
-        return {
-          ok: false,
-          message: `আরও ${(spec.unlockScore - Math.floor(this.score)).toLocaleString()} স্কোর দরকার!`,
-        };
+      // Testing phase: skip the progressive unlock gates entirely.
+      if (!UNLOCK_ALL_BIKES) {
+        if (bikeId !== this.getNextUnlockBikeId()) {
+          return { ok: false, message: 'আগের বাইকটি আগে আনলক করুন!' };
+        }
+        if (this.score < spec.unlockScore) {
+          return {
+            ok: false,
+            message: `আরও ${(spec.unlockScore - Math.floor(this.score)).toLocaleString()} স্কোর দরকার!`,
+          };
+        }
+        this.dismissedAffordableBikeId = null;
       }
       this.unlockedBikes = [...this.unlockedBikes, bikeId];
-      this.dismissedAffordableBikeId = null;
     }
 
     this.equipBikeModel(bikeId);
@@ -2352,19 +2361,23 @@ export class HeroRastarEngine {
     if (this.gameState !== GameState.PLAYING) {
       return { ok: false, message: 'রাইডের সময় স্কোর করে বাইক আনলক করুন!' };
     }
-    if (bikeId !== this.getNextUnlockBikeId()) {
-      return { ok: false, message: 'আগের বাইকটি আগে আনলক করুন!' };
+    if (!UNLOCK_ALL_BIKES) {
+      if (bikeId !== this.getNextUnlockBikeId()) {
+        return { ok: false, message: 'আগের বাইকটি আগে আনলক করুন!' };
+      }
+      const spec = BIKE_SPECS[bikeId];
+      if (this.score < spec.unlockScore) {
+        return {
+          ok: false,
+          message: `আরও ${(spec.unlockScore - Math.floor(this.score)).toLocaleString()} স্কোর দরকার!`,
+        };
+      }
     }
 
     const spec = BIKE_SPECS[bikeId];
-    if (this.score < spec.unlockScore) {
-      return {
-        ok: false,
-        message: `আরও ${(spec.unlockScore - Math.floor(this.score)).toLocaleString()} স্কোর দরকার!`,
-      };
+    if (!this.unlockedBikes.includes(bikeId)) {
+      this.unlockedBikes = [...this.unlockedBikes, bikeId];
     }
-
-    this.unlockedBikes = [...this.unlockedBikes, bikeId];
     this.dismissedAffordableBikeId = null;
     this.equipBikeModel(bikeId);
     this.fuelAmount = spec.fuelCapacity;

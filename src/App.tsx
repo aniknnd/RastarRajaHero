@@ -6,9 +6,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { GameHUD } from './components/GameHUD';
 import { TouchControls } from './components/TouchControls';
-import { HeroRastarEngine } from './game/engine';
+import type { HeroRastarEngine } from './game/engine';
 import {
+  BIKE_ORDER,
   GameState,
+  UNLOCK_ALL_BIKES,
   type BikeTierId,
   type EnvironmentPresetId,
   type HudSnapshot,
@@ -22,7 +24,7 @@ const INITIAL_HUD: HudSnapshot = {
   isNewBest: false,
   topScores: [],
   equippedBikeId: 'glamour_125',
-  unlockedBikes: ['glamour_125'],
+  unlockedBikes: UNLOCK_ALL_BIKES ? [...BIKE_ORDER] : ['glamour_125'],
   equippedJerseyId: 'xtreme_125r',
   speedKmh: 0,
   speedNorm: 0,
@@ -35,7 +37,7 @@ const INITIAL_HUD: HudSnapshot = {
   isInShowroomZone: false,
   nearestShowroomMeters: 0,
   isInRestRoomZone: false,
-  nextUnlockBikeId: 'thriller_160r',
+  nextUnlockBikeId: UNLOCK_ALL_BIKES ? null : 'thriller_160r',
   affordableNextBikeId: null,
   combo: 1,
   comboTimerNorm: 0,
@@ -97,55 +99,58 @@ export default function App() {
   const [musicMuted, setMusicMuted] = useState(false);
   const [motionActive, setMotionActive] = useState(false);
   const [motionSensitivity, setMotionSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  const fullscreenSupported =
-    typeof document !== 'undefined' &&
-    Boolean(
-      document.documentElement.requestFullscreen ||
-        (document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void })
-          .webkitRequestFullscreen
-    );
-
-  useEffect(() => {
-    const syncFs = () => {
-      const fsEl =
-        document.fullscreenElement ||
-        (document as Document & { webkitFullscreenElement?: Element | null }).webkitFullscreenElement ||
-        null;
-      setIsFullscreen(Boolean(fsEl));
-      window.requestAnimationFrame(() => {
-        window.dispatchEvent(new Event('resize'));
-      });
-    };
-
-    syncFs();
-    document.addEventListener('fullscreenchange', syncFs);
-    document.addEventListener('webkitfullscreenchange', syncFs);
-    return () => {
-      document.removeEventListener('fullscreenchange', syncFs);
-      document.removeEventListener('webkitfullscreenchange', syncFs);
-    };
-  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const engine = new HeroRastarEngine(container, (snapshot) => {
-      setHud(snapshot);
-      setSfxMuted(snapshot.sfxMuted);
-      setMusicMuted(snapshot.musicMuted);
-      setMuted(snapshot.sfxMuted || snapshot.musicMuted);
-    });
-    engineRef.current = engine;
-    if (mapPoseListenerRef.current) {
-      engine.setMapPoseListener(mapPoseListenerRef.current);
+    let disposed = false;
+    let engine: HeroRastarEngine | null = null;
+
+    // Load the 3D engine after the first paint. The engine module pulls in
+    // Three.js plus all procedural world/texture/model generation, which is
+    // too heavy to run before React has shown the menu shell.
+    const initEngine = () => {
+      void import('./game/engine').then(({ HeroRastarEngine }) => {
+        if (disposed || engineRef.current) return;
+        const instance = new HeroRastarEngine(container, (snapshot) => {
+          if (disposed) return;
+          setHud(snapshot);
+          setSfxMuted(snapshot.sfxMuted);
+          setMusicMuted(snapshot.musicMuted);
+          setMuted(snapshot.sfxMuted || snapshot.musicMuted);
+        });
+        engine = instance;
+        engineRef.current = instance;
+        if (mapPoseListenerRef.current) {
+          instance.setMapPoseListener(mapPoseListenerRef.current);
+        }
+      });
+    };
+
+    // Prefer idle time, with a short timeout so slow browsers still start the
+    // 3D world promptly. `requestIdleCallback` is not in every browser, and the
+    // DOM types assume it always exists, so probe it through a loose type.
+    const idle = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    let cancelSchedule: () => void;
+    if (typeof idle.requestIdleCallback === 'function' && typeof idle.cancelIdleCallback === 'function') {
+      const id = idle.requestIdleCallback(initEngine, { timeout: 300 });
+      cancelSchedule = () => idle.cancelIdleCallback?.(id);
+    } else {
+      const rafId = window.requestAnimationFrame(() => window.requestAnimationFrame(initEngine));
+      cancelSchedule = () => window.cancelAnimationFrame(rafId);
     }
 
     return () => {
-      engine.setMapPoseListener(null);
-      engine.dispose();
+      disposed = true;
+      cancelSchedule();
+      if (engine) {
+        engine.setMapPoseListener(null);
+        engine.dispose();
+      }
       engineRef.current = null;
     };
   }, []);
@@ -266,46 +271,6 @@ export default function App() {
     engineRef.current?.dismissAffordableBikePrompt(bikeId);
   }, []);
 
-  const handleToggleFullscreen = useCallback(async () => {
-    const doc = document as Document & {
-      webkitFullscreenElement?: Element | null;
-      webkitExitFullscreen?: () => Promise<void> | void;
-    };
-    const fsEl = document.fullscreenElement || doc.webkitFullscreenElement || null;
-
-    if (fsEl) {
-      try {
-        if (document.exitFullscreen) {
-          await document.exitFullscreen();
-        } else if (doc.webkitExitFullscreen) {
-          await doc.webkitExitFullscreen();
-        }
-      } catch {
-        // Ignore browser exit errors
-      }
-      return;
-    }
-
-    const target = (shellRef.current ?? document.documentElement) as HTMLElement & {
-      webkitRequestFullscreen?: () => Promise<void> | void;
-    };
-    try {
-      if (target.requestFullscreen) {
-        await target.requestFullscreen();
-      } else if (target.webkitRequestFullscreen) {
-        await target.webkitRequestFullscreen();
-      } else {
-        engineRef.current?.showNotice('ফুলস্ক্রিন পাওয়া যায়নি', 'এই ব্রাউজারে ফুলস্ক্রিন সাপোর্ট নেই', 'warning');
-      }
-    } catch {
-      engineRef.current?.showNotice(
-        'ফুলস্ক্রিন অনুমোদিত নয়',
-        'নতুন ব্রাউজার ট্যাবে খুললে ফুলস্ক্রিন ব্যবহার করা যাবে',
-        'warning'
-      );
-    }
-  }, []);
-
   const handleTouchControlChange = useCallback((control: keyof InputState, pressed: boolean) => {
     engineRef.current?.setTouchControl(control, pressed);
   }, []);
@@ -351,8 +316,6 @@ export default function App() {
         musicMuted={musicMuted}
         motionActive={isMotionMode}
         motionStatus={hud.motionStatus}
-        isFullscreen={isFullscreen}
-        fullscreenSupported={fullscreenSupported}
         onStart={handleStart}
         onToggleMute={handleToggleMute}
         onToggleSfxMute={handleToggleSfxMute}
@@ -370,7 +333,6 @@ export default function App() {
         onDismissUpgradePrompt={handleDismissUpgradePrompt}
         onTogglePause={handlePause}
         onResumeGame={handleResume}
-        onToggleFullscreen={handleToggleFullscreen}
         subscribeMapPose={subscribeMapPose}
       />
     </main>

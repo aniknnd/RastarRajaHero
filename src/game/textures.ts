@@ -1732,7 +1732,7 @@ export function createProceduralTextures(
   });
 
   const jokeSigns = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16].map((number) => {
-    const url = `${import.meta.env.BASE_URL}assets/jokes/Joke_${String(number).padStart(2, '0')}.png`;
+    const url = `${import.meta.env.BASE_URL}assets/jokes/Joke_${String(number).padStart(2, '0')}.webp`;
     const tex = new THREE.TextureLoader().load(url, undefined, undefined, (error) => {
       console.error(`Failed to load roadside joke sign: ${url}`, error);
     });

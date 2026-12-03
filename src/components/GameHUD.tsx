@@ -8,14 +8,13 @@ import {
   Compass,
   Gauge,
   Lock,
-  Maximize2,
-  Minimize2,
   Moon,
   Music,
   Navigation,
   Pause,
   Play,
   RotateCcw,
+  Settings,
   Shield,
   Shirt,
   Skull,
@@ -54,8 +53,6 @@ interface GameHUDProps {
   musicMuted: boolean;
   motionActive: boolean;
   motionStatus: MotionStatus;
-  isFullscreen: boolean;
-  fullscreenSupported: boolean;
   onStart: () => void;
   onToggleMute: () => void;
   onToggleSfxMute: () => void;
@@ -73,7 +70,6 @@ interface GameHUDProps {
   onDismissUpgradePrompt: (bikeId: BikeTierId) => void;
   onTogglePause: () => void;
   onResumeGame: () => void;
-  onToggleFullscreen: () => void;
   subscribeMapPose?: (listener: ((x: number, z: number, yaw: number, speedNorm: number) => void) | null) => void;
 }
 
@@ -150,7 +146,7 @@ const TitleLockupSVG: React.FC = () => (
       fontWeight="700"
       fontFamily="Noto Sans Bengali, sans-serif"
     >
-      Niloy Motors Ltd.
+      Powered By Bhai Brothers
     </text>
   </svg>
 );
@@ -546,8 +542,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   musicMuted,
   motionActive,
   motionStatus,
-  isFullscreen,
-  fullscreenSupported,
   onStart,
   onToggleMute,
   onToggleSfxMute,
@@ -565,13 +559,21 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onDismissUpgradePrompt,
   onTogglePause,
   onResumeGame,
-  onToggleFullscreen,
   subscribeMapPose,
 }) => {
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
   const [menuBikeFeedback, setMenuBikeFeedback] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
   const gameOverZoom = useCardZoom(hud.gameState === GameState.GAME_OVER);
+
+  useEffect(() => {
+    if (hud.gameState !== GameState.MENU) return;
+    setIntroDone(false);
+    const t = window.setTimeout(() => setIntroDone(true), 1000);
+    return () => window.clearTimeout(t);
+  }, [hud.gameState]);
 
   useEffect(() => {
     if (hud.gameState !== GameState.SHOWROOM) {
@@ -921,32 +923,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
           </div>
 
-          {fullscreenSupported && (
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              className={`w-full flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-bold cursor-pointer ${
-                isFullscreen
-                  ? 'bg-amber-500/20 border-amber-400 text-amber-200 hover:bg-amber-500/30'
-                  : 'bg-slate-900 border-slate-600 text-slate-200 hover:border-amber-300'
-              }`}
-            >
-              {isFullscreen ? (
-                <>
-                  <Minimize2 className="w-4 h-4 text-amber-300" />
-                  <span className="font-bengali">ফুলস্ক্রিন বন্ধ করুন</span>
-                  <span className="text-[10px] text-slate-300">(Exit Fullscreen)</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-4 h-4 text-sky-300" />
-                  <span className="font-bengali">ফুলস্ক্রিন চালু করুন</span>
-                  <span className="text-[10px] text-slate-300">(Fullscreen)</span>
-                </>
-              )}
-            </button>
-          )}
-
           <button
             type="button"
             onClick={onResumeGame}
@@ -975,11 +951,87 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           decoding="async"
           className="fixed inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
         />
+
+        {/* Intro splash: cinematic cover reveal + centered motion-graphic title */}
+        {!introDone && (
+          <div className="intro-splash fixed inset-0 z-30 flex items-center justify-center overflow-hidden bg-black pointer-events-none">
+            {/* Zooming cover photo */}
+            <div className="intro-cover absolute inset-0">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/coverphoto/Coverphoto.webp`}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="w-full h-full object-cover object-center"
+              />
+            </div>
+
+            {/* Cinematic vignette + darkening */}
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(0,0,0,0.85)_100%)]"
+            />
+            <div aria-hidden="true" className="absolute inset-0 bg-black/35" />
+
+            {/* Rotating light rays behind the title */}
+            <div
+              aria-hidden="true"
+              className="intro-rays absolute left-1/2 top-1/2 h-[140vmax] w-[140vmax] -translate-x-1/2 -translate-y-1/2 opacity-30"
+              style={{
+                background:
+                  'repeating-conic-gradient(from 0deg, rgba(251,191,36,0.14) 0deg 6deg, transparent 6deg 18deg)',
+                maskImage: 'radial-gradient(circle at center, black 0%, transparent 62%)',
+                WebkitMaskImage: 'radial-gradient(circle at center, black 0%, transparent 62%)',
+              }}
+            />
+
+            {/* Centered title block */}
+            <div className="relative flex flex-col items-center gap-3 sm:gap-4 px-6 text-center">
+              <div className="intro-title relative w-full max-w-[460px]">
+                {/* Gold shimmer sweep across the lockup */}
+                <div
+                  aria-hidden="true"
+                  className="intro-shimmer pointer-events-none absolute inset-0 z-10 bg-gradient-to-r from-transparent via-amber-200/70 to-transparent"
+                />
+                <TitleLockupSVG />
+              </div>
+
+              {/* Decorative gold divider */}
+              <div className="intro-line flex items-center gap-2">
+                <span className="block h-px w-12 sm:w-20 bg-gradient-to-r from-transparent to-amber-300/90" />
+                <span className="block h-1.5 w-1.5 rotate-45 bg-amber-300" />
+                <span className="block h-px w-12 sm:w-20 bg-gradient-to-l from-transparent to-amber-300/90" />
+              </div>
+
+              {/* Exclusive byline with soft glow */}
+              <div className="intro-glow">
+                <span className="intro-letter inline-block font-arcade text-sm sm:text-xl font-bold uppercase tracking-[0.32em] text-amber-200 drop-shadow-[0_0_16px_rgba(251,191,36,0.65)]">
+                  Powered By Bhai Brothers
+                </span>
+              </div>
+            </div>
+
+            {/* Cinematic letterbox bars */}
+            <div
+              aria-hidden="true"
+              className="intro-bar-top absolute inset-x-0 top-0 h-[9vh] bg-black"
+            />
+            <div
+              aria-hidden="true"
+              className="intro-bar-bottom absolute inset-x-0 bottom-0 h-[9vh] bg-black"
+            />
+          </div>
+        )}
+
         <div
           aria-hidden="true"
           className="fixed inset-0 bg-gradient-to-b from-slate-950/45 via-slate-950/35 to-slate-950/90 pointer-events-none"
         />
-        <div className="relative min-h-full flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
+        <div
+          className={`relative min-h-full flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] ${
+            introDone ? 'menu-content-in' : 'opacity-0'
+          }`}
+        >
           {/* Top bar: Best Score + Audio Toggle */}
           <div className="flex flex-wrap items-center justify-between gap-2 pointer-events-auto shrink-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -993,46 +1045,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {fullscreenSupported && (
-              <button
-                type="button"
-                onClick={onToggleFullscreen}
-                className={`flex items-center gap-1.5 border px-3 py-2 rounded-xl text-xs font-semibold shadow-lg cursor-pointer ${
-                  isFullscreen
-                    ? 'bg-amber-500/25 border-amber-400 text-amber-200 hover:border-amber-200'
-                    : 'bg-slate-950/88 border-slate-600 hover:border-amber-400 text-slate-100'
-                }`}
-              >
-                {isFullscreen ? (
-                  <>
-                    <Minimize2 className="w-4 h-4 text-amber-300" />
-                    <span className="font-bengali">বের হোন</span>
-                    <span className="text-[10px] text-amber-200/80">(Exit)</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 className="w-4 h-4 text-sky-300" />
-                    <span className="font-bengali">ফুলস্ক্রিন</span>
-                    <span className="text-[10px] text-slate-400">(Full)</span>
-                  </>
-                )}
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onToggleMute}
               className="flex items-center gap-1.5 bg-slate-950/88 border border-slate-600 hover:border-amber-400 px-3 py-2 rounded-xl text-xs font-semibold text-slate-100 shadow-lg cursor-pointer"
             >
-              {muted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
-              <span className="font-bengali">{muted ? 'শব্দ বন্ধ' : 'শব্দ চালু'}</span>
-              <span className="text-[10px] text-slate-400">({muted ? 'Muted' : 'Sound'})</span>
+              {muted || sfxMuted || musicMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+              <span className="font-bengali">{muted || sfxMuted || musicMuted ? 'শব্দ বন্ধ' : 'শব্দ চালু'}</span>
+              <span className="text-[10px] text-slate-400">({muted || sfxMuted || musicMuted ? 'Muted' : 'Sound'})</span>
             </button>
           </div>
         </div>
 
-        {/* Bottom-center Title & Compact Play Card leaving upper 3D Metro + Dhaka street open */}
-          <div className="mt-auto w-full max-w-lg mx-auto pointer-events-auto">
+        {/* Center Title & Play Card */}
+          <div className="my-auto w-full max-w-lg mx-auto pointer-events-auto">
             <div className="mx-auto w-full max-w-[300px] sm:max-w-[440px]">
               <TitleLockupSVG />
             </div>
@@ -1088,136 +1114,228 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </span>
             </div>
 
-            {/* Bike-Wise 1-Tap Garage (Bikes + Auto Paired T-Shirts on same page) */}
-            <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[11px] text-slate-400 font-bengali">
-                    বর্তমান বাইক ({activeBike.ccLabel}) ·{' '}
-                    <span className="text-sky-300">{JERSEY_SPECS[hud.equippedJerseyId].nameEn}</span>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={onStart}
+                className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span className="font-bengali text-lg sm:text-xl font-extrabold">শুরু করুন</span>
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100">
+                  (START RIDE · Enter)
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
+              >
+                <Settings className="w-5 h-5" />
+                <span className="font-bengali text-lg sm:text-xl font-extrabold">সেটিংস</span>
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80">
+                  (Settings)
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Settings Modal */}
+        {settingsOpen && (
+          <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-slate-950/80 p-3 sm:p-6 pointer-events-auto overflow-y-auto">
+            <div className="w-full max-w-lg bg-slate-950/95 border-2 border-amber-400/70 rounded-2xl shadow-2xl">
+              {/* Header */}
+              <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-slate-950 via-red-950/90 to-slate-950 border-b-2 border-amber-400/70 rounded-t-2xl px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-red-600 border-2 border-amber-300 flex items-center justify-center shrink-0 shadow">
+                    <Settings className="w-5 h-5 text-amber-200" />
                   </div>
-                  <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
+                  <div>
+                    <h2 className="font-bengali text-base sm:text-lg font-extrabold text-amber-300 leading-tight">
+                      সেটিংস • SETTINGS
+                    </h2>
+                    <p className="text-[11px] text-slate-300">আবহাওয়া, শব্দ ও কন্ট্রোল কাস্টমাইজ করুন</p>
+                  </div>
                 </div>
                 <button
                   type="button"
-                  onClick={onOpenShowroom}
-                  className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50"
+                  onClick={() => setSettingsOpen(false)}
+                  className="shrink-0 flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-500 hover:border-amber-300 text-white px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
                 >
-                  <Store className="w-4 h-4" />
-                  <span className="font-bengali">নিলয় হিরো শোরুম</span>
+                  <ArrowLeft className="w-4 h-4 text-amber-300" />
+                  <span className="font-bengali">ফিরুন</span>
                 </button>
               </div>
 
-              {/* 1-Tap 4-Bike + Auto T-Shirt Bar directly on Menu */}
-              <div className="pt-1.5 border-t border-slate-800">
-                <div className="flex items-center justify-between text-[10px] mb-1">
-                  <span className="font-bengali font-bold text-amber-300 flex items-center gap-1">
-                    <Shirt className="w-3 h-3" /> বাইক বদলালেই টি-শার্ট অটো বদলাবে (১-ট্যাপ)
-                  </span>
-                  <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {BIKE_ORDER.map((bikeId) => {
-                    const spec = BIKE_SPECS[bikeId];
-                    const isOwned = hud.unlockedBikes.includes(bikeId);
-                    const isNextUnlock = hud.nextUnlockBikeId === bikeId;
-                    const canUnlock = isNextUnlock && hud.score >= spec.unlockScore;
-                    const progressionLocked = !isOwned && !isNextUnlock;
-                    const isEquipped = hud.equippedBikeId === bikeId;
-
-                    return (
-                      <button
-                        key={bikeId}
-                        type="button"
-                        onClick={() => handleBikeAction(bikeId)}
-                        disabled={progressionLocked}
-                        title={`${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`}
-                        className={`flex flex-col items-center rounded-lg px-1 py-1 border text-center transition-all ${
-                          progressionLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer active:scale-[0.97]'
-                        } ${
-                          isEquipped
-                            ? 'bg-emerald-950/85 border-emerald-400 shadow-sm'
-                            : isOwned
-                              ? 'bg-slate-950/85 border-sky-400/60 hover:border-sky-300'
-                              : canUnlock
-                                ? 'bg-amber-950/60 border-amber-400 hover:bg-amber-900/60'
-                                : 'bg-slate-950/75 border-slate-700'
-                        }`}
-                      >
-                        <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
-                        <span className="text-[10px] font-extrabold text-white leading-tight mt-0.5">
-                          {spec.ccLabel}
-                        </span>
-                        <span
-                          className={`text-[9px] font-bold leading-tight ${
-                            isEquipped ? 'text-emerald-300' : isOwned ? 'text-sky-300' : canUnlock ? 'text-amber-300' : 'text-slate-400'
+              <div className="p-3 sm:p-4 space-y-2.5">
+                {/* Weather / Time of day */}
+                <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2">
+                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                    <span className="font-bengali font-bold text-amber-300">আবহাওয়া ও সময় (Weather & Sky)</span>
+                    <span className="text-[10px] font-semibold text-sky-300">
+                      {ENVIRONMENT_PRESETS.find((e) => e.id === hud.environmentPreset)?.labelEn}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {ENVIRONMENT_PRESETS.map((env) => {
+                      const active = hud.environmentPreset === env.id;
+                      return (
+                        <button
+                          key={env.id}
+                          type="button"
+                          onClick={() => onSelectEnvironment(env.id)}
+                          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg border text-xs font-bengali font-bold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow-sm'
+                              : 'bg-slate-950/75 border-slate-700 text-slate-300 hover:border-slate-500'
                           }`}
                         >
-                          {isEquipped
-                            ? '✓ চালু'
-                            : isOwned
-                              ? 'চালান'
-                              : canUnlock
-                                ? 'নিন'
-                                : progressionLocked
-                                  ? '🔒 আগে'
-                                  : `${Math.round(spec.unlockScore / 1000)}K`}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <EnvPresetIcon id={env.id} className="w-4 h-4 shrink-0" />
+                          <span>{env.labelBn}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                {menuBikeFeedback && (
-                  <p className="font-bengali text-[10px] font-bold text-amber-300 text-center mt-1">
-                    {menuBikeFeedback}
-                  </p>
-                )}
-              </div>
-            </div>
 
-            {/* 4 Time-of-Day GTA Environments */}
-            <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2">
-              <div className="flex items-center justify-between text-[11px] mb-1.5">
-                <span className="font-bengali font-bold text-amber-300">আবহাওয়া ও সময় (Sky & Lighting)</span>
-                <span className="text-[10px] font-semibold text-sky-300">
-                  {ENVIRONMENT_PRESETS.find((e) => e.id === hud.environmentPreset)?.labelEn}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {ENVIRONMENT_PRESETS.map((env) => {
-                  const active = hud.environmentPreset === env.id;
-                  return (
+                {/* Audio */}
+                <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 space-y-1.5">
+                  <div className="text-[11px] font-bengali font-bold text-amber-300">শব্দ (Audio)</div>
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
-                      key={env.id}
                       type="button"
-                      onClick={() => onSelectEnvironment(env.id)}
-                      className={`flex items-center justify-center gap-1 py-1.5 px-1.5 rounded-lg border text-xs font-bengali font-bold cursor-pointer transition-colors ${
-                        active
-                          ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow-sm'
-                          : 'bg-slate-950/75 border-slate-700 text-slate-300 hover:border-slate-500'
-                      }`}
+                      onClick={onToggleSfxMute}
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-bold cursor-pointer bg-slate-950/75 border-slate-700 text-slate-200 hover:border-amber-400"
                     >
-                      <EnvPresetIcon id={env.id} className="w-3.5 h-3.5 shrink-0" />
-                      <span>{env.labelBn}</span>
+                      {sfxMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+                      <span className="font-bengali">এফেক্ট {sfxMuted ? 'বন্ধ' : 'চালু'}</span>
                     </button>
-                  );
-                })}
+                    <button
+                      type="button"
+                      onClick={onToggleMusicMute}
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-bold cursor-pointer bg-slate-950/75 border-slate-700 text-slate-200 hover:border-amber-400"
+                    >
+                      {musicMuted ? <VolumeX className="w-4 h-4 text-red-400" /> : <Music className="w-4 h-4 text-emerald-400" />}
+                      <span className="font-bengali">গান {musicMuted ? 'বন্ধ' : 'চালু'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Motion / Fullscreen */}
+                <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 space-y-1.5">
+                  <div className="text-[11px] font-bengali font-bold text-amber-300">কন্ট্রোল (Controls)</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={onToggleMotion}
+                      className="flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-bold cursor-pointer bg-slate-950/75 border-slate-700 text-slate-200 hover:border-amber-400"
+                    >
+                      <Smartphone className={`w-4 h-4 ${motionActive ? 'text-emerald-400' : 'text-slate-400'}`} />
+                      <span className="font-bengali">মোশন {motionActive ? 'চালু' : 'বন্ধ'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Bike Selection Garage */}
+                <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] text-slate-400 font-bengali">
+                        বর্তমান বাইক ({activeBike.ccLabel}) ·{' '}
+                        <span className="text-sky-300">{JERSEY_SPECS[hud.equippedJerseyId].nameEn}</span>
+                      </div>
+                      <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenShowroom}
+                      className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50"
+                    >
+                      <Store className="w-4 h-4" />
+                      <span className="font-bengali">নিলয় হিরো শোরুম</span>
+                    </button>
+                  </div>
+
+                  <div className="pt-1.5 border-t border-slate-800">
+                    <div className="flex items-center justify-between text-[10px] mb-1">
+                      <span className="font-bengali font-bold text-amber-300 flex items-center gap-1">
+                        <Shirt className="w-3 h-3" /> বাইক বদলালেই টি-শার্ট অটো বদলাবে (১-ট্যাপ)
+                      </span>
+                      <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {BIKE_ORDER.map((bikeId) => {
+                        const spec = BIKE_SPECS[bikeId];
+                        const isOwned = hud.unlockedBikes.includes(bikeId);
+                        const isNextUnlock = hud.nextUnlockBikeId === bikeId;
+                        const canUnlock = isNextUnlock && hud.score >= spec.unlockScore;
+                        const progressionLocked = !isOwned && !isNextUnlock;
+                        const isEquipped = hud.equippedBikeId === bikeId;
+
+                        return (
+                          <button
+                            key={bikeId}
+                            type="button"
+                            onClick={() => handleBikeAction(bikeId)}
+                            disabled={progressionLocked}
+                            title={`${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`}
+                            className={`flex flex-col items-center rounded-lg px-1 py-1 border text-center transition-all ${
+                              progressionLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer active:scale-[0.97]'
+                            } ${
+                              isEquipped
+                                ? 'bg-emerald-950/85 border-emerald-400 shadow-sm'
+                                : isOwned
+                                  ? 'bg-slate-950/85 border-sky-400/60 hover:border-sky-300'
+                                  : canUnlock
+                                    ? 'bg-amber-950/60 border-amber-400 hover:bg-amber-900/60'
+                                    : 'bg-slate-950/75 border-slate-700'
+                            }`}
+                          >
+                            <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
+                            <span className="text-[10px] font-extrabold text-white leading-tight mt-0.5">
+                              {spec.ccLabel}
+                            </span>
+                            <span
+                              className={`text-[9px] font-bold leading-tight ${
+                                isEquipped ? 'text-emerald-300' : isOwned ? 'text-sky-300' : canUnlock ? 'text-amber-300' : 'text-slate-400'
+                              }`}
+                            >
+                              {isEquipped
+                                ? '✓ চালু'
+                                : isOwned
+                                  ? 'চালান'
+                                  : canUnlock
+                                    ? 'নিন'
+                                    : progressionLocked
+                                      ? '🔒 আগে'
+                                      : `${Math.round(spec.unlockScore / 1000)}K`}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {menuBikeFeedback && (
+                      <p className="font-bengali text-[10px] font-bold text-amber-300 text-center mt-1">
+                        {menuBikeFeedback}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(false)}
+                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-base py-3 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span className="font-bengali text-lg font-extrabold">সংরক্ষণ করুন</span>
+                  <span className="text-xs uppercase tracking-wider text-emerald-100">(DONE)</span>
+                </button>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={onStart}
-              className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
-            >
-              <Play className="w-5 h-5 fill-current" />
-              <span className="font-bengali text-lg sm:text-xl font-extrabold">শুরু করুন</span>
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100">
-                (START RIDE · Enter)
-              </span>
-            </button>
           </div>
-        </div>
+        )}
       </div>
     </div>
     );
@@ -1701,31 +1819,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Music className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${musicMuted ? 'text-red-400' : 'text-sky-400'}`} />
               </span>
             </button>
-            {fullscreenSupported && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onToggleFullscreen();
-                }}
-                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-                className={`border p-1 sm:p-1.5 rounded-md cursor-pointer flex items-center gap-1 ${
-                  isFullscreen
-                    ? 'bg-amber-500/25 border-amber-400 text-amber-200 hover:border-amber-200'
-                    : 'bg-slate-950/82 border-slate-600/80 hover:border-amber-400 text-slate-200'
-                }`}
-              >
-                {isFullscreen ? (
-                  <>
-                    <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
-                    <span className="hidden sm:inline font-bengali text-[10px] font-bold text-amber-200">Exit</span>
-                  </>
-                ) : (
-                  <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300" />
-                )}
-              </button>
-            )}
             {hud.gameState === GameState.PLAYING && (
               <button
                 type="button"

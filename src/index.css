@@ -28,3 +28,166 @@
 .font-arcade {
   font-family: "Chakra Petch", system-ui, sans-serif;
 }
+
+@keyframes introZoom {
+  0% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes introFadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes introTitleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes introLetterReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes introShimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+@keyframes introRays {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(0deg);
+  }
+  40% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0.28;
+    transform: scale(1.15) rotate(8deg);
+  }
+}
+
+@keyframes introBarTop {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes introBarBottom {
+  0% {
+    transform: translateY(100%);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes introGlowPulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes introLineGrow {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes menuContentIn {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.intro-cover {
+  animation: introZoom 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.intro-splash {
+  animation: introFadeOut 0.42s cubic-bezier(0.4, 0, 0.2, 1) 0.56s both;
+}
+
+.intro-rays {
+  animation: introRays 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+}
+
+.intro-title {
+  animation: introTitleIn 0.78s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.intro-shimmer {
+  animation: introShimmer 0.72s cubic-bezier(0.4, 0, 0.2, 1) 0.22s both;
+}
+
+.intro-letter {
+  animation: introLetterReveal 0.58s cubic-bezier(0.16, 1, 0.3, 1) 0.32s both;
+}
+
+.intro-bar-top {
+  animation: introBarTop 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.intro-bar-bottom {
+  animation: introBarBottom 0.68s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.intro-glow {
+  animation: introGlowPulse 1.2s ease-in-out 0.24s infinite;
+}
+
+.intro-line {
+  transform-origin: center;
+  animation: introLineGrow 0.56s cubic-bezier(0.16, 1, 0.3, 1) 0.4s both;
+}
+
+.menu-content-in {
+  animation: menuContentIn 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}

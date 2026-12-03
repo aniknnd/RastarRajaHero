@@ -178,7 +178,10 @@ export class GameAudio {
   private createTrack(src: string, loop: boolean, volume: number): HTMLAudioElement {
     const el = new Audio(src);
     el.loop = loop;
-    el.preload = 'auto';
+    // Nothing is played until the first user gesture (unlock()). Preloading
+    // here would fire ~11 MP3 requests on every load and compete with the
+    // menu's JS/CSS/cover image. play() fetches the file on demand instead.
+    el.preload = 'none';
     el.volume = volume;
     return el;
   }

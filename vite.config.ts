@@ -28,17 +28,23 @@ export default defineConfig(() => {
       },
     },
     build: {
-      // Three.js alone is ~585 kB raw (~147 kB gzipped); a vendor chunk that
-      // size is expected for a WebGL game, so raise the reporter's threshold.
-      chunkSizeWarningLimit: 700,
+      // The engine is intentionally fetched by App.tsx's dynamic import, not
+      // preloaded in <head>. Otherwise its ~276 kB gzip would compete with the
+      // menu's own JS/CSS/cover photo for bandwidth on first load.
+      modulePreload: false,
+      chunkSizeWarningLimit: 1300,
       rollupOptions: {
         output: {
-          // Split the heavy, rarely-changing vendor code (Three.js, React) into
-          // its own long-term-cacheable chunks instead of one giant app bundle.
+          // Keep the entire 3D engine (Three.js + world/texture/model code) in
+          // the chunk that App.tsx imports dynamically, so it is fetched and
+          // evaluated only after the first paint. types.ts stays with the UI
+          // because both the menu and the engine need it.
           manualChunks(id: string): string | undefined {
-            if (!id.includes('node_modules')) return undefined;
-            if (id.includes('/three/')) return 'three';
-            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react';
+            if (!id.includes('node_modules')) {
+              if (id.includes('/src/game/') && !id.includes('/src/game/types.ts')) return 'engine';
+              return undefined;
+            }
+            if (id.includes('/three/')) return 'engine';
             return undefined;
           },
         },

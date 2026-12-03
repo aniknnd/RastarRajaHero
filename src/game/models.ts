@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { ProceduralTextureSet } from './textures';
 import {
   BIKE_SPECS,
-  GAME_CONFIG,
   JERSEY_SPECS,
   VEHICLE_SPECS,
   type BikeTierId,
@@ -530,7 +529,7 @@ export function buildHeroMotorcycle(
 ): HeroBikeRig {
   const jerseyId: JerseyId = jerseyIdOverride ?? BIKE_SPECS[bikeId].jerseyId;
   const root = new THREE.Group();
-  root.scale.setScalar(GAME_CONFIG.BIKE_SCALE);
+  root.scale.setScalar(BIKE_SPECS[bikeId].modelScale);
   addContactShadow(root, textures.contactShadow, 1.65, 3.0);
 
   const leanGroup = new THREE.Group();
