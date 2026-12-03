@@ -292,7 +292,7 @@ export class GameAudio {
           const shaperCurve = new Float32Array(1024);
           for (let i = 0; i < 1024; i++) {
             const x = (i * 2) / 1023 - 1;
-            shaperCurve[i] = Math.tanh(x * 1.65 + 0.16 * x * x);
+            shaperCurve[i] = Math.tanh(x * 1.5 + 0.15 * x * x);
           }
           const engineDrive = ctx.createWaveShaper();
           engineDrive.curve = shaperCurve;
@@ -1148,8 +1148,8 @@ export class GameAudio {
       const harmonicRatio = tier === 1 ? 1.995 : 1.503;
       this.engineHarmonicOsc.frequency.setTargetAtTime(baseFreq * harmonicRatio, now, 0.032);
       const harmLevel = Math.max(
-        0.12,
-        Math.min(0.8, 0.16 + rpm * 0.42 + positiveLoad * 0.26 - decelFactor * 0.1)
+        0.1,
+        Math.min(0.68, 0.13 + rpm * 0.36 + positiveLoad * 0.22 - decelFactor * 0.1)
       );
       this.engineHarmonicGain.gain.setTargetAtTime(harmLevel, now, 0.038);
     }
@@ -1169,10 +1169,12 @@ export class GameAudio {
         now,
         0.045
       );
-      this.enginePeakFilter.gain.setTargetAtTime(4.2 + positiveLoad * 3.8 - decelFactor * 1.4, now, 0.045);
+      this.enginePeakFilter.gain.setTargetAtTime(3.4 + positiveLoad * 2.8 - decelFactor * 1.2, now, 0.045);
     }
 
-    this.engineGain.gain.setTargetAtTime(Math.min(1.35, gain * 1.35), now, 0.04);
+    // Keep the engine present but well below the one-shot SFX so horns, dings,
+    // crashes and pickups always cut through the pinned high-rev note.
+    this.engineGain.gain.setTargetAtTime(Math.min(0.8, gain * 0.8), now, 0.04);
 
     if (this.engineIntakeFilter && this.engineIntakeGain) {
       this.engineIntakeFilter.frequency.setTargetAtTime(
