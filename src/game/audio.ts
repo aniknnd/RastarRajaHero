@@ -79,6 +79,7 @@ export class GameAudio {
   private engineIntakeGain: GainNode | null = null;
   private engineGain: GainNode | null = null;
   private engineRpmSmoothed = 0.08;
+  private engineDuck = 1;
   private lastEngineUpdateTime = 0;
   private lastEngineSpeedKmh = 0;
   private engineAccelSmoothed = 0;
@@ -1033,6 +1034,7 @@ export class GameAudio {
     if (!active || this.tabHidden) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
       this.engineRpmSmoothed = 0.06;
+      this.engineDuck = 1;
       this.lastEngineSpeedKmh = 0;
       this.engineAccelSmoothed = 0;
       this.lastEngineUpdateTime = now;
@@ -1172,9 +1174,12 @@ export class GameAudio {
       this.enginePeakFilter.gain.setTargetAtTime(3.4 + positiveLoad * 2.8 - decelFactor * 1.2, now, 0.045);
     }
 
-    // Keep the engine present but well below the one-shot SFX so horns, dings,
-    // crashes and pickups always cut through the pinned high-rev note.
-    this.engineGain.gain.setTargetAtTime(Math.min(0.8, gain * 0.8), now, 0.04);
+    // Keep the engine present but well below the one-shot SFX, and duck it
+    // further while any horn/crash/pickup is playing so those always cut through
+    // the continuous high-rev note.
+    const duckTarget = this.activeSfxKey ? 0.35 : 1.0;
+    this.engineDuck += (duckTarget - this.engineDuck) * (1 - Math.exp(-14 * dt));
+    this.engineGain.gain.setTargetAtTime(Math.min(0.72, gain * 0.72) * this.engineDuck, now, 0.04);
 
     if (this.engineIntakeFilter && this.engineIntakeGain) {
       this.engineIntakeFilter.frequency.setTargetAtTime(
