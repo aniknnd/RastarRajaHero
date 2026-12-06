@@ -136,7 +136,6 @@ export class GameAudio {
   private lastAnnouncementMs = 0;
   private announcementPlayedThisRide = false;
   private smashIndex = 0;
-  private impactCount = 0;
 
   // --- Sound pacing layer: keep EVERY sound available, but stop them from
   // --- hammering over and over. Short synth "feedback" bursts stay instant;
@@ -149,13 +148,6 @@ export class GameAudio {
     const last = this.sfxLastMs.get(key);
     if (last !== undefined && nowMs - last < gapMs) return false;
     this.sfxLastMs.set(key, nowMs);
-    return true;
-  }
-
-  private shouldPlayImpactSound(): boolean {
-    this.impactCount += 1;
-    if (this.impactCount < 3) return false;
-    this.impactCount = 0;
     return true;
   }
 
@@ -1310,7 +1302,6 @@ export class GameAudio {
   }
 
   public playSmash(): void {
-    if (!this.shouldPlayImpactSound()) return;
     const smashClips = [AUDIO_PATHS.smash2, AUDIO_PATHS.smash1, AUDIO_PATHS.smash3];
     const clip = smashClips[this.smashIndex % smashClips.length];
     this.smashIndex += 1;
@@ -1332,7 +1323,6 @@ export class GameAudio {
   public resetRideAudio(): void {
     this.announcementPlayedThisRide = false;
     this.lastAnnouncementMs = 0;
-    this.impactCount = 0;
     this.engineRpmSmoothed = 0.08;
     this.lastEngineSpeedKmh = 0;
     this.engineAccelSmoothed = 0;
@@ -1404,7 +1394,6 @@ export class GameAudio {
   }
 
   public playPedHit(): void {
-    if (!this.shouldPlayImpactSound()) return;
     this.playMp3Clip(AUDIO_PATHS.pedHit, 0.32, 85, 6000);
   }
 

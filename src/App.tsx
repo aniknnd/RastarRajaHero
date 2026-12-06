@@ -95,6 +95,7 @@ export default function App() {
   const mapPoseListenerRef = useRef<((x: number, z: number, yaw: number, speedNorm: number) => void) | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [startupError, setStartupError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
@@ -114,18 +115,30 @@ export default function App() {
     const initEngine = () => {
       void import('./game/engine').then(({ HeroRastarEngine }) => {
         if (disposed || engineRef.current) return;
-        const instance = new HeroRastarEngine(container, (snapshot) => {
+        try {
+          const instance = new HeroRastarEngine(container, (snapshot) => {
+            if (disposed) return;
+            setHud(snapshot);
+            setSfxMuted(snapshot.sfxMuted);
+            setMusicMuted(snapshot.musicMuted);
+            setMuted(snapshot.sfxMuted || snapshot.musicMuted);
+          });
+          engine = instance;
+          engineRef.current = instance;
+          if (mapPoseListenerRef.current) {
+            instance.setMapPoseListener(mapPoseListenerRef.current);
+          }
+        } catch (error) {
           if (disposed) return;
-          setHud(snapshot);
-          setSfxMuted(snapshot.sfxMuted);
-          setMusicMuted(snapshot.musicMuted);
-          setMuted(snapshot.sfxMuted || snapshot.musicMuted);
-        });
-        engine = instance;
-        engineRef.current = instance;
-        if (mapPoseListenerRef.current) {
-          instance.setMapPoseListener(mapPoseListenerRef.current);
+          const message = error instanceof Error ? error.message : '';
+          setStartupError(
+            /webgl/i.test(message)
+              ? 'এই ব্রাউজারে WebGL চালু করা যাচ্ছে না। হার্ডওয়্যার অ্যাক্সেলারেশন চালু করে পেজটি আবার লোড করুন।'
+              : 'গেমটি চালু করা যায়নি। পেজটি আবার লোড করুন বা অন্য ব্রাউজার ব্যবহার করুন.'
+          );
         }
+      }).catch(() => {
+        if (!disposed) setStartupError('গেমের ফাইল লোড করা যায়নি। নেটওয়ার্ক সংযোগ পরীক্ষা করে পেজটি আবার লোড করুন.');
       });
     };
 
@@ -341,6 +354,16 @@ export default function App() {
         onResumeGame={handleResume}
         subscribeMapPose={subscribeMapPose}
       />
+
+      {startupError && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4" role="alert">
+          <div className="w-full max-w-md border border-red-300/50 bg-slate-900 p-5 text-center text-white shadow-2xl">
+            <h2 className="text-lg font-bold text-red-200">গেম চালু করা যায়নি</h2>
+            <p className="mt-3 text-sm leading-relaxed text-slate-200">{startupError}</p>
+            <p className="mt-3 text-xs text-slate-400">WebGL support is required to render the 3D game.</p>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
