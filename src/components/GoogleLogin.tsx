@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Bike, Loader2, LogIn, ShieldCheck } from 'lucide-react';
+import { AlertCircle, Loader2, LogIn } from 'lucide-react';
 import {
   clearStoredUser,
   getGoogleClientId,
@@ -119,24 +119,12 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
       <div className="relative w-full max-w-md overflow-hidden rounded-2xl border border-amber-400/30 bg-slate-950/90 p-6 shadow-[0_24px_80px_rgba(0,0,0,0.8)] backdrop-blur sm:p-8">
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-amber-400 to-transparent" />
 
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/60 bg-gradient-to-br from-red-600 to-red-900 shadow-lg">
-            <Bike className="h-6 w-6 text-amber-200" />
-          </div>
-          <h1 className="font-arcade text-2xl font-extrabold tracking-wide text-amber-300 drop-shadow">DTA</h1>
-          <p className="font-bengali mt-1 text-lg font-extrabold text-white">ডিটিএ — দেশে থাকি আমি</p>
-          <p className="mt-1 font-arcade text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-200/70">
-            Nitol-Niloy Group
-          </p>
-        </div>
-
-        <div className="mb-6 text-center">
-          <h2 className="font-bengali text-xl font-extrabold text-white">রাইড শুরু করুন</h2>
-          <p className="font-bengali mt-2 text-sm leading-relaxed text-slate-300">
-            এক ক্লিকে Google দিয়ে লগইন করুন — তারপর সরাসরি গেমে চলে যাবেন।
-          </p>
-          <p className="mt-1 text-xs text-slate-400">Sign in with Google to enter the game.</p>
-        </div>
+        <img
+          src={`${import.meta.env.BASE_URL}assets/coverphoto/bhaibrotherslogo.webp`}
+          alt="Bhai Brothers — DTA"
+          draggable={false}
+          className="mx-auto mb-7 w-full max-w-[260px] select-none object-contain drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)] sm:max-w-[310px]"
+        />
 
         {!isDemoMode && (
           <div className="flex min-h-[48px] justify-center" aria-busy={status === 'loading' || status === 'signing-in'}>
@@ -173,27 +161,15 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
         )}
 
         {isDemoMode && (
-          <>
-            <button
-              type="button"
-              onClick={handleDemo}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-amber-400/60 bg-gradient-to-r from-amber-500 to-red-600 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg transition hover:brightness-110"
-            >
-              <LogIn className="h-4 w-4" />
-              <span className="font-bengali">ডেমো মোডে গেমে ঢুকুন</span>
-            </button>
-            <p className="mt-3 text-center text-[11px] leading-relaxed text-slate-400">
-              Google login চালু করতে <code className="text-amber-200">.env</code> ফাইলে{' '}
-              <code className="text-amber-200">VITE_GOOGLE_CLIENT_ID</code> বসান। তখন এই বাটনের জায়গায় আসল
-              “Sign in with Google” বাটন দেখা যাবে।
-            </p>
-          </>
+          <button
+            type="button"
+            onClick={handleDemo}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-amber-400/60 bg-gradient-to-r from-amber-500 to-red-600 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg transition hover:brightness-110"
+          >
+            <LogIn className="h-4 w-4" />
+            <span className="font-bengali">ডেমো মোডে গেমে ঢুকুন</span>
+          </button>
         )}
-
-        <div className="mt-6 flex items-center justify-center gap-2 border-t border-slate-700/70 pt-4 text-[11px] text-slate-400">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span className="font-bengali">আপনার অ্যাকাউন্ট শুধু লগইনের জন্য ব্যবহার করা হয়।</span>
-        </div>
       </div>
     </div>
   );
