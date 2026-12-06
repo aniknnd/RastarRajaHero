@@ -530,6 +530,8 @@ export class HeroRastarEngine {
   private heli30Announced = false;
   private prevWantedLevel = 0;
   private anyPoliceInSight = false;
+  private policeVoiceTimer = 0;
+  private policeVoiceIndex: 1 | 2 = 1;
   private crashByPolice = false;
   private arrestHoistTriggered = false;
 
@@ -2247,6 +2249,8 @@ export class HeroRastarEngine {
     this.heli30Announced = false;
     this.prevWantedLevel = 0;
     this.anyPoliceInSight = false;
+    this.policeVoiceTimer = 3 + Math.random() * 2;
+    this.policeVoiceIndex = 1;
     this.audio.setPoliceSirenActive(false);
     this.audio.setHelicopterSoundActive(false);
     for (const u of this.policeUnits) {
@@ -5711,12 +5715,20 @@ export class HeroRastarEngine {
 
     if (wanted === 0) {
       this.anyPoliceInSight = false;
+      this.policeVoiceTimer = 0;
       this.audio.setPoliceSirenActive(false);
       return;
     }
 
-    if (anyPoliceInSightNow && !this.anyPoliceInSight) {
-      this.audio.playPoliceComing();
+    if (anyPoliceInSightNow) {
+      this.policeVoiceTimer -= dt;
+      if (this.policeVoiceTimer <= 0) {
+        this.policeVoiceIndex = this.policeVoiceIndex === 1 ? 2 : 1;
+        this.audio.playPoliceVoice(this.policeVoiceIndex);
+        this.policeVoiceTimer = 18 + Math.random() * 8;
+      }
+    } else {
+      this.policeVoiceTimer = Math.min(this.policeVoiceTimer, 2.5);
     }
     this.anyPoliceInSight = anyPoliceInSightNow;
 

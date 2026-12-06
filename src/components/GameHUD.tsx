@@ -1134,6 +1134,30 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </span>
             </div>
 
+            {/* Game mode selection (functionality to be added later) */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                className="flex items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-amber-400/60 bg-slate-900/90 px-3 py-2 text-amber-200 shadow-lg"
+              >
+                <Users className="w-5 h-5" />
+                <span className="text-left">
+                  <span className="block font-bengali text-sm font-extrabold">সিঙ্গেল প্লেয়ার</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">Single Player</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="flex items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-sky-400/60 bg-slate-900/90 px-3 py-2 text-sky-200 shadow-lg"
+              >
+                <Users className="w-5 h-5" />
+                <span className="text-left">
+                  <span className="block font-bengali text-sm font-extrabold">মাল্টি প্লেয়ার</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">Multi Player</span>
+                </span>
+              </button>
+            </div>
+
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
