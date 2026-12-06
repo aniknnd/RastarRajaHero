@@ -68,3 +68,59 @@ Production build:
 ```bash
 npm run build
 ```
+
+## Google Login (one-click gate)
+
+Opening the game URL now shows a **Sign in with Google** screen first. One click
+opens Google's account chooser; after approval the login screen disappears and
+the normal game menu loads. The session is remembered in `localStorage`, so
+returning visits skip the login screen. A compact avatar + sign-out button sits
+in the game's top-right dock.
+
+Without a Client ID the gate runs in **demo mode** (a “ডেমো মোডে গেমে ঢুকুন”
+button), so you can develop and test before configuring Google.
+
+### 1. Get a Google OAuth Client ID
+
+1. Open the [Google Cloud Console](https://console.cloud.google.com/) and select
+   (or create) a project — e.g. `dta-game`.
+2. Configure the consent screen once: **Google Auth Platform → Branding → Get
+   started** (older UI: **APIs & Services → OAuth consent screen**).
+   - Application name: `DTA - Deshe Thaki Ami`
+   - User support email: your email; Developer contact: your email
+   - Audience: **External**
+   - Data Access: keep the default `userinfo.email` / `userinfo.profile`
+     scopes (`openid`, `email`, `profile`)
+   - While the app is in **Testing**, add your Google account under **Test
+     users** — otherwise sign-in will be blocked. Publish the app to let everyone
+     sign in.
+3. Go to **Google Auth Platform → Clients → Create client** (older UI:
+   **APIs & Services → Credentials → + Create Credentials → OAuth client ID**).
+   - Application type: **Web application**
+   - Name: `dta-web`
+   - **Authorized JavaScript origins**: add the exact origin of every place the
+     game is served, scheme + host + port only (no path, no trailing slash):
+     - `http://localhost:3005` for `npm run dev`
+     - `https://your-domain.com` for production
+     - the exact URL of any HTTPS tunnel you use for phone testing
+     - the game's `/bikeracingnnd/` path is **not** part of the origin
+   - Authorized redirect URIs: leave empty (the button uses popup mode)
+   - Click **Create** and copy the **Client ID** (ends in
+     `.apps.googleusercontent.com`). You do not need the client secret.
+4. Create a local `.env` file in the project root and add:
+
+   ```env
+   VITE_GOOGLE_CLIENT_ID=1234567890-abcdefgh.apps.googleusercontent.com
+   ```
+
+5. Restart `npm run dev` (or re-run `npm run build` for production). Vite bakes
+   the variable in at build time, so a rebuild is required after changing it.
+
+If you see `origin_mismatch` / “This browser or app may not be secure”, the
+origin in the browser address bar does not exactly match an authorized
+JavaScript origin — check scheme, subdomain (`www` vs no `www`) and port.
+
+> Note: this is a browser-only game gate. The ID token is decoded in the browser
+> for the rider's name/avatar and session. For a real backend or any
+> security-critical data, verify the token on your server (or via Google's
+> `tokeninfo` endpoint) and check the `aud` claim against your Client ID.

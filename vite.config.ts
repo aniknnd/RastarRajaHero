@@ -19,6 +19,47 @@ export default defineConfig(() => {
           });
         },
       },
+      {
+        // Dev only: print signed-in rider identifiers into the npm run dev
+        // terminal. Production builds have no server endpoint and never log.
+        name: 'dta-dev-user-log',
+        configureServer(server): void {
+          const logPath = '/bikeracingnnd/__dta_user_log';
+          server.middlewares.use(logPath, (req, res, next) => {
+            if (req.method !== 'POST') {
+              next();
+              return;
+            }
+            let body = '';
+            req.on('data', (chunk: string | Buffer) => {
+              body += chunk.toString();
+              if (body.length > 8192) req.destroy();
+            });
+            req.on('end', () => {
+              try {
+                const data = JSON.parse(body) as {
+                  event?: string;
+                  name?: string;
+                  email?: string;
+                  id?: string;
+                  picture?: string | null;
+                };
+                console.log(
+                  `\n[Google login] ${data.event ?? 'sign-in'} @ ${new Date().toLocaleTimeString()}\n` +
+                    `  Name  : ${data.name ?? '-'}\n` +
+                    `  Email : ${data.email ?? '-'}\n` +
+                    `  Google ID: ${data.id ?? '-'}\n` +
+                    `  Avatar: ${data.picture ?? '(none)'}\n`
+                );
+              } catch {
+                // Ignore malformed dev requests.
+              }
+              res.statusCode = 204;
+              res.end();
+            });
+          });
+        },
+      },
       react(),
       tailwindcss(),
     ],

@@ -7,8 +7,18 @@
 
 import { EngineSound } from './enginesound';
 
+const audioAsset = (path: string): string =>
+  `${import.meta.env.BASE_URL}assets/${path}`.replace(/ /g, '%20');
+
+// Rider taunts aimed at ordinary/small traffic, played in rotation.
+const RIDER_SMALL_VEHICLE_SHOUTS = [
+  'shouting_to_other_small_vehicles.mp3',
+  'shouting_to_other_small_vehicles2.mp3',
+  'shouting_to_other_small_vehicles3.mp3',
+  'shouting_to_other_small_vehicles4.mp3',
+] as const;
+
 const AUDIO_PATHS = {
-  musicMenu: `${import.meta.env.BASE_URL}assets/aistudio/music_menu_70aa1b6a.mp3`,
   accidentAnnouncement: `${import.meta.env.BASE_URL}assets/aistudio/accident_sound_58477596.mp3`,
   bigCrash: `${import.meta.env.BASE_URL}assets/aistudio/big_crash_c8b03ff0.mp3`,
   gameOver: `${import.meta.env.BASE_URL}assets/aistudio/game_over-_c69626c2.mp3`,
@@ -18,10 +28,45 @@ const AUDIO_PATHS = {
   smash2: `${import.meta.env.BASE_URL}assets/aistudio/smash2_93873c2b.mp3`,
   smash3: `${import.meta.env.BASE_URL}assets/aistudio/smash3_f2919cb0.mp3`,
   policeComing: `${import.meta.env.BASE_URL}assets/aistudio/police_coming_sound_7d87293b.mp3`,
-  policeVoice: `${import.meta.env.BASE_URL}assets/aistudio/policeVoice.mp3`,
-  policeVoice2: `${import.meta.env.BASE_URL}assets/aistudio/policeVoice2.mp3`,
   bikeHorn: `${import.meta.env.BASE_URL}assets/aistudio/bike_horn.mp3`,
+
+  // Police Voice: short lines during a pursuit + the "tracking you" line at its start.
+  policeVoice01: audioAsset('Police Voice/01.mp3'),
+  policeVoice02: audioAsset('Police Voice/02.mp3'),
+  policeVoice03: audioAsset('Police Voice/03.mp3'),
+  policeVoice04: audioAsset('Police Voice/04.mp3'),
+  policeVoice05: audioAsset('Police Voice/05.mp3'),
+  policeVoice07: audioAsset('Police Voice/07.mp3'),
+  policeTracing: audioAsset('Police Voice/while_police_tracing.mp3'),
+
+  // Rider Voice: reaction lines keyed to crashes, traffic and police.
+  riderBullyingPolice: audioAsset('Rider Voice/bullying_to_police.mp3'),
+  riderRandom: audioAsset('Rider Voice/random1.mp3'),
+  riderCrash: audioAsset('Rider Voice/rider_crash.mp3'),
+  riderCrash2: audioAsset('Rider Voice/rider_crash2.mp3'),
+  riderShoutSmall1: audioAsset(`Rider Voice/${RIDER_SMALL_VEHICLE_SHOUTS[0]}`),
+  riderShoutSmall2: audioAsset(`Rider Voice/${RIDER_SMALL_VEHICLE_SHOUTS[1]}`),
+  riderShoutSmall3: audioAsset(`Rider Voice/${RIDER_SMALL_VEHICLE_SHOUTS[2]}`),
+  riderShoutSmall4: audioAsset(`Rider Voice/${RIDER_SMALL_VEHICLE_SHOUTS[3]}`),
+  riderTellVehicles: audioAsset('Rider Voice/telling_to_other_vehicles.mp3'),
 } as const;
+
+// Chase taunts rotate through 01-05 + 07 (there is no 06 clip).
+const POLICE_VOICE_PATHS = [
+  AUDIO_PATHS.policeVoice01,
+  AUDIO_PATHS.policeVoice02,
+  AUDIO_PATHS.policeVoice03,
+  AUDIO_PATHS.policeVoice04,
+  AUDIO_PATHS.policeVoice05,
+  AUDIO_PATHS.policeVoice07,
+] as const;
+
+const RIDER_SHOUT_PATHS = [
+  AUDIO_PATHS.riderShoutSmall1,
+  AUDIO_PATHS.riderShoutSmall2,
+  AUDIO_PATHS.riderShoutSmall3,
+  AUDIO_PATHS.riderShoutSmall4,
+] as const;
 
 export type MusicMode = 'menu' | 'play' | 'none';
 
@@ -36,7 +81,6 @@ export type MusicDynamicState = {
 const SFX_MUTE_STORAGE_KEY = 'dta_sfx_muted';
 const MUSIC_MUTE_STORAGE_KEY = 'dta_music_muted';
 const MASTER_SFX_GAIN = 0.2;
-const MENU_MUSIC_VOLUME = 0.12;
 
 function loadMutePref(key: string): boolean {
   try {
@@ -85,10 +129,6 @@ export class GameAudio {
   private driftGain: GainNode | null = null;
   private driftScreechIntensity = 0;
 
-  private menuMusic: HTMLAudioElement | null = null;
-  private menuFadeTimer: ReturnType<typeof setInterval> | null = null;
-  private menuTargetVolume = 0;
-
   private musicGain: GainNode | null = null;
   private musicFilter: BiquadFilterNode | null = null;
   private hatNoiseBuffer: AudioBuffer | null = null;
@@ -120,6 +160,9 @@ export class GameAudio {
   private lastAnnouncementMs = 0;
   private announcementPlayedThisRide = false;
   private smashIndex = 0;
+  private policeVoiceIndex = 0;
+  private riderShoutIndex = 0;
+  private riderCrashIndex = 0;
 
   // --- Sound pacing layer: keep EVERY sound available, but stop them from
   // --- hammering over and over. Short synth "feedback" bursts stay instant;
@@ -137,12 +180,9 @@ export class GameAudio {
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      // Loop gently in the background at a comfortable level; faded in/out smoothly.
-      this.menuMusic = this.createTrack(AUDIO_PATHS.musicMenu, true, 0);
-
+      // All MP3s are one-shot voice/SFX clips; game music is synthesised below.
       for (const path of Object.values(AUDIO_PATHS)) {
-        if (path === AUDIO_PATHS.musicMenu) continue;
-        this.sfxCache.set(path, this.createTrack(path, false, 0.28));
+        this.sfxCache.set(path, this.createTrack(path));
       }
 
       // Retry AudioContext.resume() when the tab becomes visible again — mobile
@@ -151,14 +191,13 @@ export class GameAudio {
     }
   }
 
-  private createTrack(src: string, loop: boolean, volume: number): HTMLAudioElement {
+  private createTrack(src: string): HTMLAudioElement {
     const el = new Audio(src);
-    el.loop = loop;
     // Nothing is played until the first user gesture (unlock()). Preloading
-    // here would fire ~11 MP3 requests on every load and compete with the
-    // menu's JS/CSS/cover image. play() fetches the file on demand instead.
+    // here would fire every MP3 request on load and compete with the game's
+    // JS/CSS/cover image. play() fetches the file on demand instead.
     el.preload = 'none';
-    el.volume = volume;
+    el.volume = 0.28;
     return el;
   }
 
@@ -413,9 +452,6 @@ export class GameAudio {
   private handleVisibilityChange = (): void => {
     this.tabHidden = document.visibilityState === 'hidden';
     if (this.tabHidden) {
-      if (this.menuMusic && !this.menuMusic.paused) {
-        this.menuMusic.pause();
-      }
       this.syncMusicBusGain();
       this.syncLoopingSfx();
       return;
@@ -474,44 +510,6 @@ export class GameAudio {
       this.musicFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.12);
     }
     this.syncMusicBusGain();
-  }
-
-  private fadeMenuVolume(target: number, durationMs: number, pauseOnZero: boolean): void {
-    if (!this.menuMusic) return;
-    this.menuTargetVolume = target;
-    if (this.menuFadeTimer) {
-      clearInterval(this.menuFadeTimer);
-      this.menuFadeTimer = null;
-    }
-    const start = this.menuMusic.volume;
-    if (Math.abs(start - target) < 0.005) {
-      this.menuMusic.volume = target;
-      if (pauseOnZero && target <= 0 && !this.menuMusic.paused) {
-        this.menuMusic.pause();
-        this.menuMusic.currentTime = 0;
-      }
-      return;
-    }
-    const steps = Math.max(1, Math.round(durationMs / 30));
-    let step = 0;
-    this.menuFadeTimer = setInterval(() => {
-      if (!this.menuMusic) {
-        if (this.menuFadeTimer) clearInterval(this.menuFadeTimer);
-        this.menuFadeTimer = null;
-        return;
-      }
-      step += 1;
-      const t = Math.min(1, step / steps);
-      this.menuMusic.volume = Math.max(0, Math.min(1, start + (this.menuTargetVolume - start) * t));
-      if (t >= 1) {
-        if (this.menuFadeTimer) clearInterval(this.menuFadeTimer);
-        this.menuFadeTimer = null;
-        if (pauseOnZero && this.menuTargetVolume <= 0 && !this.menuMusic.paused) {
-          this.menuMusic.pause();
-          this.menuMusic.currentTime = 0;
-        }
-      }
-    }, 30);
   }
 
   private syncMusicBusGain(): void {
@@ -705,23 +703,8 @@ export class GameAudio {
   private syncMusicPlayback(): void {
     if (!this.unlocked) return;
 
-    const wantMenu = !this.musicMuted && !this.tabHidden && this.musicMode === 'menu';
+    // No menu MP3: 'menu' and 'none' simply keep the procedural groove silent.
     const wantPlay = !this.musicMuted && !this.tabHidden && this.musicMode === 'play';
-
-    if (this.menuMusic) {
-      if (wantMenu) {
-        if (this.menuMusic.paused) {
-          this.menuMusic.volume = 0;
-          void this.menuMusic.play().then(() => {
-            this.fadeMenuVolume(MENU_MUSIC_VOLUME, 650, false);
-          }).catch(() => {});
-        } else {
-          this.fadeMenuVolume(MENU_MUSIC_VOLUME, 350, false);
-        }
-      } else if (!this.menuMusic.paused) {
-        this.fadeMenuVolume(0, 420, true);
-      }
-    }
 
     if (wantPlay) {
       this.startGrooveScheduler();
@@ -971,6 +954,9 @@ export class GameAudio {
   public resetRideAudio(): void {
     this.announcementPlayedThisRide = false;
     this.lastAnnouncementMs = 0;
+    this.policeVoiceIndex = 0;
+    this.riderShoutIndex = 0;
+    this.riderCrashIndex = 0;
     this.engineSound?.reset();
   }
 
@@ -1098,11 +1084,52 @@ export class GameAudio {
     this.playMp3Clip(AUDIO_PATHS.policeComing, 0.42, 92, 6000);
   }
 
-  public playPoliceVoice(variant: 1 | 2 = 1): void {
-    const key = variant === 2 ? 'policeVoice2' : 'policeVoice';
-    if (!this.sfxGapOk(key, 16000)) return;
-    const path = variant === 2 ? AUDIO_PATHS.policeVoice2 : AUDIO_PATHS.policeVoice;
+  /** Rotates the six numbered DMP lines whenever police are in sight. */
+  public playPoliceVoice(): void {
+    if (!this.sfxGapOk('policeVoice', 8000)) return;
+    const path = POLICE_VOICE_PATHS[this.policeVoiceIndex % POLICE_VOICE_PATHS.length];
+    this.policeVoiceIndex += 1;
     this.playMp3Clip(path, 0.38, 94, 6000);
+  }
+
+  /** One-shot "we're tracking you" line when the pursuit begins. */
+  public playPoliceTracing(): void {
+    if (!this.sfxGapOk('policeTracing', 12000)) return;
+    this.playMp3Clip(AUDIO_PATHS.policeTracing, 0.38, 95, 6000);
+  }
+
+  /** Rider's shout when smashing/hitting a police vehicle. */
+  public playRiderBullyingPolice(): void {
+    if (!this.sfxGapOk('riderBullyingPolice', 8000)) return;
+    this.playMp3Clip(AUDIO_PATHS.riderBullyingPolice, 0.36, 88, 6000);
+  }
+
+  /** Rider's yell when weaving past or smashing an ordinary small vehicle. */
+  public playRiderShoutAtSmallVehicles(): void {
+    if (!this.sfxGapOk('riderSmallVehicleShout', 7000)) return;
+    const path = RIDER_SHOUT_PATHS[this.riderShoutIndex % RIDER_SHOUT_PATHS.length];
+    this.riderShoutIndex += 1;
+    this.playMp3Clip(path, 0.34, 80, 6000);
+  }
+
+  /** Rider telling other vehicles to get out of the way on a gentle bump. */
+  public playRiderTellOtherVehicles(): void {
+    if (!this.sfxGapOk('riderTellVehicles', 9000)) return;
+    this.playMp3Clip(AUDIO_PATHS.riderTellVehicles, 0.34, 78, 6000);
+  }
+
+  /** Alternating rider cries on a big crash, layered under the crash SFX. */
+  public playRiderCrash(): void {
+    if (!this.sfxGapOk('riderCrash', 4000)) return;
+    const path = this.riderCrashIndex % 2 === 0 ? AUDIO_PATHS.riderCrash : AUDIO_PATHS.riderCrash2;
+    this.riderCrashIndex += 1;
+    this.playMp3Clip(path, 0.38, 96, 6000);
+  }
+
+  /** Generic rider outburst that occasionally rides along with a speed quip. */
+  public playRiderRandomVoice(): void {
+    if (!this.sfxGapOk('riderRandomVoice', 22000)) return;
+    this.playMp3Clip(AUDIO_PATHS.riderRandom, 0.3, 60, 6000);
   }
 
   public playRefuelTick(fuelPercent: number): void {
@@ -1199,20 +1226,12 @@ export class GameAudio {
   public dispose(): void {
     this.setMusicMode('none');
     this.stopGrooveScheduler();
-    if (this.menuFadeTimer) {
-      clearInterval(this.menuFadeTimer);
-      this.menuFadeTimer = null;
-    }
     this.sfxQueue = [];
     this.activeSfxClip?.pause();
     this.activeSfxClip = null;
     this.finishActiveSfx?.();
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
-    }
-    if (this.menuMusic) {
-      this.menuMusic.pause();
-      this.menuMusic.src = '';
     }
     for (const el of this.sfxCache.values()) {
       el.pause();

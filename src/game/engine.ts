@@ -531,7 +531,6 @@ export class HeroRastarEngine {
   private prevWantedLevel = 0;
   private anyPoliceInSight = false;
   private policeVoiceTimer = 0;
-  private policeVoiceIndex: 1 | 2 = 1;
   private crashByPolice = false;
   private arrestHoistTriggered = false;
 
@@ -2250,7 +2249,6 @@ export class HeroRastarEngine {
     this.prevWantedLevel = 0;
     this.anyPoliceInSight = false;
     this.policeVoiceTimer = 3 + Math.random() * 2;
-    this.policeVoiceIndex = 1;
     this.audio.setPoliceSirenActive(false);
     this.audio.setHelicopterSoundActive(false);
     for (const u of this.policeUnits) {
@@ -2696,6 +2694,7 @@ export class HeroRastarEngine {
     this.gameOverReasonEn = reasonEn;
     this.gameOverRoastsBn = this.pickGameOverRoasts();
     this.audio.playBigCrash();
+    this.audio.playRiderCrash();
     this.triggerHaptic([85, 35, 130], 0);
     this.flashScreen('red', 0.35);
     this.spawnBurst(this.playerX, 0.8, this.playerZ, 0xf97316, 20);
@@ -4885,6 +4884,7 @@ export class HeroRastarEngine {
             this.playerX += this.playerX < t.x ? -0.75 : 0.75;
             this.cameraShake = 0.35;
             this.audio.playThud();
+            this.audio.playRiderTellOtherVehicles();
             this.triggerHaptic([35, 20, 30], 120);
           }
         } else {
@@ -4908,6 +4908,11 @@ export class HeroRastarEngine {
             this.cameraShake = spec.smashRank >= 2 ? 0.62 : 0.44;
 
             this.audio.playSmash();
+            if (t.kind === 'police' || t.kind === 'rab') {
+              this.audio.playRiderBullyingPolice();
+            } else if (spec.smashRank === 1) {
+              this.audio.playRiderShoutAtSmallVehicles();
+            }
             this.triggerHaptic(spec.smashRank >= 2 ? [45, 20, 65] : [30, 15, 40], 80);
             if (this.wrecksCount % 3 === 2) {
               this.audio.playAccidentAnnouncement();
@@ -4935,6 +4940,7 @@ export class HeroRastarEngine {
             this.suspVel -= 1.4;
             this.playerX += this.playerX < t.x ? -0.65 : 0.65;
             this.audio.playThud();
+            this.audio.playRiderTellOtherVehicles();
             this.triggerHaptic(32, 120);
           }
         }
@@ -4952,6 +4958,7 @@ export class HeroRastarEngine {
         const pts = 60 * this.combo;
         this.addPoints(pts);
         this.audio.playDing(this.combo);
+        if (spec.smashRank === 1) this.audio.playRiderShoutAtSmallVehicles();
         this.pushPopup('কাছাকাছি কাট!', `NEAR MISS +${pts} • x${this.combo}`, 'bonus');
       }
     }
@@ -5455,6 +5462,7 @@ export class HeroRastarEngine {
     // Keep road clear ahead when not wanted; deploy all 3 DMP Police Bikes BEHIND player during chase!
     const desiredCount = wanted === 0 ? 0 : 3;
     const justEnteredChase = wanted > 0 && this.prevWantedLevel === 0;
+    if (justEnteredChase) this.audio.playPoliceTracing();
     this.prevWantedLevel = wanted;
     let nearestDist = 999;
     let anyPoliceInSightNow = false;
@@ -5723,8 +5731,7 @@ export class HeroRastarEngine {
     if (anyPoliceInSightNow) {
       this.policeVoiceTimer -= dt;
       if (this.policeVoiceTimer <= 0) {
-        this.policeVoiceIndex = this.policeVoiceIndex === 1 ? 2 : 1;
-        this.audio.playPoliceVoice(this.policeVoiceIndex);
+        this.audio.playPoliceVoice();
         this.policeVoiceTimer = 18 + Math.random() * 8;
       }
     } else {
@@ -5867,6 +5874,7 @@ export class HeroRastarEngine {
         if (idx === this.lastFunnyIdx) idx = (idx + 1) % FUNNY_BENGALI_MESSAGES.length;
         this.lastFunnyIdx = idx;
         this.funnyMessage = FUNNY_BENGALI_MESSAGES[idx];
+        this.audio.playRiderRandomVoice();
         this.funnyDisplayTimer = 3.6;
         this.funnyCooldownTimer = 7.5 + Math.random() * 3.5;
       }

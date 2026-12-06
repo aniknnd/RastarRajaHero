@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { GoogleUser } from '../auth/googleAuth';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,6 +9,7 @@ import {
   Compass,
   Gauge,
   Lock,
+  LogOut,
   Moon,
   Music,
   Navigation,
@@ -73,6 +75,9 @@ interface GameHUDProps {
   onTogglePause: () => void;
   onResumeGame: () => void;
   subscribeMapPose?: (listener: ((x: number, z: number, yaw: number, speedNorm: number) => void) | null) => void;
+  /** Signed-in Google rider, shown as a compact chip with a sign-out action. */
+  user?: GoogleUser | null;
+  onSignOut?: () => void;
 }
 
 const EnvPresetIcon: React.FC<{ id: EnvironmentPresetId; className?: string }> = ({ id, className = 'w-3.5 h-3.5' }) => {
@@ -563,6 +568,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onTogglePause,
   onResumeGame,
   subscribeMapPose,
+  user,
+  onSignOut,
 }) => {
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
   const [menuBikeFeedback, setMenuBikeFeedback] = useState<string | null>(null);
@@ -1724,6 +1731,42 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </span>
             </div>
           </div>
+
+          {user && (
+            <div className="flex max-w-full items-center gap-1 rounded-lg border border-amber-400/40 bg-slate-950/85 px-1.5 py-1 shadow-md pointer-events-auto">
+              {user.picture ? (
+                <img
+                  src={user.picture}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="h-4 w-4 rounded-full object-cover"
+                />
+              ) : (
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-[8px] font-extrabold text-slate-950">
+                  {user.name.charAt(0).toUpperCase()}
+                </span>
+              )}
+              <span className="max-w-[80px] truncate text-[9px] font-bold text-amber-100 sm:max-w-[110px] sm:text-[10px]">
+                {user.name}
+              </span>
+              {onSignOut && (
+                // g_id_signout stops GIS One Tap from auto-signing the rider
+                // back in immediately after they tap Sign out.
+                <button
+                  type="button"
+                  title="Sign out / লগআউট"
+                  aria-label="Sign out"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onSignOut();
+                  }}
+                  className="g_id_signout cursor-pointer rounded p-0.5 text-slate-400 hover:text-red-300"
+                >
+                  <LogOut className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Signal + Mute + Touch Pad toggle on one compact line */}
           <div className="flex flex-wrap items-center justify-end gap-1 pointer-events-auto max-w-full">

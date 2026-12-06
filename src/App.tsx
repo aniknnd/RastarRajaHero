@@ -4,7 +4,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearStoredUser, loadStoredUser, logUserToDevTerminal, type GoogleUser } from './auth/googleAuth';
 import { GameHUD } from './components/GameHUD';
+import { GoogleLogin } from './components/GoogleLogin';
 import { TouchControls } from './components/TouchControls';
 import type { HeroRastarEngine } from './game/engine';
 import {
@@ -95,6 +97,8 @@ export default function App() {
   const mapPoseListenerRef = useRef<((x: number, z: number, yaw: number, speedNorm: number) => void) | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  // A signed-in rider (or a persisted session) gates the whole game UI.
+  const [user, setUser] = useState<GoogleUser | null>(() => loadStoredUser());
   const [startupError, setStartupError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
@@ -103,6 +107,15 @@ export default function App() {
   const [motionSensitivity, setMotionSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
 
   useEffect(() => {
+    // Dev-only: show the restored rider's Google details in the npm run dev terminal.
+    const restored = loadStoredUser();
+    if (restored) logUserToDevTerminal(restored, 'session-restored');
+  }, []);
+
+  useEffect(() => {
+    // The 3D world boots only after the rider is signed in, so the login gate
+    // is the first thing the user sees when they open the URL.
+    if (!user) return;
     const container = mountRef.current;
     if (!container) return;
 
@@ -167,6 +180,17 @@ export default function App() {
       }
       engineRef.current = null;
     };
+  }, [user]);
+
+  const handleSignIn = useCallback((signedInUser: GoogleUser) => {
+    setUser(signedInUser);
+  }, []);
+
+  const handleSignOut = useCallback(() => {
+    clearStoredUser();
+    setUser(null);
+    setHud(INITIAL_HUD);
+    setStartupError(null);
   }, []);
 
   const handleStart = useCallback(() => {
@@ -316,18 +340,20 @@ export default function App() {
       {/* Isolated WebGL viewport container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full touch-none" />
 
+      {!user && <GoogleLogin onSuccess={handleSignIn} />}
+
       {/* Pro Multi-Touch Ride Surface & Corner Action Controls */}
-      <TouchControls
+      {user && <TouchControls
         visible={hud.gameState === GameState.PLAYING}
         speedKmh={hud.speedKmh}
         motionOnlyBrake={isMotionMode}
         onControlChange={handleTouchControlChange}
         onSteerAnalogChange={handleTouchSteerAnalogChange}
         onReleaseAll={handleReleaseAllTouchControls}
-      />
+      />}
 
       {/* Full-viewport Game Shell HUD */}
-      <GameHUD
+      {user && <GameHUD
         hud={hud}
         muted={muted}
         sfxMuted={sfxMuted}
@@ -353,7 +379,9 @@ export default function App() {
         onTogglePause={handlePause}
         onResumeGame={handleResume}
         subscribeMapPose={subscribeMapPose}
-      />
+        user={user}
+        onSignOut={handleSignOut}
+      />}
 
       {startupError && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4" role="alert">
