@@ -68,6 +68,28 @@ const RIDER_SHOUT_PATHS = [
   AUDIO_PATHS.riderShoutSmall4,
 ] as const;
 
+// Voice lines run on their own lane so they start on the exact event frame
+// instead of waiting behind an impact/ding clip in the shared SFX queue.
+const VOICE_PATHS = new Set<string>([
+  AUDIO_PATHS.accidentAnnouncement,
+  AUDIO_PATHS.fuelVoice,
+  AUDIO_PATHS.policeComing,
+  AUDIO_PATHS.gameOver,
+  AUDIO_PATHS.policeVoice01,
+  AUDIO_PATHS.policeVoice02,
+  AUDIO_PATHS.policeVoice03,
+  AUDIO_PATHS.policeVoice04,
+  AUDIO_PATHS.policeVoice05,
+  AUDIO_PATHS.policeVoice07,
+  AUDIO_PATHS.policeTracing,
+  AUDIO_PATHS.riderBullyingPolice,
+  AUDIO_PATHS.riderRandom,
+  AUDIO_PATHS.riderCrash,
+  AUDIO_PATHS.riderCrash2,
+  ...RIDER_SHOUT_PATHS,
+  AUDIO_PATHS.riderTellVehicles,
+]);
+
 export type MusicMode = 'menu' | 'play' | 'none';
 
 export type MusicDynamicState = {
@@ -143,6 +165,10 @@ export class GameAudio {
   private tabHidden = false;
 
   private sfxCache = new Map<string, HTMLAudioElement>();
+  private voiceCache = new Map<string, HTMLAudioElement>();
+  private voiceClipCount = 0;
+  private voiceTimers = new Map<HTMLAudioElement, ReturnType<typeof setTimeout>>();
+  private warmupScheduled = false;
   private activeSfxClip: HTMLAudioElement | null = null;
   private activeSfxGain: GainNode | null = null;
   private activeSfxKey: string | null = null;
@@ -180,9 +206,11 @@ export class GameAudio {
 
   constructor() {
     if (typeof window !== 'undefined' && typeof Audio !== 'undefined') {
-      // All MP3s are one-shot voice/SFX clips; game music is synthesised below.
+      // Voice lines and impact SFX use separate caches/lanes; game music is
+      // synthesised below. Nothing plays until the first user gesture.
       for (const path of Object.values(AUDIO_PATHS)) {
-        this.sfxCache.set(path, this.createTrack(path));
+        const target = VOICE_PATHS.has(path) ? this.voiceCache : this.sfxCache;
+        target.set(path, this.createTrack(path));
       }
 
       // Retry AudioContext.resume() when the tab becomes visible again — mobile
@@ -446,6 +474,25 @@ export class GameAudio {
 
     this.syncMusicPlayback();
     this.syncLoopingSfx();
+    this.warmUpClips();
+  }
+
+  /**
+   * Fetch MP3s once after the first gesture. Without this, the first time any
+   * clip is triggered the browser downloads it on demand and the sound lands
+   * noticeably after the game event.
+   */
+  private warmUpClips(): void {
+    if (this.sfxMuted || this.warmupScheduled) return;
+    this.warmupScheduled = true;
+    setTimeout(() => {
+      for (const el of [...this.sfxCache.values(), ...this.voiceCache.values()]) {
+        if (el.preload !== 'auto') {
+          el.preload = 'auto';
+          el.load();
+        }
+      }
+    }, 250);
   }
 
   /** Pause music when backgrounded; resume AudioContext + music when visible again. */
@@ -527,7 +574,7 @@ export class GameAudio {
     }
 
     // Duck smoothly whenever a voice/smash MP3 clip is playing so speech stays clear
-    const duckFactor = this.activeSfxClip ? 0.3 : 1.0;
+    const duckFactor = this.activeSfxClip || this.voiceClipCount > 0 ? 0.3 : 1.0;
     const baseGain = 0.065 + this.musicIntensity * 0.025;
     this.musicGain.gain.setTargetAtTime(baseGain * duckFactor, this.ctx.currentTime, 0.12);
   }
@@ -714,6 +761,57 @@ export class GameAudio {
     this.syncMusicBusGain();
   }
 
+  /**
+   * Voice lines play immediately on their own lane. They never wait behind an
+   * impact SFX in the queue, so the line lands on the same frame as the event.
+   */
+  private playVoiceClip(path: string, volume = 0.34): void {
+    const el = this.voiceCache.get(path);
+    if (!el || this.sfxMuted || !this.unlocked || this.tabHidden) return;
+    if (!el.paused && !el.ended) return; // never restart a line mid-sentence
+
+    el.currentTime = 0;
+    el.volume = volume;
+    this.voiceClipCount += 1;
+    this.syncMusicBusGain();
+
+    const finish = () => {
+      el.onended = null;
+      const timer = this.voiceTimers.get(el);
+      if (timer) clearTimeout(timer);
+      this.voiceTimers.delete(el);
+      this.voiceClipCount = Math.max(0, this.voiceClipCount - 1);
+      this.syncMusicBusGain();
+    };
+    el.onended = finish;
+    this.voiceTimers.set(
+      el,
+      setTimeout(() => {
+        if (!el.paused && !el.ended) {
+          el.pause();
+          el.currentTime = 0;
+        }
+        finish();
+      }, 12000)
+    );
+    void el.play().catch(finish);
+  }
+
+  /** Stop every active voice line (used on mute, game over and dispose). */
+  private stopVoices(): void {
+    for (const el of this.voiceCache.values()) {
+      const timer = this.voiceTimers.get(el);
+      if (timer) clearTimeout(timer);
+      this.voiceTimers.delete(el);
+      el.onended = null;
+      if (!el.paused) {
+        el.pause();
+        el.currentTime = 0;
+      }
+    }
+    this.voiceClipCount = 0;
+  }
+
   private playMp3Clip(path: string, volume = 0.3, priority = 60, maxWaitMs = 6000): void {
     const base = this.sfxCache.get(path);
     if (!base) return;
@@ -762,6 +860,7 @@ export class GameAudio {
       this.activeSfxClip?.pause();
       this.activeSfxClip = null;
       this.finishActiveSfx?.();
+      this.stopVoices();
     }
     this.syncLoopingSfx();
   }
@@ -839,7 +938,7 @@ export class GameAudio {
       tier,
       throttleActive,
       this.tabHidden,
-      this.activeSfxKey !== null
+      this.activeSfxKey !== null || this.voiceClipCount > 0
     );
   }
 
@@ -947,7 +1046,7 @@ export class GameAudio {
     if (nowMs - this.lastAnnouncementMs < 9500) return;
     this.lastAnnouncementMs = nowMs;
     this.announcementPlayedThisRide = true;
-    this.playMp3Clip(AUDIO_PATHS.accidentAnnouncement, 0.34, 85, 8000);
+    this.playVoiceClip(AUDIO_PATHS.accidentAnnouncement, 0.34);
   }
 
   /** Call when a new ride starts so one-shot sounds (accident announcement) can play again. */
@@ -1081,7 +1180,7 @@ export class GameAudio {
 
   public playPoliceComing(): void {
     if (!this.sfxGapOk('policeComing', 9000)) return;
-    this.playMp3Clip(AUDIO_PATHS.policeComing, 0.42, 92, 6000);
+    this.playVoiceClip(AUDIO_PATHS.policeComing, 0.42);
   }
 
   /** Rotates the six numbered DMP lines whenever police are in sight. */
@@ -1089,19 +1188,19 @@ export class GameAudio {
     if (!this.sfxGapOk('policeVoice', 8000)) return;
     const path = POLICE_VOICE_PATHS[this.policeVoiceIndex % POLICE_VOICE_PATHS.length];
     this.policeVoiceIndex += 1;
-    this.playMp3Clip(path, 0.38, 94, 6000);
+    this.playVoiceClip(path, 0.38);
   }
 
   /** One-shot "we're tracking you" line when the pursuit begins. */
   public playPoliceTracing(): void {
     if (!this.sfxGapOk('policeTracing', 12000)) return;
-    this.playMp3Clip(AUDIO_PATHS.policeTracing, 0.38, 95, 6000);
+    this.playVoiceClip(AUDIO_PATHS.policeTracing, 0.38);
   }
 
   /** Rider's shout when smashing/hitting a police vehicle. */
   public playRiderBullyingPolice(): void {
     if (!this.sfxGapOk('riderBullyingPolice', 8000)) return;
-    this.playMp3Clip(AUDIO_PATHS.riderBullyingPolice, 0.36, 88, 6000);
+    this.playVoiceClip(AUDIO_PATHS.riderBullyingPolice, 0.36);
   }
 
   /** Rider's yell when weaving past or smashing an ordinary small vehicle. */
@@ -1109,13 +1208,13 @@ export class GameAudio {
     if (!this.sfxGapOk('riderSmallVehicleShout', 7000)) return;
     const path = RIDER_SHOUT_PATHS[this.riderShoutIndex % RIDER_SHOUT_PATHS.length];
     this.riderShoutIndex += 1;
-    this.playMp3Clip(path, 0.34, 80, 6000);
+    this.playVoiceClip(path, 0.34);
   }
 
   /** Rider telling other vehicles to get out of the way on a gentle bump. */
   public playRiderTellOtherVehicles(): void {
     if (!this.sfxGapOk('riderTellVehicles', 9000)) return;
-    this.playMp3Clip(AUDIO_PATHS.riderTellVehicles, 0.34, 78, 6000);
+    this.playVoiceClip(AUDIO_PATHS.riderTellVehicles, 0.34);
   }
 
   /** Alternating rider cries on a big crash, layered under the crash SFX. */
@@ -1123,13 +1222,13 @@ export class GameAudio {
     if (!this.sfxGapOk('riderCrash', 4000)) return;
     const path = this.riderCrashIndex % 2 === 0 ? AUDIO_PATHS.riderCrash : AUDIO_PATHS.riderCrash2;
     this.riderCrashIndex += 1;
-    this.playMp3Clip(path, 0.38, 96, 6000);
+    this.playVoiceClip(path, 0.38);
   }
 
   /** Generic rider outburst that occasionally rides along with a speed quip. */
   public playRiderRandomVoice(): void {
     if (!this.sfxGapOk('riderRandomVoice', 22000)) return;
-    this.playMp3Clip(AUDIO_PATHS.riderRandom, 0.3, 60, 6000);
+    this.playVoiceClip(AUDIO_PATHS.riderRandom, 0.3);
   }
 
   public playRefuelTick(fuelPercent: number): void {
@@ -1159,7 +1258,7 @@ export class GameAudio {
    */
   public playFuelVoice(): void {
     if (!this.sfxGapOk('fuelVoice', 4000)) return;
-    this.playMp3Clip(AUDIO_PATHS.fuelVoice, 0.34, 70, 8000);
+    this.playVoiceClip(AUDIO_PATHS.fuelVoice, 0.34);
   }
 
   public playTankFull(): void {
@@ -1215,12 +1314,9 @@ export class GameAudio {
 
   public playGameOver(): void {
     this.setMusicMode('none');
-    this.playMp3Clip(AUDIO_PATHS.gameOver, 0.34, 110, 8000);
-    if (this.activeSfxKey !== AUDIO_PATHS.gameOver) {
-      this.activeSfxClip?.pause();
-      this.activeSfxClip = null;
-      this.finishActiveSfx?.();
-    }
+    // Game over always wins: cut any in-progress voice and start immediately.
+    this.stopVoices();
+    this.playVoiceClip(AUDIO_PATHS.gameOver, 0.34);
   }
 
   public dispose(): void {
@@ -1233,11 +1329,14 @@ export class GameAudio {
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     }
-    for (const el of this.sfxCache.values()) {
+    this.stopVoices();
+    for (const el of [...this.sfxCache.values(), ...this.voiceCache.values()]) {
       el.pause();
       el.src = '';
     }
     this.sfxCache.clear();
+    this.voiceCache.clear();
+    this.voiceTimers.clear();
 
     try {
       this.engineSound?.dispose();

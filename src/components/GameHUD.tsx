@@ -1150,7 +1150,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Users className="w-5 h-5" />
                 <span className="text-left">
                   <span className="block font-bengali text-sm font-extrabold">সিঙ্গেল প্লেয়ার</span>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">Single Player</span>
+                  <span className="block font-bengali text-[10px] font-bold tracking-wider text-slate-300">
+                    মামা ভাগিনার খেলা
+                  </span>
                 </span>
               </button>
               <button
