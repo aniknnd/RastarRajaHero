@@ -50,7 +50,8 @@ import {
 import { TrackMinimap } from './TrackMinimap';
 import { TrailerPlayer } from './TrailerPlayer';
 
-const TRAILER_SRC = `${import.meta.env.BASE_URL}assets/video/Game%20Trailer%20Short.mp4`;
+const TRAILER_SRC = `${import.meta.env.BASE_URL}assets/video/game-trailer-short.mp4`;
+const TRAILER_POSTER = `${import.meta.env.BASE_URL}assets/video/game-trailer-poster.jpg`;
 
 interface GameHUDProps {
   hud: HudSnapshot;
@@ -958,6 +959,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         {trailerOpen && (
           <TrailerPlayer
             src={TRAILER_SRC}
+            poster={TRAILER_POSTER}
             onClose={() => setTrailerOpen(false)}
             onEnded={() => {
               setTrailerOpen(false);

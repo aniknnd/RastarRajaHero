@@ -3,6 +3,7 @@ import { Play, X } from 'lucide-react';
 
 interface TrailerPlayerProps {
   src: string;
+  poster?: string;
   onEnded: () => void;
   onClose: () => void;
 }
@@ -11,7 +12,7 @@ interface TrailerPlayerProps {
  * Fullscreen trailer overlay. Plays the game trailer once; when the clip ends
  * (or the rider skips it) `onEnded` fires so the game can start automatically.
  */
-export function TrailerPlayer({ src, onEnded, onClose }: TrailerPlayerProps) {
+export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const endedRef = useRef(false);
 
@@ -67,10 +68,11 @@ export function TrailerPlayer({ src, onEnded, onClose }: TrailerPlayerProps) {
       <video
         ref={videoRef}
         src={src}
+        poster={poster}
         playsInline
         controls
         autoPlay
-        preload="auto"
+        preload="metadata"
         className="w-full h-full object-contain bg-black"
         onEnded={finish}
       >
