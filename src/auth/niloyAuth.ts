@@ -15,7 +15,8 @@
 import { logUserToDevTerminal, storeUser, type GoogleUser } from './googleAuth';
 
 /** Same-origin `/api` in dev (Vite proxy) — override with VITE_API_BASE. */
-const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || '/api';
+export const API_BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, '') || '/api';
 
 interface NiloyUser {
   Id?: number | string;

@@ -12,6 +12,7 @@ import {
   type CorridorId,
 } from './corridors';
 import { MotionController, type MotionStatus } from './motion';
+import { startRideSession, endRideSession } from './sessionApi';
 import {
   buildCollectiblePickup,
   buildHeroMotorcycle,
@@ -650,6 +651,8 @@ export class HeroRastarEngine {
   private camLookInitialized = false;
 
   private elapsedSec = 0;
+  private runStartedAt = 0;
+  private runActive = false;
   private exhaustAccumulator = 0;
   private ambientHornTimer = 3.5;
   private hudEmitAccumulator = 0;
@@ -2071,10 +2074,16 @@ export class HeroRastarEngine {
   }
 
   public startGame(): void {
+    // If a previous run is still open (e.g. restart from the game-over screen),
+    // record it before the state is reset below.
+    this.completeRunIfNeeded();
     this.audio.unlock();
     this.audio.resetRideAudio();
     this.audio.setMusicMode('play');
     this.gameState = GameState.PLAYING;
+    this.runStartedAt = Date.now();
+    this.runActive = true;
+    startRideSession(this.equippedBikeId, this.environmentPreset);
     this.playerX = 129.8;
     this.playerY = 0;
     this.playerZ = CORRIDOR_CONFIG.TEJGAON_SHOWROOM_Z + 4;
@@ -2763,6 +2772,39 @@ export class HeroRastarEngine {
     this.emitHud();
   }
 
+  /**
+   * Close the active play session once the run reaches GAME_OVER, sending the
+   * rider's time + stats to our API so the user-details endpoint stays current.
+   */
+  private completeRunIfNeeded(): void {
+    if (!this.runActive || this.gameState !== GameState.GAME_OVER) return;
+    this.runActive = false;
+    const timePlayedSec = Math.max(0, (Date.now() - this.runStartedAt) / 1000);
+
+    let angryMobCount = 0;
+    for (const p of this.pedestrians) {
+      if (p.mode === 'chasing') angryMobCount += 1;
+    }
+
+    endRideSession(timePlayedSec, {
+      score: Math.floor(this.score),
+      distanceMeters: Math.round(this.distanceMeters),
+      wrecksCount: this.wrecksCount,
+      pedKnockCount: this.pedKnockCount,
+      nearMissCount: this.nearMissCount,
+      ruleBreakCount: this.ruleBreakCount,
+      collectiblesCount: this.collectiblesCount,
+      angerMobCount: angryMobCount,
+      driftScore: Math.round(this.driftScoreAccum),
+      combo: this.combo,
+      lapCount: this.lapCount,
+      wantedLevel: this.getWantedLevel(),
+      gameOverReason: this.gameOverReasonEn || null,
+      bikeId: this.equippedBikeId,
+      environmentPreset: this.environmentPreset,
+    });
+  }
+
   private finalizeBestScore(): void {
     const finalInt = Math.floor(this.score);
     if (finalInt <= 0) return;
@@ -2777,6 +2819,7 @@ export class HeroRastarEngine {
 
   private update(dt: number): void {
     this.elapsedSec += dt;
+    this.completeRunIfNeeded();
 
     if (this.screenFlashTimer > 0) {
       this.screenFlashTimer -= dt;
