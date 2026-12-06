@@ -48,6 +48,9 @@ import {
   type MotionStatus,
 } from '../game/types';
 import { TrackMinimap } from './TrackMinimap';
+import { TrailerPlayer } from './TrailerPlayer';
+
+const TRAILER_SRC = `${import.meta.env.BASE_URL}assets/video/Game%20Trailer%20Short.mp4`;
 
 interface GameHUDProps {
   hud: HudSnapshot;
@@ -575,6 +578,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [menuBikeFeedback, setMenuBikeFeedback] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [introDone, setIntroDone] = useState(false);
+  const [trailerOpen, setTrailerOpen] = useState(false);
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
   const gameOverZoom = useCardZoom(hud.gameState === GameState.GAME_OVER);
 
@@ -951,6 +955,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   if (hud.gameState === GameState.MENU) {
     return (
       <div className="fixed inset-0 z-20 pointer-events-auto overflow-auto overscroll-contain">
+        {trailerOpen && (
+          <TrailerPlayer
+            src={TRAILER_SRC}
+            onClose={() => setTrailerOpen(false)}
+            onEnded={() => {
+              setTrailerOpen(false);
+              onStart();
+            }}
+          />
+        )}
         {/* Cover photo background (menu only) */}
         <img
           src={`${import.meta.env.BASE_URL}assets/coverphoto/Coverphoto.webp`}
@@ -1170,13 +1184,24 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 type="button"
-                onClick={onStart}
+                onClick={() => setTrailerOpen(true)}
                 className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" />
-                <span className="font-bengali text-lg sm:text-xl font-extrabold">শুরু করুন</span>
+                <span className="font-bengali text-lg sm:text-xl font-extrabold">চালান</span>
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100">
-                  (START RIDE · Enter)
+                  (PLAY · Trailer)
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onStart}
+                className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-emerald-600 to-sky-500 hover:from-emerald-500 hover:to-sky-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-emerald-200 shadow-lg transition-transform cursor-pointer"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                <span className="font-bengali text-lg sm:text-xl font-extrabold">সরাসরি খেলুন</span>
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-emerald-50">
+                  (JUST PLAY · Enter)
                 </span>
               </button>
               <button

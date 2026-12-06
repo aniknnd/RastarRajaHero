@@ -42,12 +42,14 @@ export default defineConfig(() => {
                   name?: string;
                   email?: string;
                   id?: string;
+                  phone?: string | null;
                   picture?: string | null;
                 };
                 console.log(
                   `\n[Google login] ${data.event ?? 'sign-in'} @ ${new Date().toLocaleTimeString()}\n` +
                     `  Name  : ${data.name ?? '-'}\n` +
                     `  Email : ${data.email ?? '-'}\n` +
+                    `  Phone : ${data.phone ?? '(none)'}\n` +
                     `  Google ID: ${data.id ?? '-'}\n` +
                     `  Avatar: ${data.picture ?? '(none)'}\n`
                 );
@@ -94,6 +96,14 @@ export default defineConfig(() => {
     server: {
       port: 3005,
       host: true,
+      // Forward /api/* to the standalone JSON API (npm run api, default :8787)
+      // so the browser calls same-origin paths with no CORS setup.
+      proxy: {
+        '/api': {
+          target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8787',
+          changeOrigin: true,
+        },
+      },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

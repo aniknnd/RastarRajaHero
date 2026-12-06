@@ -17,6 +17,10 @@ export interface GoogleUser {
   name: string;
   email: string;
   picture?: string;
+  /** Phone number, when the rider signed in with one (Niloymotors login). */
+  phone?: string;
+  /** Niloymotors JWT from the server proxy (phone login only). */
+  token?: string;
 }
 
 interface IdTokenClaims {
@@ -130,7 +134,13 @@ export function loadStoredUser(): GoogleUser | null {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as GoogleUser;
-    return parsed && typeof parsed.id === 'string' && typeof parsed.email === 'string' ? parsed : null;
+    if (!parsed || typeof parsed.id !== 'string' || typeof parsed.email !== 'string') return null;
+    // Demo sessions are no longer supported — drop any that were persisted.
+    if (parsed.id === 'demo-rider' || parsed.email === 'demo@rastaraja.local') {
+      clearStoredUser();
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -169,6 +179,7 @@ export function logUserToDevTerminal(
       name: user.name,
       email: user.email,
       id: user.id,
+      phone: user.phone ?? null,
       picture: user.picture ?? null,
     }),
   }).catch(() => {

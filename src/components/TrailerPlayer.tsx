@@ -1,0 +1,99 @@
+import { useLayoutEffect, useRef } from 'react';
+import { Play, X } from 'lucide-react';
+
+interface TrailerPlayerProps {
+  src: string;
+  onEnded: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Fullscreen trailer overlay. Plays the game trailer once; when the clip ends
+ * (or the rider skips it) `onEnded` fires so the game can start automatically.
+ */
+export function TrailerPlayer({ src, onEnded, onClose }: TrailerPlayerProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const endedRef = useRef(false);
+
+  const finish = () => {
+    if (endedRef.current) return;
+    endedRef.current = true;
+    onEnded();
+  };
+
+  useLayoutEffect(() => {
+    // Start playback inside the click's synchronous commit so the browser's
+    // user-activation window is still open and unmuted autoplay is allowed.
+    const video = videoRef.current;
+    if (video) {
+      video.muted = false;
+      video.defaultMuted = false;
+      video.volume = 1;
+      video.currentTime = 0;
+      void video.play().catch(() => {
+        // Autoplay was blocked — retry with sound on the next user interaction.
+        const retry = () => {
+          video.muted = false;
+          void video.play().catch(() => {});
+        };
+        window.addEventListener('pointerdown', retry, { once: true });
+        window.addEventListener('keydown', retry, { once: true });
+      });
+    }
+
+    // While the trailer is up, swallow the global Enter/Space/R keys so the
+    // engine's menu shortcuts don't start the game behind the overlay.
+    const guard = (e: KeyboardEvent) => {
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyR') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', guard, true);
+    return () => window.removeEventListener('keydown', guard, true);
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-black"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Game trailer"
+    >
+      <video
+        ref={videoRef}
+        src={src}
+        playsInline
+        controls
+        autoPlay
+        preload="auto"
+        className="w-full h-full object-contain bg-black"
+        onEnded={finish}
+      >
+        Your browser does not support the video tag.
+      </video>
+
+      <button
+        type="button"
+        onClick={onClose}
+        className="absolute top-3 right-3 z-10 flex items-center gap-1.5 rounded-xl border-2 border-amber-300/70 bg-slate-900/90 px-3 py-2 text-amber-200 font-bold text-sm shadow-lg cursor-pointer"
+      >
+        <X className="w-4 h-4" />
+        <span className="font-bengali">বাদ দিন</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={finish}
+        className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 rounded-xl border-2 border-amber-200 bg-gradient-to-r from-red-600 to-amber-500 px-5 py-2.5 text-white font-bold shadow-lg cursor-pointer"
+      >
+        <Play className="w-5 h-5 fill-current" />
+        <span className="font-bengali">স্কিপ করে খেলুন</span>
+      </button>
+    </div>
+  );
+}
