@@ -123,8 +123,11 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
           src={`${import.meta.env.BASE_URL}assets/coverphoto/bhaibrotherslogo.webp`}
           alt="Bhai Brothers — DTA"
           draggable={false}
-          className="mx-auto mb-7 w-full max-w-[260px] select-none object-contain drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)] sm:max-w-[310px]"
+          className="mx-auto w-full max-w-[260px] select-none object-contain drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)] sm:max-w-[310px]"
         />
+        <h1 className="font-bengali mb-7 mt-2 text-center text-sm font-extrabold tracking-wide text-amber-200 sm:text-base">
+          DTA — দেশে থাকি আমি
+        </h1>
 
         {!isDemoMode && (
           <div className="flex min-h-[48px] justify-center" aria-busy={status === 'loading' || status === 'signing-in'}>
