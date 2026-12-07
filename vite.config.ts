@@ -4,16 +4,16 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    // Serve the app under /bikeracingnnd (dev + build), e.g. http://127.0.0.1:3005/bikeracingnnd
-    base: '/bikeracingnnd/',
+    // Serve the app under /DTA (dev + build), e.g. http://127.0.0.1:3005/DTA
+    base: '/DTA/',
     plugins: [
       {
         // Redirect the slash-less base URL to the trailing-slash form in dev.
         name: 'redirect-base-no-slash',
         configureServer(server): void {
           server.middlewares.use((req, _res, next) => {
-            if (req.url === '/bikeracingnnd') {
-              req.url = '/bikeracingnnd/';
+            if (req.url === '/DTA') {
+              req.url = '/DTA/';
             }
             next();
           });
@@ -24,7 +24,7 @@ export default defineConfig(() => {
         // terminal. Production builds have no server endpoint and never log.
         name: 'dta-dev-user-log',
         configureServer(server): void {
-          const logPath = '/bikeracingnnd/__dta_user_log';
+          const logPath = '/DTA/__dta_user_log';
           server.middlewares.use(logPath, (req, res, next) => {
             if (req.method !== 'POST') {
               next();

@@ -1107,11 +1107,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               draggable={false}
               className="h-9 sm:h-12 w-auto max-w-[34vw] object-contain select-none pointer-events-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
             />
-            <div className="flex items-center gap-2 bg-slate-950/88 border border-amber-400/55 px-3.5 py-2 rounded-xl shadow-lg">
-              <Trophy className="w-4 h-4 text-amber-400" />
-              <span className="font-bengali text-xs font-bold text-amber-200">সেরা স্কোর</span>
-              <span className="text-[10px] uppercase tracking-wider text-slate-400">(Best)</span>
-              <span className="text-base font-bold tabular-nums text-white">{hud.bestScore.toLocaleString()}</span>
+            <div className="flex items-center gap-1.5 bg-slate-950/88 border border-amber-400/55 px-2.5 py-1.5 rounded-xl shadow-lg">
+              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-bengali text-[11px] font-bold text-amber-200">সেরা</span>
+              <span className="text-[9px] uppercase tracking-wider text-slate-400">(Best)</span>
+              <span className="text-sm font-bold tabular-nums text-white">{hud.bestScore.toLocaleString()}</span>
             </div>
 
           </div>
@@ -2077,7 +2077,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div
               ref={gameOverZoom.cardRef}
               style={{ zoom: gameOverZoom.zoom, touchAction: 'pan-x pan-y' }}
-              className="w-full max-w-lg bg-slate-950 border-2 border-amber-400 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3 text-center m-auto"
+              className="w-full max-w-lg bg-slate-950 border-2 border-amber-400 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2 text-center m-auto"
             >
               <CardZoomBar
                 zoom={gameOverZoom.zoom}
@@ -2095,9 +2095,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   সেরা রেকর্ড ভাঙতে আর মাত্র {pointsToBest.toLocaleString()} পয়েন্ট বাকি!
                 </div>
               ) : null}
-              <h2 className="font-bengali text-2xl sm:text-3xl font-extrabold text-red-400 tracking-wide">
-                খেলা শেষ! <span className="text-base font-sans text-red-300">(RIDE OVER)</span>
-              </h2>
+<h2 className="font-bengali text-xl sm:text-2xl font-extrabold text-red-400 tracking-wide">
+                 খেলা শেষ! <span className="text-sm font-sans text-red-300">(RIDE OVER)</span>
+               </h2>
               <div className="inline-flex items-center gap-1.5 bg-slate-900 border border-amber-400/40 rounded-lg px-3 py-1 mt-1">
                 <Trophy className="w-3.5 h-3.5 text-amber-400" />
                 <span className="font-bengali text-xs font-bold text-amber-300">
@@ -2112,17 +2112,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
             {/* Funny Street Reactions / Laughing Comments */}
             {hud.gameOverRoastsBn.length > 0 && (
-              <div className="bg-amber-950/60 border border-amber-400/60 rounded-xl p-3 text-left space-y-1.5">
-                <div className="font-bengali text-xs font-extrabold text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
-                  <Smile className="w-4 h-4 text-amber-300 shrink-0" /> পাবলিক ও মামাদের হাস্যরস কমেন্ট:
+              <div className="bg-amber-950/60 border border-amber-400/60 rounded-xl p-2 text-left space-y-1">
+                <div className="font-bengali text-[11px] font-extrabold text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
+                  <Smile className="w-3.5 h-3.5 text-amber-300 shrink-0" /> পাবলিক ও মামাদের হাস্যরস কমেন্ট:
                 </div>
                 {hud.gameOverRoastsBn.map((line, i) => (
                   <p
                     key={i}
                     className={`font-bengali leading-snug ${
                       i === 0
-                        ? 'text-sm font-extrabold text-white bg-red-950/75 border border-red-400/40 rounded-lg px-2.5 py-1.5'
-                        : 'text-xs font-semibold text-amber-100 pl-1'
+                        ? 'text-xs font-extrabold text-white bg-red-950/75 border border-red-400/40 rounded-lg px-2 py-1'
+                        : 'text-[11px] font-semibold text-amber-100 pl-1'
                     }`}
                   >
                     {i > 0 ? '• ' : ''}
@@ -2133,20 +2133,19 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             )}
 
             <div className="grid grid-cols-2 gap-2 text-left">
-              <div className="bg-slate-900 border border-slate-700 rounded-xl p-2.5">
-                <div className="text-[10px] uppercase text-slate-400 font-bold">
-                  <span className="font-bengali text-xs text-slate-300 mr-1">মোট স্কোর</span> (Score)
+              <div className="bg-slate-900 border border-slate-700 rounded-xl p-2 col-span-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="text-[9px] uppercase text-slate-400 font-bold">
+                    <span className="font-bengali text-[11px] text-slate-300 mr-1">মোট স্কোর</span> (Score)
+                  </div>
+                  <div className="text-lg sm:text-xl font-extrabold tabular-nums text-white">
+                    {hud.score.toLocaleString()}
+                  </div>
                 </div>
-                <div className="text-xl sm:text-2xl font-extrabold tabular-nums text-white">
-                  {hud.score.toLocaleString()}
-                </div>
-              </div>
-              <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-2.5">
-                <div className="text-[10px] uppercase text-amber-300 font-bold">
-                  <span className="font-bengali text-xs mr-1">সেরা স্কোর</span> (Best)
-                </div>
-                <div className="text-xl sm:text-2xl font-extrabold tabular-nums text-amber-300">
-                  {hud.bestScore.toLocaleString()}
+                <div className="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-300 tabular-nums">
+                  <span>
+                    <span className="font-bengali text-amber-300 mr-1">সেরা</span> {hud.bestScore.toLocaleString()}
+                  </span>
                 </div>
               </div>
               <div className="bg-slate-900 border border-slate-700 rounded-xl p-2 flex items-center justify-between">
@@ -2168,7 +2167,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {hud.topScores.length > 0 && (
-              <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-2.5 text-left">
+              <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-1.5 text-left">
                 <div className="text-[10px] uppercase text-amber-300 font-bold mb-1 flex items-center gap-1.5">
                   <Trophy className="w-3.5 h-3.5 text-amber-400" />
                   <span className="font-bengali text-xs">শীর্ষ ৫ স্কোর</span> (Top 5)
@@ -2186,14 +2185,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             )}
 
-            <p className="font-bengali text-xs font-semibold text-amber-200/90">
-              নতুন খেলায় স্কোর ও বাইক নতুন করে শুরু হবে।
-            </p>
+<p className="font-bengali text-[11px] font-semibold text-amber-200/90">
+               নতুন খেলায় স্কোর ও বাইক নতুন করে শুরু হবে।
+             </p>
 
             <button
               type="button"
               onClick={onStart}
-              className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-base py-3.5 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer"
+className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-sm py-2.5 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer"
             >
               <RotateCcw className="w-5 h-5" />
               <span className="font-bengali text-lg font-extrabold">আবার খেলুন</span>
@@ -2203,7 +2202,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               type="button"
               onClick={() => onExitToMenu?.()}
-              className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base py-3 rounded-xl border-2 border-amber-400/60 shadow-lg cursor-pointer"
+className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm py-2 rounded-xl border-2 border-amber-400/60 shadow-lg cursor-pointer"
             >
               <LogOut className="w-5 h-5" />
               <span className="font-bengali text-lg font-extrabold">মেনুতে ফিরুন</span>
