@@ -795,6 +795,31 @@ export function buildHeroMotorcycle(
   tailLight.position.set(0, 0.84, 1.01);
   leanGroup.add(tailLight);
 
+  // Number plate on the rear fender
+  const plateCanvas = document.createElement('canvas');
+  plateCanvas.width = 256;
+  plateCanvas.height = 64;
+  const pctx = plateCanvas.getContext('2d');
+  if (pctx) {
+    pctx.fillStyle = '#f8fafc';
+    pctx.fillRect(0, 0, plateCanvas.width, plateCanvas.height);
+    pctx.strokeStyle = '#0f172a';
+    pctx.lineWidth = 4;
+    pctx.strokeRect(2, 2, plateCanvas.width - 4, plateCanvas.height - 4);
+    pctx.fillStyle = '#0f172a';
+    pctx.font = 'bold 26px sans-serif';
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.fillText('ঢাকা মেট্রো ঃ ০০০', plateCanvas.width / 2, plateCanvas.height / 2);
+  }
+  const plateTex = new THREE.CanvasTexture(plateCanvas);
+  plateTex.anisotropy = 4;
+  const plateMat = new THREE.MeshBasicMaterial({ map: plateTex, toneMapped: false });
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.065), plateMat);
+  plate.position.set(0, 0.78, 1.02);
+  plate.rotation.x = -0.35;
+  leanGroup.add(plate);
+
   const exhaustCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0.08, 0.44, -0.18),
     new THREE.Vector3(0.21, 0.26, 0.04),

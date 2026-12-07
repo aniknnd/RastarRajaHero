@@ -1942,7 +1942,7 @@ export class HeroRastarEngine {
   }
 
   private initParticleAndDebrisPools(): void {
-    const smokeGeo = new THREE.DodecahedronGeometry(0.2, 0);
+    const smokeGeo = new THREE.SphereGeometry(0.18, 12, 12);
     for (let i = 0; i < 64; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xd1d5db, transparent: true, opacity: 0.7, depthWrite: false });
       const mesh = new THREE.Mesh(smokeGeo, mat);
@@ -1993,7 +1993,7 @@ export class HeroRastarEngine {
         p.mesh.scale.setScalar(startScale);
         const mat = p.mesh.material as THREE.MeshBasicMaterial;
         mat.color.setHex(colorHex);
-        mat.opacity = 0.75;
+        mat.opacity = 0.6;
         p.mesh.visible = true;
         return;
       }
@@ -3655,13 +3655,13 @@ export class HeroRastarEngine {
         _exhaustWorldPos.x,
         _exhaustWorldPos.y,
         _exhaustWorldPos.z,
-        -fwdX * 1.4 + (Math.random() - 0.5) * 0.4,
-        0.65 + Math.random() * 0.5,
-        -fwdZ * 1.4 + (Math.random() - 0.5) * 0.4,
-        isBoosting ? 0x93c5fd : 0xd1d5db,
-        0.46,
-        0.25,
-        1.15
+        -fwdX * 0.9 + (Math.random() - 0.5) * 0.6,
+        0.9 + Math.random() * 0.6,
+        -fwdZ * 0.9 + (Math.random() - 0.5) * 0.6,
+        isBoosting ? 0x93c5fd : 0xe5e7eb,
+        1.6,
+        0.18,
+        2.2
       );
     }
 
@@ -5970,11 +5970,17 @@ export class HeroRastarEngine {
         continue;
       }
       const norm = p.life / p.maxLife;
+      const ease = norm * norm;
+      p.vx *= 0.96;
+      p.vy *= 0.97;
+      p.vz *= 0.96;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
-      p.mesh.scale.setScalar(THREE.MathUtils.lerp(p.startScale, p.endScale, norm));
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - norm) * 0.72;
+      p.mesh.rotation.x += dt * 0.6;
+      p.mesh.rotation.y += dt * 0.9;
+      p.mesh.scale.setScalar(THREE.MathUtils.lerp(p.startScale, p.endScale, ease));
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - norm) * (1 - norm) * 0.6;
     }
   }
 

@@ -1814,22 +1814,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <span className="max-w-[80px] truncate text-[9px] font-bold text-amber-100 sm:max-w-[110px] sm:text-[10px]">
                 {user.name}
               </span>
-              {onSignOut && (
-                // g_id_signout stops GIS One Tap from auto-signing the rider
-                // back in immediately after they tap Sign out.
-                <button
-                  type="button"
-                  title="Sign out / লগআউট"
-                  aria-label="Sign out"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onSignOut();
-                  }}
-                  className="g_id_signout cursor-pointer rounded p-0.5 text-slate-400 hover:text-red-300"
-                >
-                  <LogOut className="h-3 w-3" />
-                </button>
-              )}
+
             </div>
           )}
 
