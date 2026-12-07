@@ -179,6 +179,13 @@ export default function App() {
 
   const handleSignIn = useCallback((signedInUser: GoogleUser) => {
     setUser(signedInUser);
+    try {
+      const audio = new Audio(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
+      audio.volume = 0.6;
+      audio.play().catch(() => {});
+    } catch {
+      // ignore
+    }
   }, []);
 
   const handleSignOut = useCallback(() => {
