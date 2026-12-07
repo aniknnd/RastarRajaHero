@@ -257,8 +257,8 @@ export class EngineSound {
     this.engineRpmSmoothed += (targetRpm - this.engineRpmSmoothed) * (1 - Math.exp(-rpmRate * dt));
     const rpm = this.engineRpmSmoothed;
 
-    const idleHz = tier === 3 ? 44 : tier === 2 ? 40 : 35;
-    const sweepHz = tier === 3 ? 205 : tier === 2 ? 168 : 128;
+    const idleHz = tier === 3 ? 58 : tier === 2 ? 52 : 46;
+    const sweepHz = tier === 3 ? 290 : tier === 2 ? 235 : 175;
     const revFlutter = absSpeed > 5
       ? (Math.sin(now * (throttleActive ? 10.5 : 7.5)) * 0.03 +
           Math.sin(now * 4.2 + 0.8) * 0.012) * sweepHz
