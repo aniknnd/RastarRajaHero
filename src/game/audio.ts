@@ -1032,9 +1032,8 @@ export class GameAudio {
   }
 
   public playSmash(): void {
-    const smashClips = [AUDIO_PATHS.smash2, AUDIO_PATHS.smash1, AUDIO_PATHS.smash3];
-    const clip = smashClips[this.smashIndex % smashClips.length];
-    this.smashIndex += 1;
+    const smashClips = [AUDIO_PATHS.smash1, AUDIO_PATHS.smash2, AUDIO_PATHS.smash3];
+    const clip = smashClips[Math.floor(Math.random() * smashClips.length)];
     this.playMp3Clip(clip, 0.3, 75, 8000);
   }
 

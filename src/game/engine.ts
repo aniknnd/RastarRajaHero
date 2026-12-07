@@ -611,6 +611,7 @@ export class HeroRastarEngine {
   private isNewBest = false;
   private topScores: number[] = [];
   private combo = 1;
+  private smashSoundsThisFrame = 0;
   private comboTimer = 0;
   private distanceMeters = 0;
   private lapCount = 1;
@@ -2819,6 +2820,7 @@ export class HeroRastarEngine {
 
   private update(dt: number): void {
     this.elapsedSec += dt;
+    this.smashSoundsThisFrame = 0;
     this.completeRunIfNeeded();
 
     if (this.screenFlashTimer > 0) {
@@ -4950,7 +4952,10 @@ export class HeroRastarEngine {
             this.postHitRecoveryTimer = 0.65;
             this.cameraShake = spec.smashRank >= 2 ? 0.62 : 0.44;
 
-            this.audio.playSmash();
+            if (this.smashSoundsThisFrame < 3) {
+              this.smashSoundsThisFrame += 1;
+              this.audio.playSmash();
+            }
             if (t.kind === 'police' || t.kind === 'rab') {
               this.audio.playRiderBullyingPolice();
             } else if (spec.smashRank === 1) {
