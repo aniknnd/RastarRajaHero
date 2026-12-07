@@ -72,9 +72,9 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
             }
           },
           ux_mode: 'popup',
-          auto_select: true,
-          use_fedcm_for_button: true,
-          button_auto_select: true,
+          auto_select: false,
+          use_fedcm_for_button: false,
+          button_auto_select: false,
         });
 
         const container = buttonRef.current;
@@ -84,7 +84,6 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
         }
         setStatus('ready');
 
-        google.accounts.id.prompt();
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
