@@ -2075,9 +2075,28 @@ export class HeroRastarEngine {
   }
 
   public returnToMenu(): void {
-    this.completeRunIfNeeded();
+    if (this.runActive) {
+      const timePlayedSec = Math.max(0, (Date.now() - this.runStartedAt) / 1000);
+      endRideSession(timePlayedSec, {
+        score: Math.floor(this.score),
+        distanceMeters: Math.round(this.distanceMeters),
+        wrecksCount: this.wrecksCount,
+        pedKnockCount: this.pedKnockCount,
+        nearMissCount: this.nearMissCount,
+        ruleBreakCount: this.ruleBreakCount,
+        collectiblesCount: this.collectiblesCount,
+        angerMobCount: 0,
+        driftScore: Math.round(this.driftScoreAccum),
+        combo: this.combo,
+        lapCount: this.lapCount,
+        wantedLevel: this.getWantedLevel(),
+        gameOverReason: 'Exited to menu',
+        bikeId: this.equippedBikeId,
+        environmentPreset: this.environmentPreset,
+      });
+      this.runActive = false;
+    }
     this.gameState = GameState.MENU;
-    this.runActive = false;
     this.audio.setMusicMode('menu');
     this.audio.updateEngine(0, false, false);
     this.emitHud();

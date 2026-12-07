@@ -360,6 +360,7 @@ export default function App() {
         motionActive={isMotionMode}
         motionStatus={hud.motionStatus}
         onStart={handleStart}
+        onExitToMenu={handleExitToMenu}
         onToggleMute={handleToggleMute}
         onToggleSfxMute={handleToggleSfxMute}
         onToggleMusicMute={handleToggleMusicMute}
