@@ -192,6 +192,10 @@ export default function App() {
     engineRef.current?.startGame();
   }, []);
 
+  const handleExitToMenu = useCallback(() => {
+    engineRef.current?.returnToMenu();
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     if (!engineRef.current) return;
     const next = engineRef.current.toggleMute();

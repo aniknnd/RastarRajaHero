@@ -2074,6 +2074,15 @@ export class HeroRastarEngine {
     this.emitHud();
   }
 
+  public returnToMenu(): void {
+    this.completeRunIfNeeded();
+    this.gameState = GameState.MENU;
+    this.runActive = false;
+    this.audio.setMusicMode('menu');
+    this.audio.updateEngine(0, false, false);
+    this.emitHud();
+  }
+
   public startGame(): void {
     // If a previous run is still open (e.g. restart from the game-over screen),
     // record it before the state is reset below.

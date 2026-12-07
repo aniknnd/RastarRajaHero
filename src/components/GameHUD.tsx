@@ -64,6 +64,7 @@ interface GameHUDProps {
   motionActive: boolean;
   motionStatus: MotionStatus;
   onStart: () => void;
+  onExitToMenu?: () => void;
   onToggleMute: () => void;
   onToggleSfxMute: () => void;
   onToggleMusicMute: () => void;
@@ -557,6 +558,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   motionActive,
   motionStatus,
   onStart,
+  onExitToMenu,
   onToggleMute,
   onToggleSfxMute,
   onToggleMusicMute,
@@ -950,6 +952,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <Play className="w-5 h-5 fill-current" />
             <span className="font-bengali text-lg font-extrabold">চালিয়ে যান</span>
             <span className="text-xs uppercase tracking-wider text-emerald-100">(RESUME · Esc)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onExitToMenu?.()}
+            className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base py-3 rounded-xl border-2 border-amber-400/60 shadow-lg cursor-pointer"
+          >
+            <LogOut className="w-5 h-5" />
+            <span className="font-bengali text-lg font-extrabold">মেনুতে ফিরুন</span>
+            <span className="text-xs uppercase tracking-wider text-amber-100/80">(EXIT · Menu)</span>
           </button>
         </div>
       </div>
@@ -2201,6 +2213,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <RotateCcw className="w-5 h-5" />
               <span className="font-bengali text-lg font-extrabold">আবার খেলুন</span>
               <span className="text-xs uppercase tracking-wider">(RIDE AGAIN · R)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onExitToMenu?.()}
+              className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base py-3 rounded-xl border-2 border-amber-400/60 shadow-lg cursor-pointer"
+            >
+              <LogOut className="w-5 h-5" />
+              <span className="font-bengali text-lg font-extrabold">মেনুতে ফিরুন</span>
+              <span className="text-xs uppercase tracking-wider text-amber-100/80">(EXIT · Menu)</span>
             </button>
             </div>
           </div>
