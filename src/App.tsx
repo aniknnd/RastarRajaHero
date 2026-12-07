@@ -98,6 +98,7 @@ export default function App() {
   const startAudioRef = useRef<HTMLAudioElement | null>(null);
   const startSoundPendingRef = useRef<Promise<boolean> | null>(null);
   const startSoundDisarmRef = useRef<(() => void) | null>(null);
+  const startSoundArmedRef = useRef(false);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   // A signed-in rider (or a persisted session) gates the whole game UI.
@@ -108,12 +109,6 @@ export default function App() {
   const [musicMuted, setMusicMuted] = useState(false);
   const [motionActive, setMotionActive] = useState(false);
   const [motionSensitivity, setMotionSensitivity] = useState<'low' | 'medium' | 'high'>('medium');
-
-  useEffect(() => {
-    // Dev-only: show the restored rider's Google details in the npm run dev terminal.
-    const restored = loadStoredUser();
-    if (restored) logUserToDevTerminal(restored, 'session-restored');
-  }, []);
 
   useEffect(() => {
     // The 3D world boots only after the rider is signed in, so the login gate
@@ -220,35 +215,55 @@ export default function App() {
     startSoundDisarmRef.current = null;
   }, []);
 
+  // Used for BOTH a fresh Google sign-in and an auto-login from a saved
+  // session: try immediately, then fall back to the first real gesture.
+  const armStartSound = useCallback(() => {
+    if (startSoundArmedRef.current) return;
+    startSoundArmedRef.current = true;
+
+    void playStartSound().then((played) => {
+      if (played) disarmStartSoundRetry();
+    });
+
+    const events = ['pointerdown', 'touchstart', 'click'] as const;
+    let timeoutId = 0;
+    const onGesture = () => {
+      void playStartSound().then((played) => {
+        if (played) disarmStartSoundRetry();
+      });
+    };
+    const disarm = () => {
+      startSoundArmedRef.current = false;
+      window.clearTimeout(timeoutId);
+      for (const event of events) {
+        window.removeEventListener(event, onGesture, true);
+      }
+    };
+    timeoutId = window.setTimeout(disarmStartSoundRetry, 30000);
+    startSoundDisarmRef.current = disarm;
+    for (const event of events) {
+      window.addEventListener(event, onGesture, { capture: true, passive: true });
+    }
+  }, [playStartSound, disarmStartSoundRetry]);
+
   useEffect(() => () => disarmStartSoundRetry(), [disarmStartSoundRetry]);
+
+  useEffect(() => {
+    // Auto-login: a restored session never reaches handleSignIn, so the start
+    // sound has to be armed here as well. Dev-only logging stays alongside it.
+    const restored = loadStoredUser();
+    if (restored) {
+      logUserToDevTerminal(restored, 'session-restored');
+      armStartSound();
+    }
+  }, [armStartSound]);
 
   const handleSignIn = useCallback(
     (signedInUser: GoogleUser) => {
       setUser(signedInUser);
-      void playStartSound().then((played) => {
-        if (played) disarmStartSoundRetry();
-      });
-
-      const events = ['pointerdown', 'touchstart', 'click'] as const;
-      let timeoutId = 0;
-      const onGesture = () => {
-        void playStartSound().then((played) => {
-          if (played) disarmStartSoundRetry();
-        });
-      };
-      const disarm = () => {
-        window.clearTimeout(timeoutId);
-        for (const event of events) {
-          window.removeEventListener(event, onGesture, true);
-        }
-      };
-      timeoutId = window.setTimeout(disarmStartSoundRetry, 30000);
-      startSoundDisarmRef.current = disarm;
-      for (const event of events) {
-        window.addEventListener(event, onGesture, { capture: true, passive: true });
-      }
+      armStartSound();
     },
-    [playStartSound, disarmStartSoundRetry]
+    [armStartSound]
   );
 
   const handleSignOut = useCallback(() => {
