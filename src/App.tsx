@@ -162,14 +162,9 @@ export default function App() {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
-    let cancelSchedule: () => void;
-    if (typeof idle.requestIdleCallback === 'function' && typeof idle.cancelIdleCallback === 'function') {
-      const id = idle.requestIdleCallback(initEngine, { timeout: 300 });
-      cancelSchedule = () => idle.cancelIdleCallback?.(id);
-    } else {
-      const rafId = window.requestAnimationFrame(() => window.requestAnimationFrame(initEngine));
-      cancelSchedule = () => window.cancelAnimationFrame(rafId);
-    }
+    let cancelSchedule: () => void = () => {};
+    // Start the 3D world as soon as the container is mounted — no idle wait.
+    initEngine();
 
     return () => {
       disposed = true;

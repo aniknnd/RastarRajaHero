@@ -9,6 +9,7 @@ import {
   Compass,
   Gauge,
   Lock,
+  Loader2,
   LogOut,
   Moon,
   Music,
@@ -1847,33 +1848,35 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           : 'Tilt Steering (tilt device)'
               }
               aria-pressed={motionActive}
-              className={`flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border cursor-pointer transition-colors ${
+              className={`flex items-center gap-1 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg border cursor-pointer transition-all duration-500 ease-out ${
                 motionStatus === 'active'
                   ? 'bg-sky-500/25 border-sky-300 shadow-[0_0_12px_rgba(56,189,248,0.55)]'
                   : motionStatus === 'waiting'
-                    ? 'bg-amber-500/20 border-amber-300'
+                    ? 'bg-amber-500/25 border-amber-300 shadow-[0_0_18px_rgba(251,191,36,0.55)] animate-pulse'
                     : motionStatus === 'denied' || motionStatus === 'unsupported' || motionStatus === 'insecure'
                       ? 'bg-red-500/15 border-red-400/80'
                       : 'bg-slate-900/90 border-amber-400/70 hover:border-amber-300 hover:bg-slate-800/90'
               }`}
             >
-              <Smartphone
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
-                  motionStatus === 'active'
-                    ? 'text-sky-300'
-                    : motionStatus === 'waiting'
-                      ? 'text-amber-300'
+              {motionStatus === 'waiting' ? (
+                <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 animate-spin" />
+              ) : (
+                <Smartphone
+                  className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
+                    motionStatus === 'active'
+                      ? 'text-sky-300'
                       : motionStatus === 'denied' || motionStatus === 'unsupported' || motionStatus === 'insecure'
                         ? 'text-red-400'
                         : 'text-amber-300'
-                }`}
-              />
+                  }`}
+                />
+              )}
               <span
                 className={`font-bengali text-[10px] sm:text-xs font-extrabold leading-none ${
                   motionStatus === 'active'
                     ? 'text-sky-200'
                     : motionStatus === 'waiting'
-                      ? 'text-amber-200'
+                      ? 'text-amber-200 animate-pulse'
                       : motionStatus === 'denied' || motionStatus === 'unsupported' || motionStatus === 'insecure'
                         ? 'text-red-300'
                         : 'text-amber-200'
