@@ -5,7 +5,7 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     // Serve the app under /DTA (dev + build), e.g. http://127.0.0.1:3005/DTA
-    base: '/DTA/',
+    base: '/DTA',
     plugins: [
       {
         // Redirect the slash-less base URL to the trailing-slash form in dev.
@@ -13,7 +13,7 @@ export default defineConfig(() => {
         configureServer(server): void {
           server.middlewares.use((req, _res, next) => {
             if (req.url === '/DTA') {
-              req.url = '/DTA/';
+              req.url = '/DTA';
             }
             next();
           });
