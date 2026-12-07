@@ -179,13 +179,22 @@ export default function App() {
 
   const handleSignIn = useCallback((signedInUser: GoogleUser) => {
     setUser(signedInUser);
-    try {
-      const audio = new Audio(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
-      audio.volume = 0.6;
-      audio.play().catch(() => {});
-    } catch {
-      // ignore
-    }
+    const playStartSound = () => {
+      try {
+        const audio = new Audio(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
+        audio.volume = 0.6;
+        void audio.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+    };
+    playStartSound();
+    // Browsers may block autoplay outside a direct gesture; retry on next interaction.
+    const retry = () => {
+      playStartSound();
+      window.removeEventListener('pointerdown', retry);
+    };
+    window.addEventListener('pointerdown', retry, { once: true });
   }, []);
 
   const handleSignOut = useCallback(() => {
