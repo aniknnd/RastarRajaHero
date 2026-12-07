@@ -312,6 +312,31 @@ function buildUserDetails(user) {
   };
 }
 
+/**
+ * Aggregate headline numbers from per-user details. `playersPlayed` counts the
+ * distinct people who have actually finished at least one ride (not just signed
+ * in), which is what "how many people played the game" means.
+ */
+function buildSummary(details) {
+  let playersPlayed = 0;
+  let totalRides = 0;
+  let totalTimePlayedSec = 0;
+  let totalScore = 0;
+  for (const d of details) {
+    if (d.played.totalRides > 0) playersPlayed += 1;
+    totalRides += d.played.totalRides;
+    totalTimePlayedSec += d.timePlayed.totalSec;
+    totalScore += d.played.totalScore;
+  }
+  return {
+    totalUsers: details.length,
+    playersPlayed,
+    totalRides,
+    totalTimePlayedSec: round(totalTimePlayedSec),
+    totalScore,
+  };
+}
+
 async function handle(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname.replace(/\/$/, '') || '/';
@@ -342,11 +367,20 @@ async function handle(req, res) {
   // single call, for consumers that don't know any specific user id.
   if (req.method === 'GET' && (pathname === '/api/users/details' || pathname === '/api/history')) {
     const users = readDb().users;
+    const details = users.map((u) => buildUserDetails(u));
     send(res, 200, {
+      summary: buildSummary(details),
       count: users.length,
       generatedAt: new Date().toISOString(),
-      users: users.map((u) => buildUserDetails(u)),
+      users: details,
     });
+    return;
+  }
+
+  // Lightweight stats: how many people have actually played, plus totals.
+  if (req.method === 'GET' && pathname === '/api/stats') {
+    const users = readDb().users;
+    send(res, 200, { ...buildSummary(users.map((u) => buildUserDetails(u))), generatedAt: new Date().toISOString() });
     return;
   }
 
