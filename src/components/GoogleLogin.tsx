@@ -201,6 +201,9 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
 
           {/* Phone / password form */}
           <form onSubmit={handlePhoneSubmit} className="space-y-3">
+            <p className="font-bengali text-center text-xs text-slate-400">
+              Bhai Brothers অ্যাপের ইউজার আইডি ও পাসওয়ার্ড ব্যবহার করুন
+            </p>
             <label className="relative block">
               <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input

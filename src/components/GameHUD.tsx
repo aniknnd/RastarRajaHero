@@ -3,6 +3,7 @@ import type { GoogleUser } from '../auth/googleAuth';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   CheckCircle2,
   Clock,
   Coffee,
@@ -31,6 +32,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
   Zap,
   ZoomIn,
   ZoomOut,
@@ -579,6 +581,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [showroomFeedback, setShowroomFeedback] = useState<string | null>(null);
   const [menuBikeFeedback, setMenuBikeFeedback] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [introDone, setIntroDone] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
@@ -968,6 +971,28 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             }}
           />
         )}
+        {rulesOpen && (
+          <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setRulesOpen(false)}>
+            <div className="relative w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900/95 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.8)]" onClick={(e) => e.stopPropagation()}>
+              <button type="button" onClick={() => setRulesOpen(false)} className="absolute top-3 right-3 text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+              <h2 className="font-bengali text-xl font-extrabold text-amber-300 mb-4">খেলার নিয়ম · Rules</h2>
+              <ul className="font-bengali space-y-2 text-sm text-slate-200 list-disc pl-5">
+                <li>ঢাকার রাস্তায় বাম লেন ধরে ছুটুন—১০+ গাড়ি চুরমারে পুলিশ ও ৩০+ গাড়িতে হেলিকপ্টার নামবে!</li>
+                <li>ঢাকার বাম লেনের নিয়ম: বাম লেন দিয়ে সামনে এগোন, ডান পাশে বিপরীত দিকের গাড়ি। রাস্তার মোড়, ফ্লাইওভার ও পাশের এলাকাগুলো ঘুরে দেখুন!</li>
+                <li>W/↑ চালান, S/↓ ব্রেক, A/D স্টিয়ার।</li>
+                <li>ট্রাফিক বাম দিকে চলে — ডান দিকে যাবেন না।</li>
+                <li>লাল বাতি ভাঙলে +২০০ × কম্বো পয়েন্ট।</li>
+                <li>সাইডওয়াকে চালালে +১০/সেকেন্ড, ভুল পথে +১৫/সেকেন্ড।</li>
+                <li>৳ টাকা কয়েন, পেট্রোল জেরিক্যান, নাইট্রো অর্ব সংগ্রহ করুন।</li>
+                <li>পেট্রোল শেষ হলে ৪ সেকেন্ড বন্ধ থাকলে গেম ওভার।</li>
+                <li>বড় গাড়ি/পুলিশে ধরা পড়লে স্ল্যাপার সিকোয়েন্স।</li>
+                <li>Escape = পজ, Enter = শুরু/রিস্টার্ট, R = রিস্টার্ট।</li>
+              </ul>
+            </div>
+          </div>
+        )}
         {/* Cover photo background (menu only) */}
         <img
           src={`${import.meta.env.BASE_URL}assets/coverphoto/Coverphoto.webp`}
@@ -1137,19 +1162,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </ol>
               </div>
             )}
-            {/* City Grid & Pursuit Guide */}
-            <div className="flex items-start gap-2 sm:gap-2.5 bg-emerald-950/85 border border-emerald-500/50 rounded-xl p-2 sm:p-2.5">
-              <Compass className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400 shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm leading-snug text-emerald-50">
-                <p className="font-bengali font-bold text-amber-300 text-xs sm:text-[15px]">
-                  ঢাকার রাস্তায় বাম লেন ধরে ছুটুন—১০+ গাড়ি চুরমারে পুলিশ ও ৩০+ গাড়িতে হেলিকপ্টার নামবে!
-                </p>
-                <p className="font-bengali text-emerald-100/95 mt-0.5 sm:mt-1 text-[11px] sm:text-[13px] leading-snug">
-                  ঢাকার বাম লেনের নিয়ম: বাম লেন দিয়ে সামনে এগোন, ডান পাশে বিপরীত দিকের গাড়ি। রাস্তার মোড়, ফ্লাইওভার ও পাশের এলাকাগুলো ঘুরে দেখুন!
-                </p>
-              </div>
-            </div>
-
             {/* Smash-Everything + Showroom */}
             <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
@@ -1216,6 +1228,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <span className="font-bengali text-lg sm:text-xl font-extrabold">সেটিংস</span>
                 <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80">
                   (Settings)
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRulesOpen(true)}
+                className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
+              >
+                <BookOpen className="w-5 h-5" />
+                <span className="font-bengali text-lg sm:text-xl font-extrabold">নিয়ম</span>
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80">
+                  (Rules)
                 </span>
               </button>
             </div>
