@@ -95,6 +95,26 @@ const EnvPresetIcon: React.FC<{ id: EnvironmentPresetId; className?: string }> =
   return <Moon className={`${className} text-sky-300`} />;
 };
 
+/** Compact Top-5 strip shared by the start menu and the game-over card. */
+const TopScoresStrip: React.FC<{ scores: number[] }> = ({ scores }) => {
+  if (scores.length === 0) return null;
+  return (
+    <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-slate-900/95 px-2 py-1 text-left">
+      <Trophy className="h-3 w-3 shrink-0 text-amber-400" />
+      <span title="Top 5" className="font-bengali shrink-0 text-[10px] font-bold leading-none text-amber-300">
+        শীর্ষ ৫
+      </span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums text-[10px] leading-none">
+        {scores.map((s, i) => (
+          <span key={i} className={i === 0 ? 'font-bold text-amber-200' : 'text-slate-300'}>
+            <span className="opacity-60">{i + 1}.</span> {s.toLocaleString()}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const TitleLockupSVG: React.FC = () => (
   <svg
     viewBox="0 0 560 132"
@@ -1156,24 +1176,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               onReset={menuZoom.resetZoom}
             />
             {/* Top 5 leaderboard (shown at start) */}
-            {hud.topScores.length > 0 && (
-              <div className="bg-slate-900/95 border border-amber-500/40 rounded-xl p-2.5 text-left">
-                <div className="text-[10px] uppercase text-amber-300 font-bold mb-1 flex items-center gap-1.5">
-                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="font-bengali text-xs">শীর্ষ ৫ স্কোর</span> (Top 5)
-                </div>
-                <ol className="space-y-0.5">
-                  {hud.topScores.map((s, i) => (
-                    <li key={i} className="flex items-center justify-between text-sm tabular-nums">
-                      <span className={`font-bold ${i === 0 ? 'text-amber-300' : 'text-slate-300'}`}>
-                        {i + 1}. {s.toLocaleString()}
-                      </span>
-                      {i === 0 && <span className="text-[10px] font-bengali text-amber-400">সেরা</span>}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
+            <TopScoresStrip scores={hud.topScores} />
             {/* Smash-Everything + Showroom */}
             <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
@@ -2166,24 +2169,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
-            {hud.topScores.length > 0 && (
-              <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-1.5 text-left">
-                <div className="text-[10px] uppercase text-amber-300 font-bold mb-1 flex items-center gap-1.5">
-                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="font-bengali text-xs">শীর্ষ ৫ স্কোর</span> (Top 5)
-                </div>
-                <ol className="space-y-0.5">
-                  {hud.topScores.map((s, i) => (
-                    <li key={i} className="flex items-center justify-between text-sm tabular-nums">
-                      <span className={`font-bold ${i === 0 ? 'text-amber-300' : 'text-slate-300'}`}>
-                        {i + 1}. {s.toLocaleString()}
-                      </span>
-                      {i === 0 && <span className="text-[10px] font-bengali text-amber-400">সেরা</span>}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
+            <TopScoresStrip scores={hud.topScores} />
 
 <p className="font-bengali text-[11px] font-semibold text-amber-200/90">
                নতুন খেলায় স্কোর ও বাইক নতুন করে শুরু হবে।
