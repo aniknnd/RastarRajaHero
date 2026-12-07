@@ -973,7 +973,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         )}
         {rulesOpen && (
           <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setRulesOpen(false)}>
-            <div className="relative w-full max-w-lg max-h-[80vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900/95 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.8)]" onClick={(e) => e.stopPropagation()}>
+            <div className="relative w-full max-w-sm sm:max-w-lg md:max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900/95 p-4 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.8)]" onClick={(e) => e.stopPropagation()}>
               <button type="button" onClick={() => setRulesOpen(false)} className="absolute top-3 right-3 text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
@@ -1196,33 +1196,33 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex flex-row flex-wrap items-stretch gap-2">
               <button
                 type="button"
                 onClick={() => setTrailerOpen(true)}
-                className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
               >
-                <Play className="w-5 h-5 fill-current" />
-                <span className="font-bengali text-lg sm:text-xl font-extrabold">চালান</span>
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100">
+                <Play className="w-4 h-4 fill-current" />
+                <span className="font-bengali text-xs sm:text-sm font-extrabold">চালান</span>
+                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-100">
                   (PLAY · Trailer)
                 </span>
               </button>
               <button
                 type="button"
                 onClick={onStart}
-                className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 bg-gradient-to-r from-emerald-600 to-sky-500 hover:from-emerald-500 hover:to-sky-400 active:scale-[0.98] text-white font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 rounded-xl border-2 border-emerald-200 shadow-lg transition-transform cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-emerald-600 to-sky-500 hover:from-emerald-500 hover:to-sky-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-emerald-200 shadow-lg transition-transform cursor-pointer"
               >
-                <Play className="w-5 h-5 fill-current" />
-                <span className="font-bengali text-lg sm:text-xl font-extrabold">সরাসরি খেলুন</span>
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-emerald-50">
+                <Play className="w-4 h-4 fill-current" />
+                <span className="font-bengali text-xs sm:text-sm font-extrabold">সরাসরি খেলুন</span>
+                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-50">
                   (JUST PLAY · Enter)
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm sm:text-base tracking-wider py-2.5 sm:py-3 px-4 sm:px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
               >
                 <Settings className="w-5 h-5" />
                 <span className="font-bengali text-lg sm:text-xl font-extrabold">সেটিংস</span>
@@ -1233,7 +1233,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={() => setRulesOpen(true)}
-                className="w-full sm:w-auto shrink-0 flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base sm:text-lg tracking-wider py-3 sm:py-3.5 px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm sm:text-base tracking-wider py-2.5 sm:py-3 px-4 sm:px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
               >
                 <BookOpen className="w-5 h-5" />
                 <span className="font-bengali text-lg sm:text-xl font-extrabold">নিয়ম</span>
