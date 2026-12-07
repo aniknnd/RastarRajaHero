@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, Loader2, Lock, LogIn, Phone, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, Loader2, LogIn } from 'lucide-react';
 import {
   getGoogleClientId,
   loadGoogleIdentityScript,
@@ -8,7 +8,6 @@ import {
   storeUser,
   type GoogleUser,
 } from '../auth/googleAuth';
-import { loginWithPhone } from '../auth/niloyAuth';
 
 interface GoogleLoginProps {
   /** Called once with the signed-in rider; App then reveals the main game UI. */
@@ -35,12 +34,6 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
   const [status, setStatus] = useState<Status>(isDemoMode ? 'ready' : 'loading');
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-
-  // Phone/password alternative (Niloymotors backend via the server proxy).
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [phoneSubmitting, setPhoneSubmitting] = useState(false);
 
   useEffect(() => {
     if (!clientId) return;
@@ -83,7 +76,6 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
           google.accounts.id.renderButton(container, BUTTON_OPTIONS);
         }
         setStatus('ready');
-
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
@@ -97,31 +89,6 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
   }, [clientId, onSuccess, attempt]);
 
   const handleRetry = useCallback(() => setAttempt((value) => value + 1), []);
-
-  const handlePhoneSubmit = useCallback(
-    async (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      setPhoneError(null);
-      if (!phone.trim()) {
-        setPhoneError('ফোন নম্বর দিন।');
-        return;
-      }
-      if (!password) {
-        setPhoneError('পাসওয়ার্ড দিন।');
-        return;
-      }
-      setPhoneSubmitting(true);
-      try {
-        const user = await loginWithPhone(phone, password);
-        onSuccess(user);
-      } catch (cause) {
-        setPhoneError(cause instanceof Error ? cause.message : 'লগইন করা যায়নি।');
-      } finally {
-        setPhoneSubmitting(false);
-      }
-    },
-    [phone, password, onSuccess]
-  );
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden">
@@ -190,62 +157,8 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
             </div>
           )}
 
-          {!isDemoMode && (
-            <div className="my-5 flex items-center gap-3">
-              <span className="h-px flex-1 bg-slate-700/70" />
-              <span className="font-bengali text-[11px] font-bold text-slate-400">অথবা</span>
-              <span className="h-px flex-1 bg-slate-700/70" />
-            </div>
-          )}
-
-          {/* Phone / password form */}
-          <form onSubmit={handlePhoneSubmit} className="space-y-3">
-            <p className="font-bengali text-center text-xs text-slate-400">
-              Bhai Brothers অ্যাপের ইউজার আইডি ও পাসওয়ার্ড ব্যবহার করুন
-            </p>
-            <label className="relative block">
-              <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                placeholder="ফোন নম্বর"
-                aria-label="ফোন নম্বর"
-                className="font-bengali w-full rounded-xl border border-slate-700/80 bg-slate-950/80 py-3 pl-11 pr-3 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20"
-              />
-            </label>
-            <label className="relative block">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="পাসওয়ার্ড"
-                aria-label="পাসওয়ার্ড"
-                className="font-bengali w-full rounded-xl border border-slate-700/80 bg-slate-950/80 py-3 pl-11 pr-3 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20"
-              />
-            </label>
-            {phoneError && (
-              <p className="font-bengali rounded-xl border border-red-400/50 bg-red-950/50 px-3 py-2 text-center text-xs text-red-200" role="alert">
-                {phoneError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={phoneSubmitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-red-600 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {phoneSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-              <span className="font-bengali">{phoneSubmitting ? 'লগইন হচ্ছে…' : 'ফোন দিয়ে লগইন'}</span>
-            </button>
-          </form>
-
           {/* Trust footer */}
           <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-slate-400">
-            <ShieldCheck className="h-3.5 w-3.5 text-amber-400" />
             <span className="font-bengali">Bhai Brothers · নিরাপদ লগইন</span>
           </div>
         </div>
