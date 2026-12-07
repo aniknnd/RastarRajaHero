@@ -23,20 +23,27 @@ export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerPr
   };
 
   useLayoutEffect(() => {
-    // Start playback inside the click's synchronous commit so the browser's
-    // user-activation window is still open and unmuted autoplay is allowed.
+    // Mobile browsers block unmuted autoplay, so start muted (always allowed)
+    // to get the video moving, then try to enable sound once it's playing.
     const video = videoRef.current;
     if (video) {
-      video.muted = false;
-      video.defaultMuted = false;
+      video.muted = true;
+      video.defaultMuted = true;
       video.volume = 1;
       video.currentTime = 0;
-      void video.play().catch(() => {
-        // Autoplay was blocked — retry with sound on the next user interaction.
-        const retry = () => {
-          video.muted = false;
-          void video.play().catch(() => {});
-        };
+      const tryUnmute = () => {
+        video.muted = false;
+        void video.play().catch(() => {
+          // Sound still blocked — keep muted; controls let the user unmute.
+          video.muted = true;
+        });
+      };
+      void video.play().then(() => {
+        // Give mobile a moment, then attempt to enable sound.
+        window.setTimeout(tryUnmute, 300);
+      }).catch(() => {
+        // Even muted autoplay failed (rare) — retry on next interaction.
+        const retry = () => { void video.play().catch(() => {}); };
         window.addEventListener('pointerdown', retry, { once: true });
         window.addEventListener('keydown', retry, { once: true });
       });
@@ -72,6 +79,7 @@ export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerPr
         playsInline
         controls
         autoPlay
+        muted
         preload="metadata"
         className="w-full h-full object-contain bg-black"
         onEnded={finish}
