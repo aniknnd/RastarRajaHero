@@ -8,6 +8,7 @@
  *   POST   /api/sessions/start      begin a ride
  *   POST   /api/sessions/end        finish a ride + store its stats
  *   GET    /api/users               list riders (dev inspection)
+ *   GET    /api/users/details        ALL riders' full history (no id needed)
  *   GET    /api/users/:id           one rider with sessions + totals
  *   GET    /api/users/:id/details    full profile: identifiers, games played, time played
  *   GET    /api/health               simple health check
@@ -334,6 +335,18 @@ async function handle(req, res) {
 
   if (req.method === 'GET' && pathname === '/api/users') {
     send(res, 200, { users: readDb().users });
+    return;
+  }
+
+  // No-identifier feed: every user's full history (who / what / how long) in a
+  // single call, for consumers that don't know any specific user id.
+  if (req.method === 'GET' && (pathname === '/api/users/details' || pathname === '/api/history')) {
+    const users = readDb().users;
+    send(res, 200, {
+      count: users.length,
+      generatedAt: new Date().toISOString(),
+      users: users.map((u) => buildUserDetails(u)),
+    });
     return;
   }
 
