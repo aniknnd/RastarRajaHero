@@ -95,6 +95,9 @@ export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<HeroRastarEngine | null>(null);
   const mapPoseListenerRef = useRef<((x: number, z: number, yaw: number, speedNorm: number) => void) | null>(null);
+  const startAudioRef = useRef<HTMLAudioElement | null>(null);
+  const startSoundPendingRef = useRef<Promise<boolean> | null>(null);
+  const startSoundDisarmRef = useRef<(() => void) | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   // A signed-in rider (or a persisted session) gates the whole game UI.
@@ -177,32 +180,84 @@ export default function App() {
     };
   }, [user]);
 
-  const handleSignIn = useCallback((signedInUser: GoogleUser) => {
-    setUser(signedInUser);
-    const playStartSound = () => {
+  // Google renders its sign-in button inside an accounts.google.com iframe, so
+  // clicking it does not give this document a user gesture. The OAuth callback
+  // is asynchronous too, which means a play() call there is rejected by the
+  // browser's autoplay policy. Keep the element referenced (an unreferenced
+  // Audio can be garbage-collected mid-playback) and retry on the first real
+  // gesture in our own document. touchstart/click are needed alongside
+  // pointerdown because iOS Safari does not unlock media on pointerdown.
+  const playStartSound = useCallback((): Promise<boolean> => {
+    if (startSoundPendingRef.current) return startSoundPendingRef.current;
+    const attempt = (() => {
       try {
-        const audio = new Audio(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
+        const audio =
+          startAudioRef.current ??
+          new Audio(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
+        startAudioRef.current = audio;
         audio.volume = 0.6;
-        void audio.play().catch(() => {});
-      } catch {
-        // ignore
+        return audio.play().then(
+          () => true,
+          (error: unknown) => {
+            console.warn('[start sound] play blocked, waiting for a user gesture', error);
+            return false;
+          }
+        );
+      } catch (error) {
+        console.warn('[start sound] failed to play', error);
+        return Promise.resolve(false);
       }
-    };
-    playStartSound();
-    // Browsers may block autoplay outside a direct gesture; retry on next interaction.
-    const retry = () => {
-      playStartSound();
-      window.removeEventListener('pointerdown', retry);
-    };
-    window.addEventListener('pointerdown', retry, { once: true });
+    })();
+    startSoundPendingRef.current = attempt;
+    void attempt.finally(() => {
+      startSoundPendingRef.current = null;
+    });
+    return attempt;
   }, []);
 
+  const disarmStartSoundRetry = useCallback(() => {
+    startSoundDisarmRef.current?.();
+    startSoundDisarmRef.current = null;
+  }, []);
+
+  useEffect(() => () => disarmStartSoundRetry(), [disarmStartSoundRetry]);
+
+  const handleSignIn = useCallback(
+    (signedInUser: GoogleUser) => {
+      setUser(signedInUser);
+      void playStartSound().then((played) => {
+        if (played) disarmStartSoundRetry();
+      });
+
+      const events = ['pointerdown', 'touchstart', 'click'] as const;
+      let timeoutId = 0;
+      const onGesture = () => {
+        void playStartSound().then((played) => {
+          if (played) disarmStartSoundRetry();
+        });
+      };
+      const disarm = () => {
+        window.clearTimeout(timeoutId);
+        for (const event of events) {
+          window.removeEventListener(event, onGesture, true);
+        }
+      };
+      timeoutId = window.setTimeout(disarmStartSoundRetry, 30000);
+      startSoundDisarmRef.current = disarm;
+      for (const event of events) {
+        window.addEventListener(event, onGesture, { capture: true, passive: true });
+      }
+    },
+    [playStartSound, disarmStartSoundRetry]
+  );
+
   const handleSignOut = useCallback(() => {
+    disarmStartSoundRetry();
     clearStoredUser();
     setUser(null);
     setHud(INITIAL_HUD);
     setStartupError(null);
-  }, []);
+  }, [disarmStartSoundRetry]);
 
   const handleStart = useCallback(() => {
     engineRef.current?.startGame();
