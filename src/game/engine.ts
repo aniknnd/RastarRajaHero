@@ -2075,6 +2075,7 @@ export class HeroRastarEngine {
   }
 
   public returnToMenu(): void {
+    console.log('[exit] returnToMenu called, runActive=', this.runActive, 'state=', this.gameState);
     if (this.runActive) {
       const timePlayedSec = Math.max(0, (Date.now() - this.runStartedAt) / 1000);
       endRideSession(timePlayedSec, {
