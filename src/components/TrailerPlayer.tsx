@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Play, X } from 'lucide-react';
+import { LoadingPopup } from './LoadingPopup';
 
 interface TrailerPlayerProps {
   src: string;
@@ -15,6 +16,7 @@ interface TrailerPlayerProps {
 export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const endedRef = useRef(false);
+  const [videoLoading, setVideoLoading] = useState(true);
 
   const finish = () => {
     if (endedRef.current) return;
@@ -27,6 +29,7 @@ export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerPr
     // to get the video moving, then try to enable sound once it's playing.
     const video = videoRef.current;
     if (video) {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) setVideoLoading(false);
       video.muted = true;
       video.defaultMuted = true;
       video.volume = 1;
@@ -82,10 +85,24 @@ export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerPr
         muted
         preload="metadata"
         className="w-full h-full object-contain bg-black"
+        onLoadStart={() => setVideoLoading(true)}
+        onLoadedData={() => setVideoLoading(false)}
+        onCanPlay={() => setVideoLoading(false)}
+        onPlaying={() => setVideoLoading(false)}
+        onWaiting={() => setVideoLoading(true)}
+        onStalled={() => setVideoLoading(true)}
+        onError={() => setVideoLoading(false)}
         onEnded={finish}
       >
         Your browser does not support the video tag.
       </video>
+
+      {/* Buffering notice — non-blocking so Skip / Close stay clickable. */}
+      <LoadingPopup
+        active={videoLoading}
+        delayMs={500}
+        className="absolute top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 z-[5] -translate-x-1/2"
+      />
 
       <button
         type="button"

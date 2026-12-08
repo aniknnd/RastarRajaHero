@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearStoredUser, loadStoredUser, logUserToDevTerminal, type GoogleUser } from './auth/googleAuth';
 import { GameHUD } from './components/GameHUD';
 import { GoogleLogin } from './components/GoogleLogin';
+import { LoadingPopup } from './components/LoadingPopup';
 import { TouchControls } from './components/TouchControls';
 import type { HeroRastarEngine } from './game/engine';
 import {
@@ -105,6 +106,8 @@ export default function App() {
   // A signed-in rider (or a persisted session) gates the whole game UI.
   const [user, setUser] = useState<GoogleUser | null>(() => loadStoredUser());
   const [startupError, setStartupError] = useState<string | null>(null);
+  /** False while the 3D engine chunk / procedural world is still loading. */
+  const [engineReady, setEngineReady] = useState(false);
   const [muted, setMuted] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
@@ -120,6 +123,7 @@ export default function App() {
 
     let disposed = false;
     let engine: HeroRastarEngine | null = null;
+    setEngineReady(false);
 
     // Load the 3D engine after the first paint. The engine module pulls in
     // Three.js plus all procedural world/texture/model generation, which is
@@ -137,6 +141,7 @@ export default function App() {
           });
           engine = instance;
           engineRef.current = instance;
+          setEngineReady(true);
           if (mapPoseListenerRef.current) {
             instance.setMapPoseListener(mapPoseListenerRef.current);
           }
@@ -148,8 +153,10 @@ export default function App() {
               ? 'এই ব্রাউজারে WebGL চালু করা যাচ্ছে না। হার্ডওয়্যার অ্যাক্সেলারেশন চালু করে পেজটি আবার লোড করুন।'
               : 'গেমটি চালু করা যায়নি। পেজটি আবার লোড করুন বা অন্য ব্রাউজার ব্যবহার করুন.'
           );
+          setEngineReady(true);
         }
       }).catch(() => {
+        if (!disposed) setEngineReady(true);
         if (!disposed) setStartupError('গেমের ফাইল লোড করা যায়নি। নেটওয়ার্ক সংযোগ পরীক্ষা করে পেজটি আবার লোড করুন.');
       });
     };
@@ -273,6 +280,7 @@ export default function App() {
     setUser(null);
     setHud(INITIAL_HUD);
     setStartupError(null);
+    setEngineReady(false);
   }, [disarmStartSoundRetry]);
 
   const handleStart = useCallback(() => {
@@ -469,6 +477,15 @@ export default function App() {
         user={user}
         onSignOut={handleSignOut}
       />}
+
+      {/* Slow-connection notice on the start page. Non-blocking: the menu
+          stays fully clickable underneath, and it disappears once ready. */}
+      {user && !startupError && (
+        <LoadingPopup
+          active={!engineReady && hud.gameState === GameState.MENU}
+          delayMs={700}
+        />
+      )}
 
       {startupError && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4" role="alert">
