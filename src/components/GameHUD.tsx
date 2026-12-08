@@ -1272,8 +1272,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           <span className="block text-[10px] font-extrabold text-white leading-tight">
                             {spec.ccLabel}
                           </span>
-                          <span className="block font-bengali text-[9px] font-bold text-slate-300 leading-tight truncate">
-                            {spec.shortNameBn}
+                          <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-300 leading-tight truncate">
+                            {spec.shortNameEn}
                           </span>
                         </span>
                         <span
