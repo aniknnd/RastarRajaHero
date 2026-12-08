@@ -454,6 +454,14 @@ const ENV_THEMES: Record<EnvironmentPresetId, EnvironmentThemeConfig> = {
 const ENV_STORAGE_KEY = 'hero_rastar_raja_env_v1';
 const BIKE_COLOR_STORAGE_KEY = 'hero_rastar_raja_bike_color_v1';
 
+/**
+ * Hidden handling boost: every bike covers ~15% more ground per second than
+ * the speedometer suggests. Only world-space travel is scaled — forwardSpeed,
+ * HUD speedKmh/speedNorm, camera, minimap and engine audio stay untouched, so
+ * the meter keeps showing the bike's original, "real" km/h values.
+ */
+const SECRET_TRAVEL_SPEED_MULT = 1.15;
+
 export class HeroRastarEngine {
   private container: HTMLElement;
   private renderer: THREE.WebGLRenderer;
@@ -524,8 +532,8 @@ export class HeroRastarEngine {
   private policeHeat = 0;
   private policeEvasionTimer = 0;
   private policeBustTimer = 0;
-  private policeCaptureRemainingSec = 20 * 60;
-  private policeCaptureMaxSec = 20 * 60;
+  private policeCaptureRemainingSec = 15 * 60;
+  private policeCaptureMaxSec = 15 * 60;
   private pursuitWarn60Shown = false;
   private police10Announced = false;
   private heli30Announced = false;
@@ -534,6 +542,12 @@ export class HeroRastarEngine {
   private policeVoiceTimer = 0;
   private crashByPolice = false;
   private arrestHoistTriggered = false;
+  /** Time-up capture: officers jump down from the helicopter onto the bike. */
+  private heliDropCinematic = false;
+  private heliDropCaught = false;
+  private heliDropStartX = 0;
+  private heliDropStartY = 0;
+  private heliDropStartZ = 0;
 
   private input: InputState = {
     accelerate: false,
@@ -2098,6 +2112,15 @@ export class HeroRastarEngine {
       this.runActive = false;
     }
     this.gameState = GameState.MENU;
+    this.heliDropCinematic = false;
+    this.heliDropCaught = false;
+    this.crashByPolice = false;
+    this.arrestHoistTriggered = false;
+    this.slapTriggered = false;
+    this.policeArrestSquad.group.visible = false;
+    this.policeArrestSquad.captiveRider.visible = false;
+    this.slapperRig.group.visible = false;
+    this.heroRig.riderGroup.visible = true;
     this.audio.setMusicMode('menu');
     this.audio.updateEngine(0, false, false);
     this.emitHud();
@@ -2196,6 +2219,8 @@ export class HeroRastarEngine {
     this.crashTimer = 0;
     this.slapTriggered = false;
     this.crashByPolice = false;
+    this.heliDropCinematic = false;
+    this.heliDropCaught = false;
     this.arrestHoistTriggered = false;
     this.hitstopTimer = 0;
     this.cameraShake = 0;
@@ -2277,7 +2302,7 @@ export class HeroRastarEngine {
     }
 
     // Reset Police Bike Patrol / Pursuit & Helicopter (10+ wrecks or rule-breaking = police bikes; 30+ wrecks or 6+ rule-breaks = helicopter)
-    this.policeCaptureMaxSec = 20 * 60;
+    this.policeCaptureMaxSec = 15 * 60;
     this.policeCaptureRemainingSec = this.policeCaptureMaxSec;
     this.pursuitWarn60Shown = false;
     this.policeHeat = 0;
@@ -2720,6 +2745,8 @@ export class HeroRastarEngine {
     if (this.gameState !== GameState.PLAYING) return;
     this.gameState = GameState.CRASHED;
     this.crashByPolice = byPolice;
+    this.heliDropCinematic = false;
+    this.heliDropCaught = false;
     this.arrestHoistTriggered = false;
     this.crashTimer = byPolice ? 3.2 : 2.1;
     this.slapTriggered = false;
@@ -2775,6 +2802,120 @@ export class HeroRastarEngine {
 
     this.finalizeBestScore();
     this.emitHud();
+  }
+
+  /**
+   * Pursuit timeout capture: the police helicopter hovers over the bike while
+   * two DMP officers jump down, catch the rider and end the ride.
+   */
+  private triggerHelicopterCapture(): void {
+    if (this.gameState !== GameState.PLAYING) return;
+    this.gameState = GameState.CRASHED;
+    this.crashByPolice = true;
+    this.heliDropCinematic = true;
+    this.heliDropCaught = false;
+    this.arrestHoistTriggered = false;
+    this.crashTimer = 4.6;
+    this.hitstopTimer = 0.065;
+    this.cameraShake = 0.95;
+    this.fuelHoseGroup.visible = false;
+    this.audio.updateDriftScreech(0, false);
+    this.audio.setPoliceSirenActive(false);
+    this.gameOverReasonBn = 'সময় শেষ! পুলিশ হেলিকপ্টার থেকে লাফিয়ে নেমে আপনাকে ধরে ফেলল!';
+    this.gameOverReasonEn = 'Time up! Police jumped down from the helicopter and caught you!';
+    this.gameOverRoastsBn = this.pickGameOverRoasts();
+    this.audio.playBigCrash();
+    this.audio.playRiderCrash();
+    this.triggerHaptic([85, 35, 130], 0);
+    this.flashScreen('red', 0.35);
+    this.spawnBurst(this.playerX, 0.8, this.playerZ, 0xf97316, 20);
+    this.spawnDebrisBurst(this.playerX, 0.6, this.playerZ, 8);
+
+    for (const t of this.traffic) {
+      t.frozen = true;
+    }
+    for (const u of this.policeUnits) {
+      u.speed = 0;
+      u.latSpeed = 0;
+    }
+
+    // Make sure the helicopter is in the scene even at a low wanted level.
+    this.heli30Announced = true;
+    this.audio.setHelicopterSoundActive(true);
+
+    this.slapperRig.group.visible = false;
+    const squad = this.policeArrestSquad;
+    squad.captiveRider.visible = false;
+    squad.armsGroupA.rotation.set(0, 0, 0);
+    squad.armsGroupB.rotation.set(0, 0, 0);
+    squad.leftLegA.rotation.set(0, 0, 0);
+    squad.rightLegA.rotation.set(0, 0, 0);
+    squad.leftLegB.rotation.set(0, 0, 0);
+    squad.rightLegB.rotation.set(0, 0, 0);
+    // Start the jump team up at the helicopter, then drop onto the bike.
+    this.heliDropStartX = this.heliX;
+    this.heliDropStartY = Math.max(this.heliY - 1.2, this.playerY + 9);
+    this.heliDropStartZ = this.heliZ;
+    squad.group.position.set(this.heliDropStartX, this.heliDropStartY, this.heliDropStartZ);
+    squad.group.rotation.set(0, 0, 0);
+    squad.group.visible = true;
+
+    this.pushPopup('হেলিকপ্টার থেকে পুলিশ নামল!', 'দুই অফিসার বাইকের ওপর ঝাঁপিয়ে পড়ল!', 'danger');
+    this.finalizeBestScore();
+    this.emitHud();
+  }
+
+  /** Animate the officers' jump from the helicopter and the rider capture. */
+  private updateHeliDropCinematic(dt: number): void {
+    const squad = this.policeArrestSquad;
+    const dropT = THREE.MathUtils.clamp((4.6 - this.crashTimer) / 1.8, 0, 1);
+    const ease = dropT * dropT * (3 - 2 * dropT);
+
+    squad.group.position.x = THREE.MathUtils.lerp(this.heliDropStartX, this.playerX, ease);
+    squad.group.position.y = THREE.MathUtils.lerp(this.heliDropStartY, this.playerY, ease);
+    squad.group.position.z = THREE.MathUtils.lerp(this.heliDropStartZ, this.playerZ, ease);
+    squad.group.rotation.y = Math.atan2(
+      this.camera.position.x - squad.group.position.x,
+      this.camera.position.z - squad.group.position.z
+    );
+
+    if (dropT < 1) {
+      // Mid-air: arms spread, legs cycling as they leap down onto the bike.
+      const flutter = Math.sin(this.elapsedSec * 18) * 0.75;
+      squad.armsGroupA.rotation.x = -1.1 + flutter * 0.2;
+      squad.armsGroupB.rotation.x = -1.1 - flutter * 0.2;
+      squad.leftLegA.rotation.x = flutter;
+      squad.rightLegA.rotation.x = -flutter;
+      squad.leftLegB.rotation.x = -flutter;
+      squad.rightLegB.rotation.x = flutter;
+      return;
+    }
+
+    if (!this.heliDropCaught) {
+      this.heliDropCaught = true;
+      this.heroRig.riderGroup.visible = false;
+      squad.captiveRider.visible = true;
+      this.audio.playSlap();
+      this.cameraShake = 0.8;
+      this.flashScreen('amber', 0.28);
+      this.spawnBurst(this.playerX, this.playerY + 1.6, this.playerZ, 0x3b82f6, 16);
+      this.pushPopup('ধরা পড়লেন!', 'হেলিকপ্টার থেকে নামা পুলিশ হিরোকে শূন্যে তুলে নিল!', 'danger');
+    }
+
+    squad.group.position.set(this.playerX, this.playerY, this.playerZ);
+    squad.armsGroupA.rotation.x = THREE.MathUtils.damp(squad.armsGroupA.rotation.x, -Math.PI * 0.94, 14, dt);
+    squad.armsGroupB.rotation.x = THREE.MathUtils.damp(squad.armsGroupB.rotation.x, -Math.PI * 0.94, 14, dt);
+    const strut = Math.sin(this.elapsedSec * 10) * 0.35;
+    squad.leftLegA.rotation.x = strut;
+    squad.rightLegA.rotation.x = -strut;
+    squad.leftLegB.rotation.x = -strut;
+    squad.rightLegB.rotation.x = strut;
+    squad.captiveRider.position.y = 2.02 + Math.abs(Math.sin(this.elapsedSec * 9)) * 0.14;
+    const flail = Math.sin(this.elapsedSec * 20) * 1.1;
+    squad.captiveArmL.rotation.x = flail;
+    squad.captiveArmR.rotation.x = -flail;
+    squad.captiveLegL.rotation.z = Math.sin(this.elapsedSec * 16) * 0.52;
+    squad.captiveLegR.rotation.z = -Math.sin(this.elapsedSec * 16) * 0.52;
   }
 
   private pickGameOverRoasts(): string[] {
@@ -2939,7 +3080,9 @@ export class HeroRastarEngine {
       this.heroRig.leanGroup.rotation.set(this.bikePitch + this.bikeSlopePitch, 0, this.bikeRollCrash);
       this.audio.updateEngine(0, false, false);
 
-      if (this.crashByPolice) {
+      if (this.heliDropCinematic) {
+        this.updateHeliDropCinematic(dt);
+      } else if (this.crashByPolice) {
         // 2 uniformed DMP police officers rush up and hoist the Hero rider overhead with both hands!
         const sqX = this.policeArrestSquad.group.position.x;
         const sqZ = this.policeArrestSquad.group.position.z;
@@ -3045,10 +3188,19 @@ export class HeroRastarEngine {
         }
       }
 
-      // Snap crash focus camera
-      _camTarget.set(this.playerX + 3.6, this.playerY + 2.35, this.playerZ + 4.4);
+      // Snap crash focus camera — pull back for the helicopter drop so both
+      // the hovering helicopter and the bike are in frame.
+      if (this.heliDropCinematic) {
+        _camTarget.set(this.playerX + 9.5, this.playerY + 7.2, this.playerZ + 11.5);
+      } else {
+        _camTarget.set(this.playerX + 3.6, this.playerY + 2.35, this.playerZ + 4.4);
+      }
       this.camera.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
-      _lookTarget.set(this.playerX, this.playerY + (this.crashByPolice ? 1.35 : 0.85), this.playerZ);
+      _lookTarget.set(
+        this.playerX,
+        this.playerY + (this.heliDropCinematic ? 4.2 : this.crashByPolice ? 1.35 : 0.85),
+        this.playerZ
+      );
       this.camera.lookAt(_lookTarget);
 
       if (this.crashTimer <= 0) {
@@ -3351,8 +3503,9 @@ export class HeroRastarEngine {
       this.driftAngle = THREE.MathUtils.damp(this.driftAngle, 0, counterSteeringOutOfDrift ? 20 : 12, dt);
     }
 
-    this.playerX += (fwdX * this.forwardSpeed + Math.cos(this.playerYaw) * this.lateralSlip) * dt;
-    this.playerZ += (fwdZ * this.forwardSpeed - Math.sin(this.playerYaw) * this.lateralSlip) * dt;
+    const travelSpeed = this.forwardSpeed * SECRET_TRAVEL_SPEED_MULT;
+    this.playerX += (fwdX * travelSpeed + Math.cos(this.playerYaw) * this.lateralSlip) * dt;
+    this.playerZ += (fwdZ * travelSpeed - Math.sin(this.playerYaw) * this.lateralSlip) * dt;
 
     // Metro Rail south-end turnaround: at the far end, place the bike onto
     // the opposite lane and reverse heading toward the Tejgaon turnoff.
@@ -5411,7 +5564,10 @@ export class HeroRastarEngine {
       (this.gameState === GameState.PLAYING ||
         this.gameState === GameState.CRASHED ||
         this.gameState === GameState.GAME_OVER) &&
-      (this.wrecksCount >= 30 || this.ruleBreakCount >= 6 || this.heli30Announced);
+      (this.heliDropCinematic ||
+        this.wrecksCount >= 30 ||
+        this.ruleBreakCount >= 6 ||
+        this.heli30Announced);
 
     if (!shouldDeploy) {
       this.policeHeli.group.visible = false;
@@ -5421,7 +5577,10 @@ export class HeroRastarEngine {
 
     const wasVisible = this.policeHeli.group.visible;
     this.policeHeli.group.visible = true;
-    this.audio.setHelicopterSoundActive(this.gameState === GameState.PLAYING);
+    this.audio.setHelicopterSoundActive(
+      this.gameState === GameState.PLAYING ||
+        (this.heliDropCinematic && this.gameState === GameState.CRASHED)
+    );
 
     const wanted = this.getWantedLevel();
     const pFwdX = -Math.sin(this.playerYaw);
@@ -5430,9 +5589,11 @@ export class HeroRastarEngine {
     this.heliLatPhase += dt * 0.65;
     this.heliStrobePhase += dt * 11;
 
-    // Anchor ahead of player along the open road corridor, NEVER into roadside buildings
-    const leadDist =
-      this.gameState === GameState.CRASHED || this.gameState === GameState.GAME_OVER
+    // Anchor ahead of player along the open road corridor, NEVER into roadside buildings.
+    // During the helicopter capture it hovers directly above the bike instead.
+    const leadDist = this.heliDropCinematic
+      ? 0
+      : this.gameState === GameState.CRASHED || this.gameState === GameState.GAME_OVER
         ? 26
         : 34 + Math.sin(this.heliLatPhase * 0.7) * 4.0;
     const anchorX = this.playerX + pFwdX * leadDist;
@@ -5470,15 +5631,22 @@ export class HeroRastarEngine {
     const latSweep = Math.sin(this.heliLatPhase) * safeAirHalfW;
     const clampedCoord = THREE.MathUtils.clamp(roadCenter + latSweep, roadCenter - safeAirHalfW, roadCenter + safeAirHalfW);
 
-    const targetX = roadAxis === 'NS' ? clampedCoord : anchorX;
-    const targetZ = roadAxis === 'NS' ? anchorZ : clampedCoord;
-    const targetY = Math.max(this.playerY + 13.4, 14.4) + Math.sin(this.heliLatPhase * 1.9) * 0.42;
+    const targetX = this.heliDropCinematic ? this.playerX : roadAxis === 'NS' ? clampedCoord : anchorX;
+    const targetZ = this.heliDropCinematic ? this.playerZ : roadAxis === 'NS' ? anchorZ : clampedCoord;
+    const targetY = this.heliDropCinematic
+      ? this.playerY + 11.5
+      : Math.max(this.playerY + 13.4, 14.4) + Math.sin(this.heliLatPhase * 1.9) * 0.42;
     const targetRoll = THREE.MathUtils.clamp(-Math.cos(this.heliLatPhase) * 0.15, -0.18, 0.18);
     const speedNorm = THREE.MathUtils.clamp(Math.abs(this.forwardSpeed) / 42, 0, 1);
     const targetPitch = this.gameState === GameState.CRASHED ? -0.03 : -(0.06 + speedNorm * 0.1);
 
     // Dramatic fly-in from ahead when first becoming visible, or snap cleanly on corridor teleport
-    if (!wasVisible) {
+    if (!wasVisible && this.heliDropCinematic) {
+      // Capture scene: arrive right above the bike so the jump is visible.
+      this.heliX = targetX;
+      this.heliY = targetY + 3;
+      this.heliZ = targetZ;
+    } else if (!wasVisible) {
       this.heliX = targetX + pFwdX * 36;
       this.heliY = targetY + 6;
       this.heliZ = targetZ + pFwdZ * 36;
@@ -5493,7 +5661,9 @@ export class HeroRastarEngine {
     }
 
     // Extra defense-in-depth clamp so damped X/Z can NEVER drift into roadside buildings
-    if (roadAxis === 'NS') {
+    if (this.heliDropCinematic) {
+      // Directly above the bike — no road corridor clamp during the capture.
+    } else if (roadAxis === 'NS') {
       this.heliX = THREE.MathUtils.clamp(this.heliX, roadCenter - safeAirHalfW, roadCenter + safeAirHalfW);
     } else {
       this.heliZ = THREE.MathUtils.clamp(this.heliZ, roadCenter - safeAirHalfW, roadCenter + safeAirHalfW);
@@ -5835,7 +6005,7 @@ export class HeroRastarEngine {
       this.policeBustTimer = Math.max(0, this.policeBustTimer - dt * 2.5);
     }
 
-    // 2. Maximum 20-minute pursuit capture countdown.
+    // 2. Maximum 15-minute pursuit capture countdown.
     if (!inSafeHold) {
       this.policeCaptureRemainingSec = Math.max(0, this.policeCaptureRemainingSec - dt);
       if (!this.pursuitWarn60Shown && this.policeCaptureRemainingSec <= 60 && this.policeCaptureRemainingSec > 0) {
@@ -5847,11 +6017,7 @@ export class HeroRastarEngine {
         );
       }
       if (this.policeCaptureRemainingSec <= 0) {
-        this.triggerBigCrash(
-          'সময় শেষ! দীর্ঘ ধাওয়া শেষে ডিএমপি পুলিশ আপনাকে ধরে ফেলেছে!',
-          'Time up! DMP Police caught you after maximum chase time!',
-          true
-        );
+        this.triggerHelicopterCapture();
         return;
       }
     }
