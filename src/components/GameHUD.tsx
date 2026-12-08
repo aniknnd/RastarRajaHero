@@ -734,7 +734,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         className="text-[11px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md text-slate-950"
                         style={{ backgroundColor: spec.accentHex }}
                       >
-                        Smash Tier {spec.smashRank} · {spec.ccLabel}
+                        Smash Tier {spec.smashRank} · {spec.ccLabel} · {spec.shortNameEn}
                       </span>
                       {isEquipped ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 font-bengali">
@@ -1268,8 +1268,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                         }`}
                       >
                         <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
-                        <span className="text-[10px] font-extrabold text-white leading-tight mt-0.5">
-                          {spec.ccLabel}
+                        <span className="w-full mt-0.5 rounded-md bg-slate-950/75 border border-slate-700 px-1 py-0.5">
+                          <span className="block text-[10px] font-extrabold text-white leading-tight">
+                            {spec.ccLabel}
+                          </span>
+                          <span className="block font-bengali text-[9px] font-bold text-slate-300 leading-tight truncate">
+                            {spec.shortNameBn}
+                          </span>
                         </span>
                         <span
                           className={`text-[9px] font-bold leading-tight ${

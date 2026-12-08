@@ -17,6 +17,9 @@ export interface BikeSpec {
   tier: 1 | 2 | 3;
   smashRank: SmashRank;
   ccLabel: string;
+  /** Compact bike name shown next to the CC label on small cards. */
+  shortNameBn: string;
+  shortNameEn: string;
   unlockScore: number;
   jerseyId: JerseyId;
   /** Visual model scale — bigger for larger-displacement models. */
@@ -63,6 +66,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 1,
     smashRank: 1,
     ccLabel: '100cc',
+    shortNameBn: 'স্প্লেন্ডার প্লাস',
+    shortNameEn: 'Splendor Plus',
     unlockScore: 0,
     jerseyId: 'xtreme_125r',
     modelScale: 0.6,
@@ -87,6 +92,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 2,
     smashRank: 2,
     ccLabel: '125cc',
+    shortNameBn: 'এক্সট্রিম ১২৫আর',
+    shortNameEn: 'Xtreme 125R',
     unlockScore: 50000,
     jerseyId: 'karizma_xmr',
     modelScale: 0.65,
@@ -111,6 +118,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 2,
     smashRank: 3,
     ccLabel: '160cc',
+    shortNameBn: 'এক্সট্রিম ১৬০আর',
+    shortNameEn: 'Xtreme 160R',
     unlockScore: 200000,
     jerseyId: 'xtreme_160r',
     modelScale: 0.66,
@@ -135,6 +144,8 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     tier: 3,
     smashRank: 4,
     ccLabel: '250cc',
+    shortNameBn: 'এক্সট্রিম ২৫০আর',
+    shortNameEn: 'Xtreme 250R',
     unlockScore: 300000,
     jerseyId: 'xtreme_125r',
     modelScale: 0.67,
