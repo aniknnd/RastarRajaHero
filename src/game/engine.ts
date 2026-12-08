@@ -1088,7 +1088,7 @@ export class HeroRastarEngine {
   private loadBikeColor(): BikeColor {
     try {
       const saved = localStorage.getItem(BIKE_COLOR_STORAGE_KEY);
-      if (saved === 'black' || saved === 'white') return saved;
+      if (saved === 'black' || saved === 'red' || saved === 'ash') return saved;
     } catch {
       // Ignore storage errors
     }

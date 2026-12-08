@@ -530,7 +530,8 @@ export function buildHeroMotorcycle(
   color: BikeColor = 'black'
 ): HeroBikeRig {
   const jerseyId: JerseyId = jerseyIdOverride ?? BIKE_SPECS[bikeId].jerseyId;
-  const isWhite = color === 'white';
+  // Older saves may still hold the removed 'white' value; fall back to black.
+  const paint: BikeColor = color === 'red' || color === 'ash' ? color : 'black';
   const root = new THREE.Group();
   root.scale.setScalar(BIKE_SPECS[bikeId].modelScale);
   addContactShadow(root, textures.contactShadow, 1.65, 3.0);
@@ -543,42 +544,60 @@ export function buildHeroMotorcycle(
   const isKarizma = bikeId === 'karizma_210';
   const isMidSport = isThriller || isXtreme160;
 
-  const tankTex = isWhite
-    ? isKarizma
-      ? textures.heroTankKarizmaWhite
-      : isThriller
-        ? textures.heroTankThrillerWhite
-        : isXtreme160
-          ? textures.heroTankXtremeWhite
-          : textures.heroTankWhite
-    : isKarizma
+  const tankTexByColor: Record<BikeColor, THREE.CanvasTexture> = {
+    black: isKarizma
       ? textures.heroTankKarizma
       : isThriller
         ? textures.heroTankThriller
         : isXtreme160
           ? textures.heroTankXtreme
-          : textures.heroTank;
+          : textures.heroTank,
+    red: isKarizma
+      ? textures.heroTankKarizmaRed
+      : isThriller
+        ? textures.heroTankThrillerRed
+        : isXtreme160
+          ? textures.heroTankXtremeRed
+          : textures.heroTankRed,
+    ash: isKarizma
+      ? textures.heroTankKarizmaAsh
+      : isThriller
+        ? textures.heroTankThrillerAsh
+        : isXtreme160
+          ? textures.heroTankXtremeAsh
+          : textures.heroTankAsh,
+  };
+  const tankTex = tankTexByColor[paint];
 
-  // Black & white paint scheme; the Settings toggle swaps the dominant tone.
-  const cowlColor = isWhite
-    ? 0xf4f4f5
-    : isKarizma
-      ? 0x09090b
-      : isThriller
-        ? 0xf4f4f5
-        : isXtreme160
-          ? 0x18181b
-          : 0x3f3f46;
-  const trimAccentColor = isWhite
-    ? 0x18181b
-    : isKarizma
-      ? 0xffffff
-      : isThriller
-        ? 0x18181b
-        : isXtreme160
-          ? 0xffffff
-          : 0xd4d4d8;
-  const accentSolid = isWhite ? 0x18181b : 0xe5e7eb;
+  // Settings paint toggle: black / red / ash. Each paint also drives the
+  // cowl, trim and fork accents so the whole bike changes tone, not just the tank.
+  const paintScheme: Record<
+    BikeColor,
+    { cowl: number; trim: number; accent: number; fork: number }
+  > = {
+    black: {
+      cowl: isKarizma ? 0x09090b : isThriller ? 0xf4f4f5 : isXtreme160 ? 0x18181b : 0x3f3f46,
+      trim: isKarizma ? 0xffffff : isThriller ? 0x18181b : isXtreme160 ? 0xffffff : 0xd4d4d8,
+      accent: 0xe5e7eb,
+      fork: isKarizma ? 0xffffff : isThriller ? 0x18181b : 0xe5e7eb,
+    },
+    red: {
+      cowl: isKarizma ? 0x450a0a : isThriller ? 0xb91c1c : isXtreme160 ? 0x7f1d1d : 0x991b1b,
+      trim: 0xffffff,
+      accent: 0xffffff,
+      fork: 0xdc1e26,
+    },
+    ash: {
+      cowl: isKarizma ? 0x3f3f46 : isThriller ? 0x9ca3af : isXtreme160 ? 0x52525b : 0xa1a1aa,
+      trim: 0x27272a,
+      accent: 0x27272a,
+      fork: 0x71717a,
+    },
+  };
+  const scheme = paintScheme[paint];
+  const cowlColor = scheme.cowl;
+  const trimAccentColor = scheme.trim;
+  const accentSolid = scheme.accent;
 
   const redPaint = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -598,7 +617,7 @@ export function buildHeroMotorcycle(
   const gunmetal = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.36, metalness: 0.78 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.14, metalness: 0.95 });
   const goldForkMat = new THREE.MeshStandardMaterial({
-    color: isWhite ? 0x18181b : isKarizma ? 0xffffff : isThriller ? 0x18181b : 0xe5e7eb,
+    color: scheme.fork,
     roughness: 0.22,
     metalness: 0.88,
   });

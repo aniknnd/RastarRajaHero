@@ -88,7 +88,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     smashRank: 2,
     ccLabel: '125cc',
     unlockScore: 50000,
-    jerseyId: 'thriller_160r',
+    jerseyId: 'karizma_xmr',
     modelScale: 0.65,
     nameBn: 'হিরো এক্সট্রিম ১২৫আর',
     nameEn: 'Hero Xtreme 125R',
@@ -136,7 +136,7 @@ export const BIKE_SPECS: Record<BikeTierId, BikeSpec> = {
     smashRank: 4,
     ccLabel: '250cc',
     unlockScore: 300000,
-    jerseyId: 'karizma_xmr',
+    jerseyId: 'xtreme_125r',
     modelScale: 0.67,
     nameBn: 'হিরো এক্সট্রিম ২৫০আর',
     nameEn: 'Hero Xtreme 250R',
@@ -185,10 +185,10 @@ export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
   xtreme_125r: {
     id: 'xtreme_125r',
     bikeId: 'glamour_125',
-    nameBn: 'এক্সট্রিম ১২৫আর (ব্ল্যাক-গ্রে)',
-    nameEn: 'Xtreme 125R Stealth',
-    subtitleBn: 'এক্সট্রিম ১২৫আর বাইকের সাথে অটো পরিহিত',
-    subtitleEn: 'Paired with Hero Xtreme 125R',
+    nameBn: 'ব্ল্যাক-গ্রে স্টেলথ',
+    nameEn: 'Stealth Black',
+    subtitleBn: 'স্প্লেন্ডার ১০০সিসি ও এক্সট্রিম ২৫০আর বাইকের সাথে অটো পরিহিত',
+    subtitleEn: 'Paired with Splendor 100cc & Xtreme 250R',
     isDefault: true,
     primaryHex: '#0a0a0c',
     secondaryHex: '#5a5e60',
@@ -229,11 +229,11 @@ export const JERSEY_SPECS: Record<JerseyId, JerseySpec> = {
   },
   karizma_xmr: {
     id: 'karizma_xmr',
-    bikeId: 'karizma_210',
-    nameBn: 'কারিজমা এক্সএমআর (ইয়েলো-ব্ল্যাক)',
-    nameEn: 'Karizma XMR Race',
-    subtitleBn: 'কারিজমা এক্সএমআর ২১০ বাইকের সাথে অটো পরিহিত',
-    subtitleEn: 'Paired with Hero Karizma XMR 210',
+    bikeId: 'thriller_160r',
+    nameBn: 'এক্সট্রিম ১২৫আর (ইয়েলো-ব্ল্যাক)',
+    nameEn: 'Xtreme 125R Yellow',
+    subtitleBn: 'এক্সট্রিম ১২৫আর বাইকের সাথে অটো পরিহিত',
+    subtitleEn: 'Paired with Hero Xtreme 125R',
     isDefault: false,
     primaryHex: '#ecc914',
     secondaryHex: '#09090b',
@@ -324,7 +324,18 @@ export interface HudMission {
 export type MotionStatus = 'off' | 'waiting' | 'active' | 'unsupported' | 'denied' | 'insecure';
 
 export type EnvironmentPresetId = 'morning' | 'afternoon' | 'sunset' | 'night';
-export type BikeColor = 'black' | 'white';
+export type BikeColor = 'black' | 'red' | 'ash';
+
+export const BIKE_COLORS: readonly {
+  id: BikeColor;
+  labelBn: string;
+  labelEn: string;
+  swatch: string;
+}[] = [
+  { id: 'black', labelBn: 'কালো', labelEn: 'Black', swatch: '#09090b' },
+  { id: 'red', labelBn: 'লাল', labelEn: 'Red', swatch: '#dc1e26' },
+  { id: 'ash', labelBn: 'অ্যাশ', labelEn: 'Ash', swatch: '#9ca3af' },
+] as const;
 
 export const ENVIRONMENT_PRESETS: readonly {
   id: EnvironmentPresetId;

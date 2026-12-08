@@ -38,6 +38,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import {
+  BIKE_COLORS,
   BIKE_ORDER,
   BIKE_SPECS,
   ENVIRONMENT_PRESETS,
@@ -1211,6 +1212,92 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
             </div>
 
+            {/* Bike Selection — directly under Single Player / Multi Player */}
+            <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-slate-400 font-bengali">
+                    বর্তমান বাইক ({activeBike.ccLabel}) ·{' '}
+                    <span className="text-sky-300">{JERSEY_SPECS[hud.equippedJerseyId].nameEn}</span>
+                  </div>
+                  <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenShowroom}
+                  className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50"
+                >
+                  <Store className="w-4 h-4" />
+                  <span className="font-bengali">নিলয় হিরো শোরুম</span>
+                </button>
+              </div>
+
+              <div className="pt-1.5 border-t border-slate-800">
+                <div className="flex items-center justify-between text-[10px] mb-1">
+                  <span className="font-bengali font-bold text-amber-300 flex items-center gap-1">
+                    <Shirt className="w-3 h-3" /> বাইক বদলালেই টি-শার্ট অটো বদলাবে (১-ট্যাপ)
+                  </span>
+                  <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {BIKE_ORDER.map((bikeId) => {
+                    const spec = BIKE_SPECS[bikeId];
+                    const isOwned = hud.unlockedBikes.includes(bikeId);
+                    const isNextUnlock = hud.nextUnlockBikeId === bikeId;
+                    const canUnlock = isNextUnlock && hud.score >= spec.unlockScore;
+                    const progressionLocked = !isOwned && !isNextUnlock;
+                    const isEquipped = hud.equippedBikeId === bikeId;
+
+                    return (
+                      <button
+                        key={bikeId}
+                        type="button"
+                        onClick={() => handleBikeAction(bikeId)}
+                        disabled={progressionLocked}
+                        title={`${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`}
+                        className={`flex flex-col items-center rounded-lg px-1 py-1 border text-center transition-all ${
+                          progressionLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer active:scale-[0.97]'
+                        } ${
+                          isEquipped
+                            ? 'bg-emerald-950/85 border-emerald-400 shadow-sm'
+                            : isOwned
+                              ? 'bg-slate-950/85 border-sky-400/60 hover:border-sky-300'
+                              : canUnlock
+                                ? 'bg-amber-950/60 border-amber-400 hover:bg-amber-900/60'
+                                : 'bg-slate-950/75 border-slate-700'
+                        }`}
+                      >
+                        <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
+                        <span className="text-[10px] font-extrabold text-white leading-tight mt-0.5">
+                          {spec.ccLabel}
+                        </span>
+                        <span
+                          className={`text-[9px] font-bold leading-tight ${
+                            isEquipped ? 'text-emerald-300' : isOwned ? 'text-sky-300' : canUnlock ? 'text-amber-300' : 'text-slate-400'
+                          }`}
+                        >
+                          {isEquipped
+                            ? '✓ চালু'
+                            : isOwned
+                              ? 'চালান'
+                              : canUnlock
+                                ? 'নিন'
+                                : progressionLocked
+                                  ? '🔒 আগে'
+                                  : `${Math.round(spec.unlockScore / 1000)}K`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {menuBikeFeedback && (
+                  <p className="font-bengali text-[10px] font-bold text-amber-300 text-center mt-1">
+                    {menuBikeFeedback}
+                  </p>
+                )}
+              </div>
+            </div>
+
             <div className="flex flex-row flex-wrap items-stretch gap-2">
               <button
                 type="button"
@@ -1341,22 +1428,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </div>
                 </div>
 
-                {/* Bike paint colour — black & white only */}
+                {/* Bike paint colour — black, red & ash */}
                 <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bengali font-bold text-amber-300">বাইকের রঙ (Bike Color)</span>
                     <span className="text-[10px] font-semibold text-slate-400">
-                      {hud.bikeColor === 'white' ? 'White' : 'Black'}
+                      {BIKE_COLORS.find((c) => c.id === hud.bikeColor)?.labelEn ?? 'Black'}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(['black', 'white'] as const).map((color) => {
-                      const active = hud.bikeColor === color;
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {BIKE_COLORS.map((paint) => {
+                      const active = hud.bikeColor === paint.id;
                       return (
                         <button
-                          key={color}
+                          key={paint.id}
                           type="button"
-                          onClick={() => onSetBikeColor(color)}
+                          onClick={() => onSetBikeColor(paint.id)}
                           className={`flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
                             active
                               ? 'bg-amber-400/20 border-amber-300 text-amber-200'
@@ -1364,11 +1451,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                           }`}
                         >
                           <span
-                            className={`w-3.5 h-3.5 rounded-full border shrink-0 ${
-                              color === 'black' ? 'bg-black border-slate-500' : 'bg-white border-slate-300'
-                            }`}
+                            className="w-3.5 h-3.5 rounded-full border border-white/30 shrink-0"
+                            style={{ backgroundColor: paint.swatch }}
                           />
-                          <span className="font-bengali">{color === 'black' ? 'কালো' : 'সাদা'}</span>
+                          <span className="font-bengali">{paint.labelBn}</span>
                         </button>
                       );
                     })}
@@ -1387,92 +1473,6 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       <Smartphone className={`w-4 h-4 ${motionActive ? 'text-emerald-400' : 'text-slate-400'}`} />
                       <span className="font-bengali">মোশন {motionActive ? 'চালু' : 'বন্ধ'}</span>
                     </button>
-                  </div>
-                </div>
-
-                {/* Bike Selection Garage */}
-                <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[11px] text-slate-400 font-bengali">
-                        বর্তমান বাইক ({activeBike.ccLabel}) ·{' '}
-                        <span className="text-sky-300">{JERSEY_SPECS[hud.equippedJerseyId].nameEn}</span>
-                      </div>
-                      <div className="font-bengali text-sm font-extrabold text-white truncate">{activeBike.nameBn}</div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onOpenShowroom}
-                      className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer border bg-slate-800 hover:bg-slate-700 text-amber-200 border-amber-400/50"
-                    >
-                      <Store className="w-4 h-4" />
-                      <span className="font-bengali">নিলয় হিরো শোরুম</span>
-                    </button>
-                  </div>
-
-                  <div className="pt-1.5 border-t border-slate-800">
-                    <div className="flex items-center justify-between text-[10px] mb-1">
-                      <span className="font-bengali font-bold text-amber-300 flex items-center gap-1">
-                        <Shirt className="w-3 h-3" /> বাইক বদলালেই টি-শার্ট অটো বদলাবে (১-ট্যাপ)
-                      </span>
-                      <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-1.5">
-                      {BIKE_ORDER.map((bikeId) => {
-                        const spec = BIKE_SPECS[bikeId];
-                        const isOwned = hud.unlockedBikes.includes(bikeId);
-                        const isNextUnlock = hud.nextUnlockBikeId === bikeId;
-                        const canUnlock = isNextUnlock && hud.score >= spec.unlockScore;
-                        const progressionLocked = !isOwned && !isNextUnlock;
-                        const isEquipped = hud.equippedBikeId === bikeId;
-
-                        return (
-                          <button
-                            key={bikeId}
-                            type="button"
-                            onClick={() => handleBikeAction(bikeId)}
-                            disabled={progressionLocked}
-                            title={`${spec.nameEn} + ${JERSEY_SPECS[spec.jerseyId].nameEn}`}
-                            className={`flex flex-col items-center rounded-lg px-1 py-1 border text-center transition-all ${
-                              progressionLocked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer active:scale-[0.97]'
-                            } ${
-                              isEquipped
-                                ? 'bg-emerald-950/85 border-emerald-400 shadow-sm'
-                                : isOwned
-                                  ? 'bg-slate-950/85 border-sky-400/60 hover:border-sky-300'
-                                  : canUnlock
-                                    ? 'bg-amber-950/60 border-amber-400 hover:bg-amber-900/60'
-                                    : 'bg-slate-950/75 border-slate-700'
-                            }`}
-                          >
-                            <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
-                            <span className="text-[10px] font-extrabold text-white leading-tight mt-0.5">
-                              {spec.ccLabel}
-                            </span>
-                            <span
-                              className={`text-[9px] font-bold leading-tight ${
-                                isEquipped ? 'text-emerald-300' : isOwned ? 'text-sky-300' : canUnlock ? 'text-amber-300' : 'text-slate-400'
-                              }`}
-                            >
-                              {isEquipped
-                                ? '✓ চালু'
-                                : isOwned
-                                  ? 'চালান'
-                                  : canUnlock
-                                    ? 'নিন'
-                                    : progressionLocked
-                                      ? '🔒 আগে'
-                                      : `${Math.round(spec.unlockScore / 1000)}K`}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {menuBikeFeedback && (
-                      <p className="font-bengali text-[10px] font-bold text-amber-300 text-center mt-1">
-                        {menuBikeFeedback}
-                      </p>
-                    )}
                   </div>
                 </div>
 

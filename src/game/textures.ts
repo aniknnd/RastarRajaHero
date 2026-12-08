@@ -6,6 +6,7 @@ import {
   NITOL_NILOY_SIGNS,
   REAL_TRAFFIC_SIGNS,
   RICKSHAW_BACK_SIGNS,
+  type BikeColor,
   type JerseyId,
 } from './types';
 
@@ -61,10 +62,14 @@ export interface ProceduralTextureSet {
   heroTankThriller: THREE.CanvasTexture;
   heroTankXtreme: THREE.CanvasTexture;
   heroTankKarizma: THREE.CanvasTexture;
-  heroTankWhite: THREE.CanvasTexture;
-  heroTankThrillerWhite: THREE.CanvasTexture;
-  heroTankXtremeWhite: THREE.CanvasTexture;
-  heroTankKarizmaWhite: THREE.CanvasTexture;
+  heroTankRed: THREE.CanvasTexture;
+  heroTankThrillerRed: THREE.CanvasTexture;
+  heroTankXtremeRed: THREE.CanvasTexture;
+  heroTankKarizmaRed: THREE.CanvasTexture;
+  heroTankAsh: THREE.CanvasTexture;
+  heroTankThrillerAsh: THREE.CanvasTexture;
+  heroTankXtremeAsh: THREE.CanvasTexture;
+  heroTankKarizmaAsh: THREE.CanvasTexture;
   heroRiderTshirt: THREE.CanvasTexture;
   riderJerseys: Record<JerseyId, RiderJerseyTextures>;
   buildingFacades: THREE.CanvasTexture[];
@@ -1416,8 +1421,8 @@ export function createProceduralTextures(
     return track(finalizeColorTexture(c, aniso));
   })();
 
-  // 16. Hero Tank Liveries — black & white only. Each livery is generated in
-  // both a black-dominant and a white-dominant variant for the Settings toggle.
+  // 16. Hero Tank Liveries — black, red and ash. Each livery is generated in
+  // all three paint variants for the Settings toggle.
   type TankPalette = {
     base: string;
     panel: string;
@@ -1426,7 +1431,7 @@ export function createProceduralTextures(
     ink: string;
     sub: string;
   };
-  const TANK_PALETTES: Record<'black' | 'white', TankPalette> = {
+  const TANK_PALETTES: Record<BikeColor, TankPalette> = {
     black: {
       base: '#000000',
       panel: '#3f3f46',
@@ -1435,19 +1440,27 @@ export function createProceduralTextures(
       ink: '#ffffff',
       sub: '#d4d4d8',
     },
-    white: {
-      base: '#ffffff',
-      panel: '#d4d4d8',
-      panel2: '#ffffff',
-      stripe: '#18181b',
-      ink: '#000000',
+    red: {
+      base: '#7f161c',
+      panel: '#dc1e26',
+      panel2: '#450a0a',
+      stripe: '#f8fafc',
+      ink: '#ffffff',
+      sub: '#fecaca',
+    },
+    ash: {
+      base: '#52525b',
+      panel: '#a1a1aa',
+      panel2: '#27272a',
+      stripe: '#e4e4e7',
+      ink: '#18181b',
       sub: '#3f3f46',
     },
   };
 
   const makeTankLivery = (
     draw: (ctx: CanvasRenderingContext2D, p: TankPalette) => void,
-    variant: 'black' | 'white'
+    variant: BikeColor
   ): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(256, 256);
     draw(ctx, TANK_PALETTES[variant]);
@@ -1531,10 +1544,14 @@ export function createProceduralTextures(
   const heroTankThriller = makeTankLivery(drawXtreme125Tank, 'black');
   const heroTankXtreme = makeTankLivery(drawXtreme160Tank, 'black');
   const heroTankKarizma = makeTankLivery(drawXtreme250Tank, 'black');
-  const heroTankWhite = makeTankLivery(drawSplendorTank, 'white');
-  const heroTankThrillerWhite = makeTankLivery(drawXtreme125Tank, 'white');
-  const heroTankXtremeWhite = makeTankLivery(drawXtreme160Tank, 'white');
-  const heroTankKarizmaWhite = makeTankLivery(drawXtreme250Tank, 'white');
+  const heroTankRed = makeTankLivery(drawSplendorTank, 'red');
+  const heroTankThrillerRed = makeTankLivery(drawXtreme125Tank, 'red');
+  const heroTankXtremeRed = makeTankLivery(drawXtreme160Tank, 'red');
+  const heroTankKarizmaRed = makeTankLivery(drawXtreme250Tank, 'red');
+  const heroTankAsh = makeTankLivery(drawSplendorTank, 'ash');
+  const heroTankThrillerAsh = makeTankLivery(drawXtreme125Tank, 'ash');
+  const heroTankXtremeAsh = makeTankLivery(drawXtreme160Tank, 'ash');
+  const heroTankKarizmaAsh = makeTankLivery(drawXtreme250Tank, 'ash');
 
   // 17. Realistic Architectural Dhaka / Leonida Building Facades + Paired PBR Roughness / Bump / Emissive
   const facadePalettes = [
@@ -3302,10 +3319,14 @@ export function createProceduralTextures(
     heroTankThriller,
     heroTankXtreme,
     heroTankKarizma,
-    heroTankWhite,
-    heroTankThrillerWhite,
-    heroTankXtremeWhite,
-    heroTankKarizmaWhite,
+    heroTankRed,
+    heroTankThrillerRed,
+    heroTankXtremeRed,
+    heroTankKarizmaRed,
+    heroTankAsh,
+    heroTankThrillerAsh,
+    heroTankXtremeAsh,
+    heroTankKarizmaAsh,
     heroRiderTshirt,
     riderJerseys,
     buildingFacades,

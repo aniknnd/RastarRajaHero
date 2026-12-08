@@ -13,6 +13,7 @@ import {
   BIKE_ORDER,
   GameState,
   UNLOCK_ALL_BIKES,
+  type BikeColor,
   type BikeTierId,
   type EnvironmentPresetId,
   type HudSnapshot,
@@ -365,7 +366,7 @@ export default function App() {
     engineRef.current?.setEnvironmentPreset(preset);
   }, []);
 
-  const handleSetBikeColor = useCallback((color: 'black' | 'white') => {
+  const handleSetBikeColor = useCallback((color: BikeColor) => {
     engineRef.current?.setBikeColor(color);
   }, []);
 
