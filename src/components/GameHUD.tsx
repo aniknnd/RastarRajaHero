@@ -1235,7 +1235,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <div className="pt-1.5 border-t border-slate-800">
                 <div className="flex items-center justify-between text-[10px] mb-1">
                   <span className="font-bengali font-bold text-amber-300 flex items-center gap-1">
-                    <Shirt className="w-3 h-3" /> বাইক বদলালেই টি-শার্ট অটো বদলাবে (১-ট্যাপ)
+                    <Shirt className="w-3 h-3" /> বাইক নির্বাচন করুন
                   </span>
                   <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
                 </div>
