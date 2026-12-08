@@ -455,12 +455,12 @@ const ENV_STORAGE_KEY = 'hero_rastar_raja_env_v1';
 const BIKE_COLOR_STORAGE_KEY = 'hero_rastar_raja_bike_color_v1';
 
 /**
- * Hidden handling boost: every bike covers ~15% more ground per second than
+ * Hidden handling boost: every bike covers ~25% more ground per second than
  * the speedometer suggests. Only world-space travel is scaled — forwardSpeed,
  * HUD speedKmh/speedNorm, camera, minimap and engine audio stay untouched, so
  * the meter keeps showing the bike's original, "real" km/h values.
  */
-const SECRET_TRAVEL_SPEED_MULT = 1.15;
+const SECRET_TRAVEL_SPEED_MULT = 1.25;
 
 export class HeroRastarEngine {
   private container: HTMLElement;
