@@ -53,6 +53,7 @@ import {
   type HudSnapshot,
   type InputState,
   type JerseyId,
+  type PlayMode,
   type VehicleKind,
 } from './types';
 import {
@@ -492,6 +493,8 @@ export class HeroRastarEngine {
   private roadLightBestIdx: number[] = new Array(8).fill(-1);
   private roadLightBaseIntensity = 0;
   private environmentPreset: EnvironmentPresetId = 'sunset';
+  /** 'police' = every activity; 'traffic' = rider alone, no smash/police. */
+  private playMode: PlayMode = 'police';
   private bikeColor: BikeColor = 'black';
   private motionSensitivity: 'low' | 'medium' | 'high' = 'medium';
   private sunOffset = new THREE.Vector3(42, 17, -34);
@@ -1145,6 +1148,37 @@ export class HeroRastarEngine {
     this.emitHud();
   }
 
+  /**
+   * Called from the Play popup. 'traffic' benches every traffic vehicle and
+   * disables all police activity; 'police' restores the full game.
+   */
+  public setPlayMode(mode: PlayMode): void {
+    if (this.playMode === mode) return;
+    this.playMode = mode;
+    this.applyTrafficDensity();
+
+    if (mode === 'traffic') {
+      this.policeHeat = 0;
+      this.police10Announced = false;
+      this.heli30Announced = false;
+      this.prevWantedLevel = 0;
+      this.anyPoliceInSight = false;
+      this.policeVoiceTimer = 0;
+      for (const u of this.policeUnits) {
+        u.active = false;
+        u.rig.group.visible = false;
+      }
+      if (this.heliInitialized) this.policeHeli.group.visible = false;
+      this.audio.setPoliceSirenActive(false);
+      this.audio.setHelicopterSoundActive(false);
+    }
+    this.emitHud();
+  }
+
+  public getPlayMode(): PlayMode {
+    return this.playMode;
+  }
+
   public cycleEnvironmentPreset(): EnvironmentPresetId {
     const idx = ENVIRONMENT_PRESETS.findIndex((p) => p.id === this.environmentPreset);
     const next = ENVIRONMENT_PRESETS[(idx + 1) % ENVIRONMENT_PRESETS.length].id;
@@ -1214,8 +1248,16 @@ export class HeroRastarEngine {
     const all = [...this.traffic, ...this.trafficReserve];
     if (all.length === 0) return;
 
-    const density = ENV_THEMES[this.environmentPreset].trafficDensity;
-    const target = THREE.MathUtils.clamp(Math.round(all.length * density), 12, all.length);
+    // Empty-road mode benches every vehicle so there is nothing to smash and
+    // no traffic to trigger police attention.
+    const target =
+      this.playMode === 'traffic'
+        ? 0
+        : THREE.MathUtils.clamp(
+            Math.round(all.length * ENV_THEMES[this.environmentPreset].trafficDensity),
+            12,
+            all.length
+          );
 
     // Stable pseudo-random order spreads the active subset across artery and
     // city lanes (and vehicle types) instead of benching whole groups.
@@ -5134,7 +5176,7 @@ export class HeroRastarEngine {
             this.postHitRecoveryTimer = 0.65;
             this.cameraShake = spec.smashRank >= 2 ? 0.62 : 0.44;
 
-            if (this.smashSoundsThisFrame < 3) {
+            if (this.playMode !== 'traffic' && this.smashSoundsThisFrame < 3) {
               this.smashSoundsThisFrame += 1;
               this.audio.playSmash();
             }
@@ -5287,6 +5329,7 @@ export class HeroRastarEngine {
   }
 
   private checkPoliceAndHeliTriggers(): void {
+    if (this.playMode === 'traffic') return;
     if (!this.police10Announced && (this.wrecksCount >= 10 || this.ruleBreakCount >= 4)) {
       this.police10Announced = true;
       this.policeHeat = Math.max(this.policeHeat, 1.5);
@@ -5308,6 +5351,7 @@ export class HeroRastarEngine {
   }
 
   private getWantedLevel(): 0 | 1 | 2 | 3 {
+    if (this.playMode === 'traffic') return 0;
     if (this.wrecksCount >= 30 || this.ruleBreakCount >= 6 || this.heli30Announced) return 3;
     const heatLevel: 0 | 1 | 2 | 3 =
       this.policeHeat <= 0.05 ? 0 : this.policeHeat <= 1.2 ? 1 : this.policeHeat <= 2.2 ? 2 : 3;
@@ -5317,6 +5361,7 @@ export class HeroRastarEngine {
   }
 
   private addPoliceHeat(amount: number): void {
+    if (this.playMode === 'traffic') return;
     const prevLevel = this.getWantedLevel();
     this.policeHeat = Math.min(3.0, this.policeHeat + amount);
     this.policeEvasionTimer = 0;
@@ -5561,6 +5606,7 @@ export class HeroRastarEngine {
     if (!this.heliInitialized) return;
 
     const shouldDeploy =
+      this.playMode !== 'traffic' &&
       (this.gameState === GameState.PLAYING ||
         this.gameState === GameState.CRASHED ||
         this.gameState === GameState.GAME_OVER) &&

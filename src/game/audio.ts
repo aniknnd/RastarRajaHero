@@ -100,6 +100,8 @@ export type MusicDynamicState = {
   paused?: boolean;
 };
 
+const SMASH_BREAK_MS = 180;
+
 const SFX_MUTE_STORAGE_KEY = 'dta_sfx_muted';
 const MUSIC_MUTE_STORAGE_KEY = 'dta_music_muted';
 const MASTER_SFX_GAIN = 0.2;
@@ -1032,8 +1034,13 @@ export class GameAudio {
   }
 
   public playSmash(): void {
+    // Smashing a crowd must not machine-gun 2-3 clips back-to-back. A tiny
+    // breather between clips keeps it punchy instead of harsh, while letting
+    // bursts still sound livelier than a hard per-frame cap.
+    if (!this.sfxGapOk('smash', SMASH_BREAK_MS)) return;
     const smashClips = [AUDIO_PATHS.smash1, AUDIO_PATHS.smash2, AUDIO_PATHS.smash3];
-    const clip = smashClips[Math.floor(Math.random() * smashClips.length)];
+    const clip = smashClips[this.smashIndex % smashClips.length];
+    this.smashIndex = (this.smashIndex + 1) % smashClips.length;
     this.playMp3Clip(clip, 0.3, 75, 8000);
   }
 
@@ -1052,6 +1059,7 @@ export class GameAudio {
   public resetRideAudio(): void {
     this.announcementPlayedThisRide = false;
     this.lastAnnouncementMs = 0;
+    this.smashIndex = 0;
     this.policeVoiceIndex = 0;
     this.riderShoutIndex = 0;
     this.riderCrashIndex = 0;

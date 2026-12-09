@@ -9,6 +9,9 @@ export enum GameState {
 
 export type BikeTierId = 'glamour_125' | 'thriller_160r' | 'xtreme_160r' | 'karizma_210';
 
+/** Play mode chosen right before a ride starts. */
+export type PlayMode = 'police' | 'traffic';
+
 export type SmashClass = 'small_vehicle' | 'medium_commercial' | 'heavy_duty' | 'apex_titan';
 export type SmashRank = 1 | 2 | 3 | 4;
 

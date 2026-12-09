@@ -50,6 +50,7 @@ import {
   type HudSnapshot,
   type JerseyId,
   type MotionStatus,
+  type PlayMode,
 } from '../game/types';
 import { TrackMinimap } from './TrackMinimap';
 import { TrailerPlayer } from './TrailerPlayer';
@@ -65,6 +66,8 @@ interface GameHUDProps {
   motionActive: boolean;
   motionStatus: MotionStatus;
   onStart: () => void;
+  /** Pick the ride mode just before the trailer / game starts. */
+  onSelectPlayMode: (mode: PlayMode) => void;
   onExitToMenu?: () => void;
   onToggleMute: () => void;
   onToggleSfxMute: () => void;
@@ -223,6 +226,51 @@ const BikeSilhouetteSVG: React.FC<{ accentHex: string; tier: 1 | 2 | 3 }> = ({ a
     {/* Fork & Headlight */}
     <line x1="112" y1="24" x2="140" y2="58" stroke="#cbd5e1" strokeWidth="4" strokeLinecap="round" />
     <polygon points="122,26 138,30 132,38 118,34" fill="#fef08a" />
+  </svg>
+);
+
+/** Side-view preview of the upcoming 160 cc 4V Carbon bike (start-menu teaser only). */
+const CarbonBikePreviewSVG: React.FC<{ className?: string }> = ({ className = 'w-full h-14' }) => (
+  <svg viewBox="0 0 180 84" className={className} aria-label="160 cc 4V Carbon bike - Coming Soon">
+    <defs>
+      <pattern id="carbonWeave" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="8" height="8" fill="#18181b" />
+        <rect width="4" height="4" fill="#3f3f46" />
+        <rect x="4" y="4" width="4" height="4" fill="#3f3f46" />
+      </pattern>
+      <linearGradient id="carbonGlint" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#fbbf24" />
+        <stop offset="100%" stopColor="#fef08a" />
+      </linearGradient>
+    </defs>
+    {/* Ground shadow */}
+    <ellipse cx="90" cy="76" rx="64" ry="5" fill="#020617" opacity="0.6" />
+    {/* Wheels */}
+    <circle cx="40" cy="58" r="16" fill="#0f172a" stroke="#94a3b8" strokeWidth="4" />
+    <circle cx="40" cy="58" r="7" fill="#f59e0b" opacity="0.85" />
+    <circle cx="140" cy="58" r="16" fill="#0f172a" stroke="#94a3b8" strokeWidth="4" />
+    <circle cx="140" cy="58" r="7" fill="#f59e0b" opacity="0.85" />
+    {/* Swingarm & exhaust */}
+    <path d="M40 58 L76 54 L94 60 L44 63 Z" fill="#475569" />
+    <path d="M26 54 L66 57 L68 62 L24 58 Z" fill="#cbd5e1" />
+    {/* Engine block */}
+    <path d="M62 38 L94 34 L112 52 L74 56 Z" fill="#1e293b" stroke="#64748b" strokeWidth="2" />
+    {/* Full carbon-fibre fairing with a 4V badge */}
+    <path
+      d="M38 32 L84 20 L122 24 L138 36 L110 52 L48 43 Z"
+      fill="url(#carbonWeave)"
+      stroke="url(#carbonGlint)"
+      strokeWidth="2"
+    />
+    <path d="M52 40 L104 34 L116 42 L96 47 L58 44 Z" fill="#0f172a" opacity="0.85" />
+    <text x="83" y="43" textAnchor="middle" fill="#fef08a" fontSize="9" fontWeight="900" fontFamily="Chakra Petch, sans-serif">
+      4V
+    </text>
+    {/* Seat & tail */}
+    <path d="M34 28 L68 30 L72 37 L28 33 Z" fill="#090d16" />
+    {/* Fork & headlight */}
+    <line x1="112" y1="24" x2="140" y2="58" stroke="#cbd5e1" strokeWidth="4" strokeLinecap="round" />
+    <polygon points="122,26 138,30 132,38 118,34" fill="#7dd3fc" />
   </svg>
 );
 
@@ -579,6 +627,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   motionActive,
   motionStatus,
   onStart,
+  onSelectPlayMode,
   onExitToMenu,
   onToggleMute,
   onToggleSfxMute,
@@ -607,6 +656,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const [rulesOpen, setRulesOpen] = useState(false);
   const [introDone, setIntroDone] = useState(false);
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [modePickerOpen, setModePickerOpen] = useState(false);
   const menuZoom = useCardZoom(hud.gameState === GameState.MENU);
   const gameOverZoom = useCardZoom(hud.gameState === GameState.GAME_OVER);
 
@@ -1004,6 +1054,84 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             }}
           />
         )}
+        {modePickerOpen && (
+          <div
+            className="fixed inset-0 z-[125] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+            onClick={() => setModePickerOpen(false)}
+          >
+            <div
+              className="relative w-full max-w-md rounded-2xl border-2 border-amber-400/70 bg-slate-950/95 p-4 sm:p-5 shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setModePickerOpen(false)}
+                aria-label="Close mode selection"
+                className="absolute top-3 right-3 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <h2 className="font-bengali text-lg font-extrabold text-amber-300 pr-8">
+                খেলার মোড বাছুন
+              </h2>
+              <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Choose play mode · then the trailer plays
+              </p>
+
+              <div className="mt-3 grid gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectPlayMode('police');
+                    setModePickerOpen(false);
+                    setTrailerOpen(true);
+                  }}
+                  className="w-full rounded-xl border-2 border-red-400/60 bg-red-950/45 px-3 py-3 text-left shadow-lg cursor-pointer hover:border-red-300"
+                >
+                  <span className="flex items-center gap-2">
+                    <Shield className="w-5 h-5 shrink-0 text-red-300" />
+                    <span>
+                      <span className="block font-bengali text-base font-extrabold text-white">
+                        পুলিশ · সব অ্যাক্টিভিটি
+                      </span>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                        Police · All activity
+                      </span>
+                    </span>
+                  </span>
+                  <span className="font-bengali mt-1.5 block text-[11px] leading-snug text-slate-300">
+                    ট্রাফিক, গাড়ি চুরমার, পুলিশ বাইক ও হেলিকপ্টার — পূর্ণ গেম, সব শব্দসহ।
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectPlayMode('traffic');
+                    setModePickerOpen(false);
+                    setTrailerOpen(true);
+                  }}
+                  className="w-full rounded-xl border-2 border-emerald-400/60 bg-emerald-950/40 px-3 py-3 text-left shadow-lg cursor-pointer hover:border-emerald-300"
+                >
+                  <span className="flex items-center gap-2">
+                    <Compass className="w-5 h-5 shrink-0 text-emerald-300" />
+                    <span>
+                      <span className="block font-bengali text-base font-extrabold text-white">
+                        ট্রাফিক · রাইডার একা রাস্তায়
+                      </span>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-emerald-200">
+                        Traffic · Empty road
+                      </span>
+                    </span>
+                  </span>
+                  <span className="font-bengali mt-1.5 block text-[11px] leading-snug text-slate-300">
+                    রাস্তায় কোনো গাড়ি নেই — চুরমারের শব্দ বা পুলিশের সাইরেন/হেলিকপ্টার শব্দ হবে না।
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {rulesOpen && (
           <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setRulesOpen(false)}>
             <div className="relative w-full max-w-sm sm:max-w-lg md:max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900/95 p-4 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.8)]" onClick={(e) => e.stopPropagation()}>
@@ -1152,12 +1280,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Center Title & Play Card */}
           <div className="my-auto w-full max-w-lg mx-auto pointer-events-auto">
-            {/* Front-page headline: teaser for the next bike */}
+            {/* Front-page teaser: upcoming 160 cc 4V Carbon bike (menu-only preview) */}
             <div className="mb-2.5 flex justify-center px-2">
-              <div className="rounded-xl border border-amber-300/55 bg-slate-950/85 px-3 py-1.5 shadow-[0_0_18px_rgba(251,191,36,0.25)]">
-                <h1 className="font-arcade text-center text-sm sm:text-lg font-extrabold uppercase tracking-[0.12em] bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(251,191,36,0.35)]">
-                  160 cc 4V Carbon Coming Soon
-                </h1>
+              <div className="flex w-full items-center gap-2 rounded-xl border border-amber-300/55 bg-slate-950/85 px-2 py-1.5 shadow-[0_0_18px_rgba(251,191,36,0.25)] sm:px-3">
+                <div className="w-24 shrink-0 sm:w-32">
+                  <CarbonBikePreviewSVG />
+                </div>
+                <div className="min-w-0 flex-1 text-left">
+                  <h1 className="font-arcade text-xs sm:text-base font-extrabold uppercase tracking-[0.1em] bg-gradient-to-r from-amber-200 via-white to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(251,191,36,0.35)]">
+                    160 cc 4V Carbon
+                  </h1>
+                  <span className="mt-0.5 inline-block rounded-full border border-amber-300/60 bg-amber-400/15 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-widest text-amber-200">
+                    Coming Soon
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1202,12 +1338,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </button>
               <button
                 type="button"
-                className="flex items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-sky-400/60 bg-slate-900/90 px-3 py-2 text-sky-200 shadow-lg"
+                disabled
+                aria-disabled="true"
+                className="flex cursor-not-allowed items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-slate-600/70 bg-slate-900/70 px-3 py-2 text-slate-400 shadow-lg opacity-80"
               >
                 <Users className="w-5 h-5" />
                 <span className="text-left">
                   <span className="block font-bengali text-sm font-extrabold">মাল্টি প্লেয়ার</span>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300">Multi Player</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Multi Player</span>
+                  <span className="mt-0.5 inline-block rounded-full border border-amber-300/50 bg-amber-400/10 px-1.5 py-px text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                    Coming Soon
+                  </span>
                 </span>
               </button>
             </div>
@@ -1239,7 +1380,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </span>
                   <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-5 gap-1.5">
                   {BIKE_ORDER.map((bikeId) => {
                     const spec = BIKE_SPECS[bikeId];
                     const isOwned = hud.unlockedBikes.includes(bikeId);
@@ -1294,6 +1435,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       </button>
                     );
                   })}
+                  {/* Upcoming bike: teaser only, not part of the playable roster */}
+                  <button
+                    type="button"
+                    disabled
+                    title="160 cc 4V Carbon - Coming Soon"
+                    className="flex cursor-not-allowed flex-col items-center rounded-lg border border-amber-300/40 bg-amber-950/30 px-1 py-1 text-center opacity-80"
+                  >
+                    <CarbonBikePreviewSVG className="w-10 h-8" />
+                    <span className="w-full mt-0.5 rounded-md bg-slate-950/75 border border-amber-300/30 px-1 py-0.5">
+                      <span className="block text-[10px] font-extrabold text-amber-200 leading-tight">160cc</span>
+                      <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-300 leading-tight truncate">
+                        4V Carbon
+                      </span>
+                    </span>
+                    <span className="text-[9px] font-bold leading-tight text-amber-300">Coming Soon</span>
+                  </button>
                 </div>
                 {menuBikeFeedback && (
                   <p className="font-bengali text-[10px] font-bold text-amber-300 text-center mt-1">
@@ -1306,7 +1463,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="flex flex-row flex-wrap items-stretch gap-2">
               <button
                 type="button"
-                onClick={() => setTrailerOpen(true)}
+                onClick={() => setModePickerOpen(true)}
                 className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />

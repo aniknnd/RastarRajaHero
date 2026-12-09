@@ -19,6 +19,7 @@ import {
   type EnvironmentPresetId,
   type HudSnapshot,
   type InputState,
+  type PlayMode,
 } from './game/types';
 
 const INITIAL_HUD: HudSnapshot = {
@@ -92,6 +93,10 @@ const INITIAL_HUD: HudSnapshot = {
   bikeColor: 'black',
 };
 
+const START_SOUND_PLAYBACK_RATE = 0.85;
+const START_SOUND_VOLUME = 0.5;
+const startSoundSeenKey = (userId: string) => `dta_start_sound_seen_v1_${userId}`;
+
 export default function App() {
   const shellRef = useRef<HTMLElement | null>(null);
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -101,6 +106,8 @@ export default function App() {
   const startSoundPendingRef = useRef<Promise<boolean> | null>(null);
   const startSoundDisarmRef = useRef<(() => void) | null>(null);
   const startSoundArmedRef = useRef(false);
+  /** Chosen once per sign-in: first visit = hero_closed, every later visit = bikesound. */
+  const startSoundSrcRef = useRef(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   // A signed-in rider (or a persisted session) gates the whole game UI.
@@ -194,11 +201,15 @@ export default function App() {
     if (startSoundPendingRef.current) return startSoundPendingRef.current;
     const attempt = (() => {
       try {
-        const audio =
-          startAudioRef.current ??
-          new Audio(`${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`);
+        const audio = startAudioRef.current ?? new Audio(startSoundSrcRef.current);
         startAudioRef.current = audio;
-        audio.volume = 0.6;
+        // A different rider may have signed in since the element was created.
+        if (audio.src !== new URL(startSoundSrcRef.current, window.location.href).href) {
+          audio.src = startSoundSrcRef.current;
+        }
+        // Gentler on the ear: slower playback and a little quieter.
+        audio.playbackRate = START_SOUND_PLAYBACK_RATE;
+        audio.volume = START_SOUND_VOLUME;
         return audio.play().then(
           () => true,
           (error: unknown) => {
@@ -225,9 +236,25 @@ export default function App() {
 
   // Used for BOTH a fresh Google sign-in and an auto-login from a saved
   // session: try immediately, then fall back to the first real gesture.
-  const armStartSound = useCallback(() => {
+  // First entry for this rider plays only hero_closed; every later entry
+  // (settings changes, replays, next sessions) plays the bike sound instead.
+  const armStartSound = useCallback((rider: GoogleUser) => {
     if (startSoundArmedRef.current) return;
     startSoundArmedRef.current = true;
+
+    let seenBefore = false;
+    const key = startSoundSeenKey(rider.id);
+    try {
+      seenBefore = localStorage.getItem(key) === '1';
+      localStorage.setItem(key, '1');
+    } catch {
+      // Storage blocked - fall back to the first-entry sound for this session.
+    }
+    startSoundSrcRef.current = seenBefore
+      ? `${import.meta.env.BASE_URL}assets/start_sound/bikesound.mp3`
+      : `${import.meta.env.BASE_URL}assets/start_sound/heros_closed.mp3`;
+    // Force a fresh element so a previous rider's sound cannot leak through.
+    startAudioRef.current = null;
 
     void playStartSound().then((played) => {
       if (played) disarmStartSoundRetry();
@@ -262,14 +289,14 @@ export default function App() {
     const restored = loadStoredUser();
     if (restored) {
       logUserToDevTerminal(restored, 'session-restored');
-      armStartSound();
+      armStartSound(restored);
     }
   }, [armStartSound]);
 
   const handleSignIn = useCallback(
     (signedInUser: GoogleUser) => {
       setUser(signedInUser);
-      armStartSound();
+      armStartSound(signedInUser);
     },
     [armStartSound]
   );
@@ -285,6 +312,10 @@ export default function App() {
 
   const handleStart = useCallback(() => {
     engineRef.current?.startGame();
+  }, []);
+
+  const handleSelectPlayMode = useCallback((mode: PlayMode) => {
+    engineRef.current?.setPlayMode(mode);
   }, []);
 
   const handleExitToMenu = useCallback(() => {
@@ -455,6 +486,7 @@ export default function App() {
         motionActive={isMotionMode}
         motionStatus={hud.motionStatus}
         onStart={handleStart}
+        onSelectPlayMode={handleSelectPlayMode}
         onExitToMenu={handleExitToMenu}
         onToggleMute={handleToggleMute}
         onToggleSfxMute={handleToggleSfxMute}
