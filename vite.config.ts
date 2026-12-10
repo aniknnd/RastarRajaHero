@@ -96,6 +96,7 @@ export default defineConfig(() => {
     server: {
       port: 3005,
       host: true,
+      allowedHosts: ['ai.nitolniloy.com.bd'],
       // Forward /api/* to the standalone JSON API (npm run api, default :8787)
       // so the browser calls same-origin paths with no CORS setup.
       proxy: {
