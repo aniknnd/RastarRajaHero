@@ -696,7 +696,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   // === NILOY HERO SHOWROOM MODAL (SINGLE-PAGE BIKE-WISE BIKES + T-SHIRTS) ===
   if (hud.gameState === GameState.SHOWROOM) {
     return (
-      <div className="fixed inset-0 z-30 flex flex-col justify-between p-2.5 sm:p-4 bg-slate-950/68 pointer-events-auto overflow-y-auto">
+      <div className="fixed inset-0 z-30 flex flex-col justify-between p-2.5 sm:p-4 bg-slate-950/68 pointer-events-auto overflow-y-auto short-landscape:p-2">
         {/* Top Showroom Header */}
         <div className="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-slate-950 via-red-950/90 to-slate-950 border-2 border-amber-400 rounded-2xl px-3.5 py-2.5 shadow-2xl">
           <div className="flex items-center gap-2.5">
@@ -735,14 +735,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Same-page 4 Bike Cards — each bike paired 1-to-1 with its matching Rider T-Shirt */}
-        <div className="max-w-6xl w-full mx-auto my-auto pt-2.5 space-y-2.5">
+        <div className="max-w-6xl w-full mx-auto my-auto pt-2.5 space-y-2.5 short-landscape:space-y-1.5 short-landscape:pt-1">
           {showroomFeedback && (
             <div className="bg-amber-400 text-slate-950 border-2 border-slate-950 rounded-xl px-4 py-1.5 text-center font-bengali text-xs sm:text-sm font-extrabold shadow-lg">
               {showroomFeedback}
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 short-landscape:grid-cols-4 short-landscape:gap-1.5">
             {BIKE_ORDER.map((bikeId) => {
               const spec = BIKE_SPECS[bikeId];
               const pairedJersey = JERSEY_SPECS[spec.jerseyId];
@@ -766,7 +766,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                       handleBikeAction(bikeId);
                     }
                   }}
-                  className={`flex flex-col justify-between rounded-2xl p-3 shadow-2xl border-2 transition-colors ${
+                  className={`flex flex-col justify-between rounded-2xl p-3 shadow-2xl border-2 transition-colors short-landscape:p-2 ${
                     progressionLocked ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'
                   } ${
                     isEquipped
@@ -921,7 +921,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   if (hud.gameState === GameState.PAUSE) {
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 pointer-events-auto overflow-y-auto">
-        <div className="w-full max-w-sm bg-slate-950 border-2 border-amber-400 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3 text-center my-auto">
+        <div className="w-full max-w-sm bg-slate-950 border-2 border-amber-400 rounded-2xl p-4 sm:p-5 shadow-2xl space-y-3 text-center my-auto short-landscape:max-w-4xl short-landscape:space-y-2 short-landscape:p-3">
           <div>
             <div className="inline-block bg-amber-400 text-slate-950 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-md mb-1.5">
               বিরতি • PAUSED
@@ -935,7 +935,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {/* Audio controls: independent SFX + Music toggles */}
-          <div className="grid grid-cols-2 gap-2 text-left">
+          <div className="grid grid-cols-2 gap-2 text-left short-landscape:grid-cols-4">
             <button
               type="button"
               onClick={onToggleSfxMute}
@@ -973,7 +973,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 {ENVIRONMENT_PRESETS.find((e) => e.id === hud.environmentPreset)?.labelEn}
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5 short-landscape:grid-cols-8">
               {ENVIRONMENT_PRESETS.map((env) => {
                 const active = hud.environmentPreset === env.id;
                 return (
@@ -996,7 +996,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
 
           {/* Run stats */}
-          <div className="grid grid-cols-2 gap-2 text-left">
+          <div className="grid grid-cols-2 gap-2 text-left short-landscape:grid-cols-4">
             <div className="bg-slate-900 border border-slate-700 rounded-xl p-2 flex items-center justify-between">
               <span className="text-xs text-slate-300 font-bengali">স্কোর</span>
               <span className="text-sm font-bold tabular-nums text-white">{hud.score.toLocaleString()}</span>
@@ -1018,7 +1018,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <button
             type="button"
             onClick={onResumeGame}
-            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-base py-3.5 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-base py-3.5 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer short-landscape:py-2"
           >
             <Play className="w-5 h-5 fill-current" />
             <span className="font-bengali text-lg font-extrabold">চালিয়ে যান</span>
@@ -1028,7 +1028,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           <button
             type="button"
             onClick={() => onExitToMenu?.()}
-            className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base py-3 rounded-xl border-2 border-amber-400/60 shadow-lg cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-base py-3 rounded-xl border-2 border-amber-400/60 shadow-lg cursor-pointer short-landscape:py-2"
           >
             <LogOut className="w-5 h-5" />
             <span className="font-bengali text-lg font-extrabold">মেনুতে ফিরুন</span>
@@ -1060,7 +1060,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             onClick={() => setModePickerOpen(false)}
           >
             <div
-              className="relative w-full max-w-md rounded-2xl border-2 border-amber-400/70 bg-slate-950/95 p-4 sm:p-5 shadow-[0_30px_90px_rgba(0,0,0,0.85)]"
+              className="relative w-full max-w-md rounded-2xl border-2 border-amber-400/70 bg-slate-950/95 p-4 sm:p-5 shadow-[0_30px_90px_rgba(0,0,0,0.85)] short-landscape:max-w-4xl short-landscape:p-3"
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -1078,7 +1078,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 Choose play mode · then the trailer plays
               </p>
 
-              <div className="mt-3 grid gap-2">
+              <div className="mt-3 grid gap-2 short-landscape:grid-cols-2 short-landscape:gap-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -1086,16 +1086,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     setModePickerOpen(false);
                     setTrailerOpen(true);
                   }}
-                  className="w-full rounded-xl border-2 border-red-400/60 bg-red-950/45 px-3 py-3 text-left shadow-lg cursor-pointer hover:border-red-300"
+                  className="w-full rounded-xl border-2 border-red-400/60 bg-red-950/45 px-3 py-3 text-left shadow-lg cursor-pointer hover:border-red-300 short-landscape:py-2"
                 >
                   <span className="flex items-center gap-2">
                     <Shield className="w-5 h-5 shrink-0 text-red-300" />
                     <span>
                       <span className="block font-bengali text-base font-extrabold text-white">
-                        পুলিশ · সব অ্যাক্টিভিটি
+                        মামা ভাগিনার খেলা
                       </span>
                       <span className="block text-[11px] font-bold uppercase tracking-wider text-amber-200">
-                        Police · All activity
+                        Mama Vaginar khela
                       </span>
                     </span>
                   </span>
@@ -1111,16 +1111,16 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     setModePickerOpen(false);
                     setTrailerOpen(true);
                   }}
-                  className="w-full rounded-xl border-2 border-emerald-400/60 bg-emerald-950/40 px-3 py-3 text-left shadow-lg cursor-pointer hover:border-emerald-300"
+                  className="w-full rounded-xl border-2 border-emerald-400/60 bg-emerald-950/40 px-3 py-3 text-left shadow-lg cursor-pointer hover:border-emerald-300 short-landscape:py-2"
                 >
                   <span className="flex items-center gap-2">
                     <Compass className="w-5 h-5 shrink-0 text-emerald-300" />
                     <span>
                       <span className="block font-bengali text-base font-extrabold text-white">
-                        ট্রাফিক · রাইডার একা রাস্তায়
+                        একা খেলুন, শহর ঘুরে দেখুন
                       </span>
                       <span className="block text-[11px] font-bold uppercase tracking-wider text-emerald-200">
-                        Traffic · Empty road
+                        Play alone and explore the city
                       </span>
                     </span>
                   </span>
@@ -1134,12 +1134,12 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         )}
         {rulesOpen && (
           <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={() => setRulesOpen(false)}>
-            <div className="relative w-full max-w-sm sm:max-w-lg md:max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900/95 p-4 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.8)]" onClick={(e) => e.stopPropagation()}>
+            <div className="relative w-full max-w-sm sm:max-w-lg md:max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-slate-900/95 p-4 sm:p-6 shadow-[0_30px_90px_rgba(0,0,0,0.8)] short-landscape:max-w-5xl short-landscape:max-h-[92vh] short-landscape:p-3" onClick={(e) => e.stopPropagation()}>
               <button type="button" onClick={() => setRulesOpen(false)} className="absolute top-3 right-3 text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
               <h2 className="font-bengali text-xl font-extrabold text-amber-300 mb-4">খেলার নিয়ম · Rules</h2>
-              <ul className="font-bengali space-y-2 text-sm text-slate-200 list-disc pl-5">
+              <ul className="font-bengali space-y-2 text-sm text-slate-200 list-disc pl-5 short-landscape:grid short-landscape:grid-cols-2 short-landscape:gap-x-6 short-landscape:gap-y-1 short-landscape:space-y-0 short-landscape:text-xs">
                 <li>ঢাকার রাস্তায় বাম লেন ধরে ছুটুন—১০+ গাড়ি চুরমারে পুলিশ ও ৩০+ গাড়িতে হেলিকপ্টার নামবে!</li>
                 <li>ঢাকার বাম লেনের নিয়ম: বাম লেন দিয়ে সামনে এগোন, ডান পাশে বিপরীত দিকের গাড়ি। রাস্তার মোড়, ফ্লাইওভার ও পাশের এলাকাগুলো ঘুরে দেখুন!</li>
                 <li>W/↑ চালান, S/↓ ব্রেক, A/D স্টিয়ার।</li>
@@ -1189,7 +1189,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {/* Rotating light rays behind the title */}
             <div
               aria-hidden="true"
-              className="intro-rays absolute left-1/2 top-1/2 h-[140vmax] w-[140vmax] -translate-x-1/2 -translate-y-1/2 opacity-30"
+              className="intro-rays absolute left-1/2 top-1/2 h-[140vmax] w-[140vmax] -translate-x-1/2 -translate-y-1/2 opacity-30 short-landscape:h-[80vh] short-landscape:w-[80vh]"
               style={{
                 background:
                   'repeating-conic-gradient(from 0deg, rgba(251,191,36,0.14) 0deg 6deg, transparent 6deg 18deg)',
@@ -1199,8 +1199,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             />
 
             {/* Centered title block */}
-            <div className="relative flex flex-col items-center gap-3 sm:gap-4 px-6 text-center">
-              <div className="intro-title relative w-full max-w-[460px]">
+            <div className="relative flex flex-col items-center gap-3 sm:gap-4 px-6 text-center short-landscape:gap-1.5 short-landscape:px-4">
+              <div className="intro-title relative w-full max-w-[460px] short-landscape:max-w-[300px]">
                 {/* Gold shimmer sweep across the lockup */}
                 <div
                   aria-hidden="true"
@@ -1211,14 +1211,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
               {/* Decorative gold divider */}
               <div className="intro-line flex items-center gap-2">
-                <span className="block h-px w-12 sm:w-20 bg-gradient-to-r from-transparent to-amber-300/90" />
+                <span className="block h-px w-12 sm:w-20 bg-gradient-to-r from-transparent to-amber-300/90 short-landscape:w-10" />
                 <span className="block h-1.5 w-1.5 rotate-45 bg-amber-300" />
-                <span className="block h-px w-12 sm:w-20 bg-gradient-to-l from-transparent to-amber-300/90" />
+                <span className="block h-px w-12 sm:w-20 bg-gradient-to-l from-transparent to-amber-300/90 short-landscape:w-10" />
               </div>
 
               {/* Exclusive byline with soft glow */}
               <div className="intro-glow">
-                <span className="intro-letter inline-block font-arcade text-sm sm:text-xl font-bold uppercase tracking-[0.32em] text-amber-200 drop-shadow-[0_0_16px_rgba(251,191,36,0.65)]">
+                <span className="intro-letter inline-block font-arcade text-sm sm:text-xl font-bold uppercase tracking-[0.32em] text-amber-200 drop-shadow-[0_0_16px_rgba(251,191,36,0.65)] short-landscape:text-xs">
                   Powered By Bhai Brothers
                 </span>
               </div>
@@ -1227,11 +1227,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {/* Cinematic letterbox bars */}
             <div
               aria-hidden="true"
-              className="intro-bar-top absolute inset-x-0 top-0 h-[9vh] bg-black"
+              className="intro-bar-top absolute inset-x-0 top-0 h-[9vh] bg-black short-landscape:h-[4vh]"
             />
             <div
               aria-hidden="true"
-              className="intro-bar-bottom absolute inset-x-0 bottom-0 h-[9vh] bg-black"
+              className="intro-bar-bottom absolute inset-x-0 bottom-0 h-[9vh] bg-black short-landscape:h-[4vh]"
             />
           </div>
         )}
@@ -1241,20 +1241,20 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           className="fixed inset-0 bg-gradient-to-b from-slate-950/45 via-slate-950/35 to-slate-950/90 pointer-events-none"
         />
         <div
-          className={`relative min-h-full flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] ${
+          className={`relative min-h-full flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] short-landscape:flex-row short-landscape:items-center short-landscape:gap-4 short-landscape:p-2 short-landscape:pl-[max(0.5rem,env(safe-area-inset-left,0px))] short-landscape:pr-[max(0.5rem,env(safe-area-inset-right,0px))] short-landscape:pb-2 ${
             introDone ? 'menu-content-in' : 'opacity-0'
           }`}
         >
           {/* Top bar: Best Score + Audio Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pointer-events-auto shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pointer-events-auto shrink-0 short-landscape:flex-col short-landscape:items-start short-landscape:gap-2">
+          <div className="flex flex-wrap items-center gap-2 short-landscape:flex-col short-landscape:items-start">
             {/* Bhai Brothers logo — transparent, top-left of the front page */}
             <img
               src={`${import.meta.env.BASE_URL}assets/coverphoto/bhaibrotherslogo.webp`}
               alt="Bhai Brothers"
               aria-label="Bhai Brothers"
               draggable={false}
-              className="h-9 sm:h-12 w-auto max-w-[34vw] object-contain select-none pointer-events-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+              className="h-9 sm:h-12 w-auto max-w-[34vw] object-contain select-none pointer-events-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] short-landscape:h-8 short-landscape:max-w-[130px]"
             />
             <div className="flex items-center gap-1.5 bg-slate-950/88 border border-amber-400/55 px-2.5 py-1.5 rounded-xl shadow-lg">
               <Trophy className="w-3.5 h-3.5 text-amber-400" />
@@ -1279,9 +1279,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Center Title & Play Card */}
-          <div className="my-auto w-full max-w-lg mx-auto pointer-events-auto">
+          <div className="my-auto w-full max-w-lg mx-auto pointer-events-auto short-landscape:max-w-[min(68vw,900px)]">
             {/* Front-page teaser: upcoming 160 cc 4V Carbon bike (menu-only preview) */}
-            <div className="mb-2.5 flex justify-center px-2">
+            <div className="mb-2.5 flex justify-center px-2 short-landscape:hidden">
               <div className="flex w-full items-center gap-2 rounded-xl border border-amber-300/55 bg-slate-950/85 px-2 py-1.5 shadow-[0_0_18px_rgba(251,191,36,0.25)] sm:px-3">
                 <div className="w-24 shrink-0 sm:w-32">
                   <CarbonBikePreviewSVG />
@@ -1297,14 +1297,14 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             </div>
 
-            <div className="mx-auto w-full max-w-[300px] sm:max-w-[440px]">
+            <div className="mx-auto w-full max-w-[300px] sm:max-w-[440px] short-landscape:hidden">
               <TitleLockupSVG />
             </div>
 
             <div
               ref={menuZoom.cardRef}
               style={{ zoom: menuZoom.zoom, touchAction: 'pan-x pan-y' }}
-              className="w-full bg-slate-950/90 border-2 border-amber-400/60 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2 sm:space-y-2.5"
+              className="w-full bg-slate-950/90 border-2 border-amber-400/60 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2 sm:space-y-2.5 short-landscape:space-y-1 short-landscape:p-2"
             >
             <CardZoomBar
               zoom={menuZoom.zoom}
@@ -1315,7 +1315,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             {/* Top 5 leaderboard (shown at start) */}
             <TopScoresStrip scores={hud.topScores} />
             {/* Smash-Everything + Showroom */}
-            <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100">
+            <div className="flex items-center gap-2 bg-red-950/80 border border-amber-400/50 rounded-xl px-2.5 py-1.5 sm:py-2 text-[11px] sm:text-[13px] text-amber-100 short-landscape:py-0.5 short-landscape:text-[10px]">
               <Skull className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="font-bengali font-semibold leading-snug">
                 প্রতি রাইডের স্কোর ৫০,০০০ / ২,০০,০০০ / ৩,০০,০০০ হলে পরের বাইক আনলক হবে।
@@ -1326,7 +1326,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                className="flex items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-amber-400/60 bg-slate-900/90 px-3 py-2 text-amber-200 shadow-lg"
+                  className="flex items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-amber-400/60 bg-slate-900/90 px-3 py-2 text-amber-200 shadow-lg short-landscape:min-h-8 short-landscape:py-1"
               >
                 <Users className="w-5 h-5" />
                 <span className="text-left">
@@ -1340,7 +1340,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 type="button"
                 disabled
                 aria-disabled="true"
-                className="flex cursor-not-allowed items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-slate-600/70 bg-slate-900/70 px-3 py-2 text-slate-400 shadow-lg opacity-80"
+                  className="flex cursor-not-allowed items-center justify-center gap-2 min-h-12 rounded-xl border-2 border-slate-600/70 bg-slate-900/70 px-3 py-2 text-slate-400 shadow-lg opacity-80 short-landscape:min-h-8 short-landscape:py-1"
               >
                 <Users className="w-5 h-5" />
                 <span className="text-left">
@@ -1354,7 +1354,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             </div>
 
             {/* Bike Selection — directly under Single Player / Multi Player */}
-            <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2">
+            <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-3 py-2 space-y-2 short-landscape:px-2 short-landscape:py-1 short-landscape:space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11px] text-slate-400 font-bengali">
@@ -1380,7 +1380,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                   </span>
                   <span className="text-slate-400 font-semibold">{hud.unlockedBikes.length}/4 আনলক</span>
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-5 gap-1.5 short-landscape:grid-cols-6 short-landscape:gap-1">
                   {BIKE_ORDER.map((bikeId) => {
                     const spec = BIKE_SPECS[bikeId];
                     const isOwned = hud.unlockedBikes.includes(bikeId);
@@ -1408,7 +1408,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                                 : 'bg-slate-950/75 border-slate-700'
                         }`}
                       >
-                        <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8" />
+                        <JerseyPreviewSVG jerseyId={spec.jerseyId} className="w-9 h-8 short-landscape:w-7 short-landscape:h-5" />
                         <span className="w-full mt-0.5 rounded-md bg-slate-950/75 border border-slate-700 px-1 py-0.5">
                           <span className="block text-[10px] font-extrabold text-white leading-tight">
                             {spec.ccLabel}
@@ -1442,7 +1442,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                     title="160 cc 4V Carbon - Coming Soon"
                     className="flex cursor-not-allowed flex-col items-center rounded-lg border border-amber-300/40 bg-amber-950/30 px-1 py-1 text-center opacity-80"
                   >
-                    <CarbonBikePreviewSVG className="w-10 h-8" />
+                    <CarbonBikePreviewSVG className="w-10 h-8 short-landscape:w-8 short-landscape:h-5" />
                     <span className="w-full mt-0.5 rounded-md bg-slate-950/75 border border-amber-300/30 px-1 py-0.5">
                       <span className="block text-[10px] font-extrabold text-amber-200 leading-tight">160cc</span>
                       <span className="block text-[9px] font-bold uppercase tracking-wide text-slate-300 leading-tight truncate">
@@ -1464,7 +1464,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={() => setModePickerOpen(true)}
-                className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-red-600 via-red-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-amber-200 shadow-lg transition-transform cursor-pointer short-landscape:py-1"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span className="font-bengali text-xs sm:text-sm font-extrabold">চালান</span>
@@ -1475,7 +1475,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={onStart}
-                className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-emerald-600 to-sky-500 hover:from-emerald-500 hover:to-sky-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-emerald-200 shadow-lg transition-transform cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-gradient-to-r from-emerald-600 to-sky-500 hover:from-emerald-500 hover:to-sky-400 active:scale-[0.98] text-white font-bold text-xs sm:text-sm tracking-wider py-2 sm:py-2.5 px-3 rounded-xl border-2 border-emerald-200 shadow-lg transition-transform cursor-pointer short-landscape:py-1"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span className="font-bengali text-xs sm:text-sm font-extrabold">সরাসরি খেলুন</span>
@@ -1486,22 +1486,22 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               <button
                 type="button"
                 onClick={() => setSettingsOpen(true)}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm sm:text-base tracking-wider py-2.5 sm:py-3 px-4 sm:px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm sm:text-base tracking-wider py-2.5 sm:py-3 px-4 sm:px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer short-landscape:w-auto short-landscape:flex-1 short-landscape:py-1.5 short-landscape:px-2"
               >
                 <Settings className="w-5 h-5" />
-                <span className="font-bengali text-lg sm:text-xl font-extrabold">সেটিংস</span>
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80">
+                <span className="font-bengali text-lg sm:text-xl font-extrabold short-landscape:text-sm">সেটিংস</span>
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80 short-landscape:text-[9px]">
                   (Settings)
                 </span>
               </button>
               <button
                 type="button"
                 onClick={() => setRulesOpen(true)}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm sm:text-base tracking-wider py-2.5 sm:py-3 px-4 sm:px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 active:scale-[0.98] text-amber-200 font-bold text-sm sm:text-base tracking-wider py-2.5 sm:py-3 px-4 sm:px-5 rounded-xl border-2 border-amber-400/60 shadow-lg transition-transform cursor-pointer short-landscape:w-auto short-landscape:flex-1 short-landscape:py-1.5 short-landscape:px-2"
               >
                 <BookOpen className="w-5 h-5" />
-                <span className="font-bengali text-lg sm:text-xl font-extrabold">নিয়ম</span>
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80">
+                <span className="font-bengali text-lg sm:text-xl font-extrabold short-landscape:text-sm">নিয়ম</span>
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-widest text-amber-100/80 short-landscape:text-[9px]">
                   (Rules)
                 </span>
               </button>
@@ -1511,8 +1511,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
         {/* Settings Modal */}
         {settingsOpen && (
-          <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-slate-950/80 p-3 sm:p-6 pointer-events-auto overflow-y-auto">
-            <div className="w-full max-w-lg bg-slate-950/95 border-2 border-amber-400/70 rounded-2xl shadow-2xl">
+          <div className="fixed inset-0 z-40 flex items-start sm:items-center justify-center bg-slate-950/80 p-3 sm:p-6 pointer-events-auto overflow-y-auto short-landscape:p-2">
+            <div className="w-full max-w-lg bg-slate-950/95 border-2 border-amber-400/70 rounded-2xl shadow-2xl short-landscape:max-w-5xl">
               {/* Header */}
               <div className="flex items-center justify-between gap-2 bg-gradient-to-r from-slate-950 via-red-950/90 to-slate-950 border-b-2 border-amber-400/70 rounded-t-2xl px-3.5 py-2.5">
                 <div className="flex items-center gap-2.5">
@@ -1536,7 +1536,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 </button>
               </div>
 
-              <div className="p-3 sm:p-4 space-y-2.5">
+              <div className="p-3 sm:p-4 space-y-2.5 short-landscape:grid short-landscape:grid-cols-2 short-landscape:gap-2 short-landscape:space-y-0 short-landscape:p-2">
                 {/* Weather / Time of day */}
                 <div className="bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2">
                   <div className="flex items-center justify-between text-[11px] mb-1.5">
@@ -1641,7 +1641,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(false)}
-                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-base py-3 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-bold text-base py-3 rounded-xl border-2 border-emerald-200 shadow-lg cursor-pointer short-landscape:col-span-2 short-landscape:py-1.5"
                 >
                   <CheckCircle2 className="w-5 h-5" />
                   <span className="font-bengali text-lg font-extrabold">সংরক্ষণ করুন</span>
@@ -1673,7 +1673,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const speedMeterColor = hud.feverActive ? '#fbbf24' : speedMeterProgress > 0.8 ? '#fb7185' : '#38bdf8';
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none p-2 sm:p-3.5">
+    <div className="fixed inset-0 z-20 pointer-events-none p-2 sm:p-3.5 short-landscape:p-1.5">
       {/* Subtle high-speed / Raja Fever perimeter glow */}
       {hud.gameState === GameState.PLAYING && (hud.speedKmh > 105 || hud.feverActive) && (
         <div
@@ -1711,7 +1711,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           aria-valuenow={Math.round(speedMeterProgress * 100)}
           aria-valuetext={`${hud.speedKmh} km/h`}
         >
-          <div className="relative h-[76px] w-[140px] select-none sm:scale-110">
+          <div className="relative h-[76px] w-[140px] select-none sm:scale-110 short-landscape:h-[54px] short-landscape:w-[100px] short-landscape:scale-100">
             <svg viewBox="0 0 140 80" className="absolute inset-0 h-full w-full" aria-hidden="true">
               <path
                 d="M 18 70 A 52 52 0 0 1 122 70"
@@ -1755,8 +1755,8 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 );
               })}
             </svg>
-            <div className="absolute inset-x-0 top-[34px] flex flex-col items-center leading-none">
-              <span className="font-arcade text-3xl sm:text-4xl font-bold tabular-nums tracking-tight text-white/80 drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]">
+            <div className="absolute inset-x-0 top-[34px] flex flex-col items-center leading-none short-landscape:top-[24px]">
+              <span className="font-arcade text-3xl sm:text-4xl font-bold tabular-nums tracking-tight text-white/80 drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)] short-landscape:text-2xl">
                 {hud.speedKmh}
               </span>
               <span className="mt-0.5 font-arcade text-[8px] font-semibold tracking-[0.18em] text-white/55">
@@ -1769,7 +1769,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
 
       {/* Top Perimeter Row */}
       {hud.gameState === GameState.PLAYING && affordableUpgradeBike && hud.affordableNextBikeId && (
-        <div className="pointer-events-auto fixed inset-x-0 top-[calc(max(0.35rem,env(safe-area-inset-top,0px))+74px)] z-30 flex justify-center px-2">
+        <div className="pointer-events-auto fixed inset-x-0 top-[calc(max(0.35rem,env(safe-area-inset-top,0px))+74px)] z-30 flex justify-center px-2 short-landscape:top-[calc(max(0.35rem,env(safe-area-inset-top,0px))+54px)]">
           <div className="flex items-center gap-2 bg-slate-950/92 border-2 border-amber-400 rounded-xl px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] max-w-md">
             <div className="w-9 h-8 rounded-lg bg-slate-900 border border-slate-700 p-0.5 shrink-0 flex items-center justify-center">
               <JerseyPreviewSVG jerseyId={affordableUpgradeBike.jerseyId} className="w-full h-full" />
@@ -1800,7 +1800,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           </div>
         </div>
       )}
-      <div className="relative z-10 flex items-start justify-between gap-1.5 sm:gap-3 pt-[env(safe-area-inset-top,0px)]">
+      <div className="relative z-10 flex items-start justify-between gap-1.5 sm:gap-3 pt-[env(safe-area-inset-top,0px)] short-landscape:pl-[env(safe-area-inset-left,0px)] short-landscape:pr-[env(safe-area-inset-right,0px)]">
         {/* Top-Left: Compact Score, Active Bike/Zone, Combo & Mission */}
         <div className="flex flex-col gap-1 max-w-[42%] sm:max-w-[244px]">
           <div className="bg-slate-950/82 border border-amber-400/50 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow-md">
@@ -1924,7 +1924,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         </div>
 
         {/* Desktop Top-Center Dock: keeps center canvas clean below upper-middle speed number */}
-        <div className="hidden sm:flex flex-col items-center gap-1 max-w-sm text-center pt-12">
+        <div className="hidden sm:flex flex-col items-center gap-1 max-w-sm text-center pt-12 short-landscape:pt-6">
           {hud.latestPopup && (
             <div
               className={`rounded-lg px-3 py-1 shadow-md border ${
@@ -2238,11 +2238,11 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* === GAME OVER MODAL === */}
       {hud.gameState === GameState.GAME_OVER && (
         <div className="fixed inset-0 z-40 bg-slate-950/75 pointer-events-auto overflow-auto overscroll-contain">
-          <div className="min-h-full flex p-3 sm:p-4">
+          <div className="min-h-full flex p-3 sm:p-4 short-landscape:p-2">
             <div
               ref={gameOverZoom.cardRef}
               style={{ zoom: gameOverZoom.zoom, touchAction: 'pan-x pan-y' }}
-              className="w-full max-w-lg bg-slate-950 border-2 border-amber-400 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2 text-center m-auto"
+              className="w-full max-w-lg bg-slate-950 border-2 border-amber-400 rounded-2xl p-3 sm:p-4 shadow-2xl space-y-2 text-center m-auto short-landscape:max-w-5xl short-landscape:space-y-1 short-landscape:p-2"
             >
               <CardZoomBar
                 zoom={gameOverZoom.zoom}
@@ -2297,7 +2297,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2 text-left">
+            <div className="grid grid-cols-2 gap-2 text-left short-landscape:grid-cols-4">
               <div className="bg-slate-900 border border-slate-700 rounded-xl p-2 col-span-2">
                 <div className="flex items-baseline justify-between gap-2">
                   <div className="text-[9px] uppercase text-slate-400 font-bold">

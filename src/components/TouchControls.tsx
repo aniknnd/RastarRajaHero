@@ -242,7 +242,7 @@ const SteeringRocker: React.FC<SteeringRockerProps> = ({ steerSize, onControlCha
       onPointerUp={handlePointerUpOrCancel}
       onPointerCancel={handlePointerUpOrCancel}
       onContextMenu={(e) => e.preventDefault()}
-      className="col-span-2 grid grid-cols-2 place-items-center gap-x-2.5 sm:gap-x-4 touch-none select-none"
+      className="col-span-2 grid grid-cols-2 place-items-center gap-x-2.5 sm:gap-x-4 touch-none select-none short-landscape:gap-x-2 short-landscape:gap-y-1.5"
       role="group"
       aria-label="Slideable Left and Right Steering Buttons"
     >
@@ -255,7 +255,7 @@ const SteeringRocker: React.FC<SteeringRockerProps> = ({ steerSize, onControlCha
           activeSide === 'left' ? pressedClass : idleClass
         }`}
       >
-        <ChevronLeft className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3]" />
+        <ChevronLeft className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3] short-landscape:w-6 short-landscape:h-6" />
       </button>
 
       <button
@@ -267,7 +267,7 @@ const SteeringRocker: React.FC<SteeringRockerProps> = ({ steerSize, onControlCha
           activeSide === 'right' ? pressedClass : idleClass
         }`}
       >
-        <ChevronRight className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3]" />
+        <ChevronRight className="w-8 h-8 sm:w-10 sm:h-10 stroke-[3] short-landscape:w-6 short-landscape:h-6" />
       </button>
     </div>
   );
@@ -600,9 +600,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     processor.pointerUp(e.pointerId);
   };
 
-  const steerSize = 'w-14 h-14 min-[390px]:w-16 min-[390px]:h-16 sm:w-[74px] sm:h-[74px]';
-  const actionSize = 'w-14 h-14 min-[390px]:w-16 min-[390px]:h-16 sm:w-[74px] sm:h-[74px]';
-  const secondarySize = 'w-13 h-13 min-[390px]:w-14 min-[390px]:h-14 sm:w-[64px] sm:h-[64px]';
+  const steerSize = 'w-14 h-14 min-[390px]:w-16 min-[390px]:h-16 sm:w-[74px] sm:h-[74px] short-landscape:w-12 short-landscape:h-12';
+  const actionSize = 'w-14 h-14 min-[390px]:w-16 min-[390px]:h-16 sm:w-[74px] sm:h-[74px] short-landscape:w-12 short-landscape:h-12';
+  const secondarySize = 'w-13 h-13 min-[390px]:w-14 min-[390px]:h-14 sm:w-[64px] sm:h-[64px] short-landscape:w-11 short-landscape:h-11';
 
   return (
     <>
@@ -647,7 +647,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
         />
 
         {!motionOnlyBrake && speedKmh < 12 && !isHoldingRide && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-36 sm:bottom-10 flex justify-center px-4">
+          <div className="pointer-events-none absolute inset-x-0 bottom-36 sm:bottom-10 flex justify-center px-4 short-landscape:bottom-20">
             <div className="rounded-lg bg-slate-950/75 border border-emerald-400/45 px-3.5 py-1.5 text-center shadow-lg">
               <div className="font-bengali text-[11px] sm:text-xs font-bold text-emerald-200">
                 চেপে ধরে ডানে-বামে সোয়াইপ করে স্টিয়ার · উপরে সোয়াইপ বুস্ট
@@ -658,7 +658,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       </div>
 
       {/* Corner Controls Layer */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between px-3 sm:px-6 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))]">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-end justify-between px-3 sm:px-6 pb-[max(0.85rem,env(safe-area-inset-bottom,0px))] short-landscape:px-3 short-landscape:pb-[max(0.35rem,env(safe-area-inset-bottom,0px))]">
         {/* Bottom-Left: BOOST & HORN paired directly above slideable Left / Right Steering Rocker */}
         <div className="pointer-events-auto">
           {motionOnlyBrake ? (
@@ -692,7 +692,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 place-items-center gap-x-2.5 sm:gap-x-4 gap-y-2.5 sm:gap-y-3">
+            <div className="grid grid-cols-2 place-items-center gap-x-2.5 sm:gap-x-4 gap-y-2.5 sm:gap-y-3 short-landscape:gap-x-2 short-landscape:gap-y-1.5">
               <CircleHoldButton
                 control="boost"
                 ariaLabel="Boost"
@@ -729,7 +729,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             className={`${actionSize} bg-slate-950/50 border-white/55 text-white/95 shadow-[0_4px_16px_rgba(0,0,0,0.45)]`}
             activeClassName={`${actionSize} bg-red-500 border-white text-white shadow-[0_0_22px_rgba(239,68,68,0.9)]`}
           >
-            <BrakeLeverIcon className="w-8 h-8 sm:w-10 sm:h-10" />
+            <BrakeLeverIcon className="w-8 h-8 sm:w-10 sm:h-10 short-landscape:w-7 short-landscape:h-7" />
           </CircleHoldButton>
         </div>
       </div>

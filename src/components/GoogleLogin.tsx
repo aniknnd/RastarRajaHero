@@ -98,28 +98,28 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
       <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-amber-500/20 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-40 -right-24 h-[28rem] w-[28rem] rounded-full bg-red-600/20 blur-3xl" />
 
-      <div className="relative w-full max-w-md px-4">
+      <div className="relative w-full max-w-md px-4 short-landscape:max-w-2xl">
         {/* Brand header */}
-        <div className="mb-6 flex flex-col items-center text-center">
+        <div className="mb-6 flex flex-col items-center text-center short-landscape:mb-2">
           <div className="relative">
             <div className="absolute inset-0 rounded-3xl bg-amber-400/30 blur-xl" />
             <img
               src={`${import.meta.env.BASE_URL}assets/coverphoto/bhaibrotherslogo.webp`}
               alt="Bhai Brothers"
               draggable={false}
-              className="relative h-20 w-auto select-none drop-shadow-[0_6px_20px_rgba(0,0,0,0.6)] sm:h-24"
+              className="relative h-20 w-auto select-none drop-shadow-[0_6px_20px_rgba(0,0,0,0.6)] sm:h-24 short-landscape:h-12"
             />
           </div>
           <p className="mt-3 text-xs font-bold uppercase tracking-[0.3em] text-amber-300/80">
             Bhai Brothers
           </p>
-          <h1 className="font-bengali mt-1 text-2xl font-extrabold text-white sm:text-3xl">
+          <h1 className="font-bengali mt-1 text-2xl font-extrabold text-white sm:text-3xl short-landscape:text-xl">
             DTA — দেশে থাকি আমি
           </h1>
         </div>
 
         {/* Card */}
-        <div className="overflow-hidden rounded-3xl border border-amber-400/25 bg-slate-900/75 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.7)] backdrop-blur-md sm:p-8">
+        <div className="overflow-hidden rounded-3xl border border-amber-400/25 bg-slate-900/75 p-6 shadow-[0_30px_90px_rgba(0,0,0,0.7)] backdrop-blur-md sm:p-8 short-landscape:p-3">
           <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-amber-400 to-transparent" />
 
           {/* Google sign-in */}
@@ -158,12 +158,12 @@ export function GoogleLogin({ onSuccess }: GoogleLoginProps) {
           )}
 
           {/* Trust footer */}
-          <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-slate-400">
+          <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-slate-400 short-landscape:mt-2">
             <span className="font-bengali">Bhai Brothers · নিরাপদ লগইন</span>
           </div>
         </div>
 
-        <p className="font-bengali mt-5 text-center text-xs text-slate-500">
+        <p className="font-bengali mt-5 text-center text-xs text-slate-500 short-landscape:mt-2">
           DTA — Deshe Thaki Ami · Powered by Bhai Brothers
         </p>
       </div>

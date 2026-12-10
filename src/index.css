@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Width-only breakpoints (sm/md/lg) treat a landscape phone like a narrow
+   tablet. This variant adds height awareness so overlays can go wide + short. */
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 620px));
+
 @layer base {
   html,
   body,

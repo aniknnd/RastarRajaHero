@@ -25,7 +25,6 @@ const AUDIO_PATHS = {
   pedHit: `${import.meta.env.BASE_URL}assets/aistudio/ped_hit_7cd56047.mp3`,
   fuelVoice: `${import.meta.env.BASE_URL}assets/aistudio/fuel_voice.mp3`,
   smash1: `${import.meta.env.BASE_URL}assets/aistudio/smash_6ba140df.mp3`,
-  smash2: `${import.meta.env.BASE_URL}assets/aistudio/smash2_93873c2b.mp3`,
   smash3: `${import.meta.env.BASE_URL}assets/aistudio/smash3_f2919cb0.mp3`,
   policeComing: `${import.meta.env.BASE_URL}assets/aistudio/police_coming_sound_7d87293b.mp3`,
   bikeHorn: `${import.meta.env.BASE_URL}assets/aistudio/bike_horn.mp3`,
@@ -187,10 +186,12 @@ export class GameAudio {
   private lastRefuelBeep = 0;
   private lastAnnouncementMs = 0;
   private announcementPlayedThisRide = false;
-  private smashIndex = 0;
-  private policeVoiceIndex = 0;
-  private riderShoutIndex = 0;
-  private riderCrashIndex = 0;
+  private smashIndex = -1;
+  private smashClipEndsAtMs = 0;
+  private smashVoiceEndsAtMs = 0;
+  private policeVoiceIndex = -1;
+  private riderShoutIndex = -1;
+  private riderCrashIndex = -1;
 
   // --- Sound pacing layer: keep EVERY sound available, but stop them from
   // --- hammering over and over. Short synth "feedback" bursts stay instant;
@@ -204,6 +205,14 @@ export class GameAudio {
     if (last !== undefined && nowMs - last < gapMs) return false;
     this.sfxLastMs.set(key, nowMs);
     return true;
+  }
+
+  /** Pick a random clip, never repeating the one that just played. */
+  private pickClipIndex(poolLength: number, lastIndex: number): number {
+    if (poolLength <= 1) return 0;
+    if (lastIndex < 0) return Math.floor(Math.random() * poolLength);
+    const next = Math.floor(Math.random() * (poolLength - 1));
+    return next >= lastIndex ? next + 1 : next;
   }
 
   constructor() {
@@ -812,13 +821,39 @@ export class GameAudio {
       }
     }
     this.voiceClipCount = 0;
+    this.smashVoiceEndsAtMs = 0;
   }
 
-  private playMp3Clip(path: string, volume = 0.3, priority = 60, maxWaitMs = 6000): void {
+  /**
+   * Only one smash-reaction line may speak at a time. Rider shouts and the
+   * accident announcement used to fire together with the impact clip and each
+   * other, which buried the smash under 2-3 voices.
+   */
+  private claimSmashVoice(path: string, gapKey?: string, gapMs = 0): boolean {
+    const nowMs = performance.now();
+    if (nowMs < this.smashVoiceEndsAtMs || this.voiceClipCount > 0) return false;
+    if (gapKey) {
+      const last = this.sfxLastMs.get(gapKey);
+      if (last !== undefined && nowMs - last < gapMs) return false;
+      this.sfxLastMs.set(gapKey, nowMs);
+    }
+    const el = this.voiceCache.get(path);
+    const durationMs = el && Number.isFinite(el.duration) ? el.duration * 1000 : 2200;
+    this.smashVoiceEndsAtMs = nowMs + Math.min(Math.max(durationMs + 200, 1200), 5000);
+    return true;
+  }
+
+  private playMp3Clip(
+    path: string,
+    volume = 0.3,
+    priority = 60,
+    maxWaitMs = 6000,
+    laneKey = path
+  ): void {
     const base = this.sfxCache.get(path);
     if (!base) return;
 
-    this.enqueueSfx(path, priority, (done) => {
+    this.enqueueSfx(laneKey, priority, (done) => {
       base.currentTime = 0;
       base.volume = volume;
       this.activeSfxClip = base;
@@ -1034,14 +1069,23 @@ export class GameAudio {
   }
 
   public playSmash(): void {
-    // Smashing a crowd must not machine-gun 2-3 clips back-to-back. A tiny
-    // breather between clips keeps it punchy instead of harsh, while letting
-    // bursts still sound livelier than a hard per-frame cap.
+    // A crowd can wreck 2-3 vehicles in the same instant. Play ONE impact clip
+    // and drop the rest, so a smash stays punchy instead of becoming a pile-up
+    // of overlapping sound. The breather follows the clip's real duration.
+    const nowMs = performance.now();
+    if (nowMs < this.smashClipEndsAtMs) return;
     if (!this.sfxGapOk('smash', SMASH_BREAK_MS)) return;
-    const smashClips = [AUDIO_PATHS.smash1, AUDIO_PATHS.smash2, AUDIO_PATHS.smash3];
-    const clip = smashClips[this.smashIndex % smashClips.length];
-    this.smashIndex = (this.smashIndex + 1) % smashClips.length;
-    this.playMp3Clip(clip, 0.3, 75, 8000);
+
+    const smashClips = [AUDIO_PATHS.smash1, AUDIO_PATHS.smash3];
+    this.smashIndex = this.pickClipIndex(smashClips.length, this.smashIndex);
+    const clip = smashClips[this.smashIndex];
+
+    const el = this.sfxCache.get(clip);
+    const clipMs = el && Number.isFinite(el.duration) ? el.duration * 1000 : 2000;
+    this.smashClipEndsAtMs = nowMs + Math.min(Math.max(clipMs + 120, 900), 4500);
+
+    // Dedicated lane + short wait: no second smash can stack or queue behind it.
+    this.playMp3Clip(clip, 0.3, 75, 900, 'smashImpact');
   }
 
   public playAccidentAnnouncement(): void {
@@ -1050,6 +1094,7 @@ export class GameAudio {
     if (this.announcementPlayedThisRide) return;
     const nowMs = performance.now();
     if (nowMs - this.lastAnnouncementMs < 9500) return;
+    if (!this.claimSmashVoice(AUDIO_PATHS.accidentAnnouncement)) return;
     this.lastAnnouncementMs = nowMs;
     this.announcementPlayedThisRide = true;
     this.playVoiceClip(AUDIO_PATHS.accidentAnnouncement, 0.34);
@@ -1059,10 +1104,12 @@ export class GameAudio {
   public resetRideAudio(): void {
     this.announcementPlayedThisRide = false;
     this.lastAnnouncementMs = 0;
-    this.smashIndex = 0;
-    this.policeVoiceIndex = 0;
-    this.riderShoutIndex = 0;
-    this.riderCrashIndex = 0;
+    this.smashIndex = -1;
+    this.smashClipEndsAtMs = 0;
+    this.smashVoiceEndsAtMs = 0;
+    this.policeVoiceIndex = -1;
+    this.riderShoutIndex = -1;
+    this.riderCrashIndex = -1;
     this.engineSound?.reset();
   }
 
@@ -1190,12 +1237,11 @@ export class GameAudio {
     this.playVoiceClip(AUDIO_PATHS.policeComing, 0.42);
   }
 
-  /** Rotates the six numbered DMP lines whenever police are in sight. */
+  /** Picks one of the six numbered DMP lines at random whenever police are in sight. */
   public playPoliceVoice(): void {
     if (!this.sfxGapOk('policeVoice', 8000)) return;
-    const path = POLICE_VOICE_PATHS[this.policeVoiceIndex % POLICE_VOICE_PATHS.length];
-    this.policeVoiceIndex += 1;
-    this.playVoiceClip(path, 0.38);
+    this.policeVoiceIndex = this.pickClipIndex(POLICE_VOICE_PATHS.length, this.policeVoiceIndex);
+    this.playVoiceClip(POLICE_VOICE_PATHS[this.policeVoiceIndex], 0.38);
   }
 
   /** One-shot "we're tracking you" line when the pursuit begins. */
@@ -1206,15 +1252,17 @@ export class GameAudio {
 
   /** Rider's shout when smashing/hitting a police vehicle. */
   public playRiderBullyingPolice(): void {
-    if (!this.sfxGapOk('riderBullyingPolice', 8000)) return;
-    this.playVoiceClip(AUDIO_PATHS.riderBullyingPolice, 0.36);
+    const path = AUDIO_PATHS.riderBullyingPolice;
+    if (!this.claimSmashVoice(path, 'riderBullyingPolice', 8000)) return;
+    this.playVoiceClip(path, 0.36);
   }
 
   /** Rider's yell when weaving past or smashing an ordinary small vehicle. */
   public playRiderShoutAtSmallVehicles(): void {
-    if (!this.sfxGapOk('riderSmallVehicleShout', 7000)) return;
-    const path = RIDER_SHOUT_PATHS[this.riderShoutIndex % RIDER_SHOUT_PATHS.length];
-    this.riderShoutIndex += 1;
+    const nextIndex = this.pickClipIndex(RIDER_SHOUT_PATHS.length, this.riderShoutIndex);
+    const path = RIDER_SHOUT_PATHS[nextIndex];
+    if (!this.claimSmashVoice(path, 'riderSmallVehicleShout', 7000)) return;
+    this.riderShoutIndex = nextIndex;
     this.playVoiceClip(path, 0.34);
   }
 
@@ -1224,12 +1272,12 @@ export class GameAudio {
     this.playVoiceClip(AUDIO_PATHS.riderTellVehicles, 0.34);
   }
 
-  /** Alternating rider cries on a big crash, layered under the crash SFX. */
+  /** Random rider cry on a big crash, layered under the crash SFX. */
   public playRiderCrash(): void {
     if (!this.sfxGapOk('riderCrash', 4000)) return;
-    const path = this.riderCrashIndex % 2 === 0 ? AUDIO_PATHS.riderCrash : AUDIO_PATHS.riderCrash2;
-    this.riderCrashIndex += 1;
-    this.playVoiceClip(path, 0.38);
+    const crashPaths = [AUDIO_PATHS.riderCrash, AUDIO_PATHS.riderCrash2];
+    this.riderCrashIndex = this.pickClipIndex(crashPaths.length, this.riderCrashIndex);
+    this.playVoiceClip(crashPaths[this.riderCrashIndex], 0.38);
   }
 
   /** Generic rider outburst that occasionally rides along with a speed quip. */

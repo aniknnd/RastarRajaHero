@@ -17,7 +17,7 @@ interface LoadingPopupProps {
 export function LoadingPopup({
   active,
   delayMs = 600,
-  className = 'fixed top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 z-[110] -translate-x-1/2',
+  className = 'fixed top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 z-[110] -translate-x-1/2 short-landscape:top-[max(2.25rem,env(safe-area-inset-top,0px))]',
 }: LoadingPopupProps) {
   const [visible, setVisible] = useState(false);
   const [percent, setPercent] = useState(0);

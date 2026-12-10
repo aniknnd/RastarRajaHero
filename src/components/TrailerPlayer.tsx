@@ -165,7 +165,7 @@ export function TrailerPlayer({ src, poster, onEnded, onClose }: TrailerPlayerPr
       <LoadingPopup
         active={videoLoading}
         delayMs={500}
-        className="absolute top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 z-[5] -translate-x-1/2"
+        className="absolute top-[max(4.5rem,env(safe-area-inset-top,0px))] left-1/2 z-[5] -translate-x-1/2 short-landscape:top-[max(2.25rem,env(safe-area-inset-top,0px))]"
       />
 
       {!canDismiss && (

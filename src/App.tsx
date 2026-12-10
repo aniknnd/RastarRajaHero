@@ -521,7 +521,7 @@ export default function App() {
 
       {startupError && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 p-4" role="alert">
-          <div className="w-full max-w-md border border-red-300/50 bg-slate-900 p-5 text-center text-white shadow-2xl">
+          <div className="w-full max-w-md border border-red-300/50 bg-slate-900 p-5 text-center text-white shadow-2xl short-landscape:max-w-2xl short-landscape:p-3">
             <h2 className="text-lg font-bold text-red-200">গেম চালু করা যায়নি</h2>
             <p className="mt-3 text-sm leading-relaxed text-slate-200">{startupError}</p>
             <p className="mt-3 text-xs text-slate-400">WebGL support is required to render the 3D game.</p>
