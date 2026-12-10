@@ -5099,9 +5099,10 @@ export class HeroRastarEngine {
   }
 
   private checkTrafficCollisions(speedKmh: number, isBoosting: boolean): void {
-    const bikeHalfW = 0.32;
-    const bikeHalfL = 0.65;
     const bikeSpec = this.getActiveBikeSpec();
+    const isApexTitan = bikeSpec.id === 'karizma_210';
+    const bikeHalfW = isApexTitan ? 0.38 : 0.32;
+    const bikeHalfL = isApexTitan ? 0.76 : 0.65;
     // Player's exact flyover deck lock (null when on the ground; e.g. 'flyover_kuril_eb' / 'flyover_kuril_wb').
     const playerDeck = this.playerDeckId;
 
@@ -5125,22 +5126,34 @@ export class HeroRastarEngine {
 
       if (dx < bikeHalfW + tHalfW && dz < bikeHalfL + tHalfL) {
         t.hitCooldown = 0.45;
+
+        // Apex Titan power does not extend to police: a police contact ends
+        // the ride instead of treating officers / emergency units as wreckage.
+        if (isApexTitan && (t.kind === 'police' || t.kind === 'rab')) {
+          this.triggerBigCrash(
+            'চতুর্থ বাইক দিয়ে পুলিশ চুরমার করা যাবে না! পুলিশের সাথে সংঘর্ষ — গেম শেষ!',
+            '4th bike cannot smash police! Police contact ends the ride.',
+            true
+          );
+          return;
+        }
+
         const canSmash = bikeSpec.smashRank >= spec.smashRank;
 
         if (!canSmash) {
           if (Math.abs(this.forwardSpeed) > 11) {
             const smashHintBn =
               spec.smashRank === 2
-                ? 'এটি ভাঙতে শোরুম থেকে থ্রিলার ১৬০আর ৪ভি বেছে নিন!'
+                ? 'এটি ভাঙতে শোরুম থেকে হিরো এক্সট্রিম ১২৫আর বেছে নিন!'
                 : spec.smashRank === 3
                   ? 'এটি ভাঙতে শোরুম থেকে এক্সট্রিম ১৬০আর বেছে নিন!'
-                  : 'এটি ভাঙতে শোরুম থেকে কারিজমা ২১০ বেছে নিন!';
+                  : 'এটি ভাঙতে শোরুম থেকে হিরো এক্সট্রিম ২৫০আর বেছে নিন!';
             const smashHintEn =
               spec.smashRank === 2
-                ? 'Select the Hero Thriller 160R 4V in the showroom to smash it!'
+                ? 'Select the Hero Xtreme 125R in the showroom to smash it!'
                 : spec.smashRank === 3
                   ? 'Select the Hero Xtreme 160R in the showroom to smash heavy vehicles!'
-                  : 'Select the Hero Karizma XMR 210 in the showroom to smash the biggest vehicles!';
+                  : 'Select the Hero Xtreme 250R in the showroom to smash the biggest vehicles!';
             this.triggerBigCrash(
               `${spec.nameBn}-এর সাথে ধাক্কা! ${smashHintBn}`,
               `Crashed with ${spec.nameEn}! ${smashHintEn}`
@@ -5158,6 +5171,7 @@ export class HeroRastarEngine {
           }
         } else {
           if (Math.abs(this.forwardSpeed) > 4.5 || isBoosting) {
+            const impactScale = isApexTitan ? 1.55 : 1;
             t.wrecked = true;
             t.wreckTimer = 0.35;
             t.rig.group.position.y = t.y - 2.5;
@@ -5170,11 +5184,23 @@ export class HeroRastarEngine {
             this.combo = Math.min(10, this.combo + 1);
             this.comboTimer = bikeSpec.comboHoldSec;
 
-            this.forwardSpeed = Math.max(8, this.forwardSpeed * 0.9);
-            this.lateralSlip = 0;
-            this.suspVel -= spec.smashRank >= 2 ? 2.6 : 1.6;
+            // Keep collision response reciprocal without injecting speed or
+            // reversing travel. A stronger impact changes dynamics, not which
+            // vehicles are eligible to be smashed. The struck vehicle's
+            // reaction is `wrecked`; the rider receives knockback, suspension
+            // recoil and impact feedback.
+            const lateralX = Math.cos(this.playerYaw);
+            const lateralZ = -Math.sin(this.playerYaw);
+            const vehicleLateral =
+              (t.x - this.playerX) * lateralX + (t.z - this.playerZ) * lateralZ;
+            const knockSide = vehicleLateral >= 0 ? -1 : 1;
+            const knockback = (isApexTitan ? 3.2 : 1.4) * (spec.smashRank >= 2 ? 1.15 : 1);
+            this.forwardSpeed *= isApexTitan ? 0.94 : 0.9;
+            this.lateralSlip = knockSide * knockback;
+            this.suspVel -= (spec.smashRank >= 2 ? 2.6 : 1.6) * impactScale;
             this.postHitRecoveryTimer = 0.65;
-            this.cameraShake = spec.smashRank >= 2 ? 0.62 : 0.44;
+            const shakeAmount = (spec.smashRank >= 2 ? 0.62 : 0.44) * impactScale;
+            this.cameraShake = Math.max(this.cameraShake, shakeAmount);
 
             if (this.playMode !== 'traffic' && this.smashSoundsThisFrame < 3) {
               this.smashSoundsThisFrame += 1;
@@ -5185,13 +5211,28 @@ export class HeroRastarEngine {
             } else if (spec.smashRank === 1) {
               this.audio.playRiderShoutAtSmallVehicles();
             }
-            this.triggerHaptic(spec.smashRank >= 2 ? [45, 20, 65] : [30, 15, 40], 80);
+            const hapticPattern = spec.smashRank >= 2 ? [45, 20, 65] : [30, 15, 40];
+            this.triggerHaptic(
+              isApexTitan ? hapticPattern.map((strength) => Math.round(strength * impactScale)) : hapticPattern,
+              80
+            );
             if (this.wrecksCount % 3 === 2) {
               this.audio.playAccidentAnnouncement();
             }
-            this.flashScreen('amber', 0.16);
-            this.spawnBurst(t.x, t.y + 0.7, t.z, 0xf97316, spec.smashRank >= 2 ? 20 : 14);
-            this.spawnDebrisBurst(t.x, t.y + 0.5, t.z, spec.smashRank >= 2 ? 10 : 6);
+            this.flashScreen('amber', isApexTitan ? 0.22 : 0.16);
+            this.spawnBurst(
+              t.x,
+              t.y + 0.7,
+              t.z,
+              0xf97316,
+              Math.round((spec.smashRank >= 2 ? 20 : 14) * impactScale)
+            );
+            this.spawnDebrisBurst(
+              t.x,
+              t.y + 0.5,
+              t.z,
+              Math.round((spec.smashRank >= 2 ? 10 : 6) * impactScale)
+            );
 
             if (this.fuelSystemEnabled && t.kind === 'oil_tanker') {
               const tankBoost = bikeSpec.fuelCapacity * 0.2;
@@ -5982,8 +6023,8 @@ export class HeroRastarEngine {
         anyPoliceInSightNow = true;
       }
 
-      // Player <-> Police Bike interaction: police CANNOT be smashed and do NOT crash/bust a moving rider;
-      // on contact while moving, police cleanly yield back behind & sideways!
+      // Player <-> Police Bike interaction: police CANNOT be smashed. Other bikes
+      // get a clean yield on contact; `karizma_210` instead ends the ride.
       if (!playerStopped && u.hitCooldown <= 0 && Math.abs(this.playerY - u.y) < 1.85) {
         const spec = VEHICLE_SPECS[u.kind];
         const halfW = (spec.halfWidth * Math.abs(u.dirZ) + spec.halfLength * Math.abs(u.dirX)) * 0.58;
@@ -5992,6 +6033,15 @@ export class HeroRastarEngine {
         const dz = Math.abs(this.playerZ - u.z);
 
         if (dx < 0.32 + halfW && dz < 0.65 + halfL) {
+          if (bikeSpec.id === 'karizma_210') {
+            this.triggerBigCrash(
+              'চতুর্থ বাইক দিয়ে পুলিশ চুরমার করা যাবে না! পুলিশের সাথে সংঘর্ষ — গেম শেষ!',
+              '4th bike cannot smash police! Police contact ends the ride.',
+              true
+            );
+            return;
+          }
+
           u.hitCooldown = 0.5;
           u.speed = Math.min(u.speed, Math.max(0, playerRoadSpeed - 6.0));
           u.x -= frame.fwdX * 0.9;
